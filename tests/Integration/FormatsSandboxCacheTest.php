@@ -19,6 +19,7 @@ use PHPUnit\Framework\Attributes\Test;
 
 #[CoversClass(SandboxRenderer::class)]
 #[CoversClass(DefaultSecurityPolicy::class)]
+#[CoversClass(TemplateEngine::class)]
 final class FormatsSandboxCacheTest extends EngineTestCase
 {
     private static function sandbox(DefaultSecurityPolicy $policy = new DefaultSecurityPolicy()): EngineOptions
@@ -101,6 +102,17 @@ final class FormatsSandboxCacheTest extends EngineTestCase
     }
 
     #[Test]
+    public function sandboxAlsoGuardsStreaming(): void
+    {
+        $engine = $this->engine(['bad' => '{{ x|raw }}'], options: self::sandbox());
+
+        $this->expectException(SecurityException::class);
+        $this->expectExceptionCode(7032);
+
+        iterator_to_array($engine->stream('bad', ['x' => '<i>']), false);
+    }
+
+    #[Test]
     public function sandboxNeverUsesGetterFallback(): void
     {
         $engine = $this->engine(['t' => '[{{ u.secret }}]'], options: self::sandbox(new DefaultSecurityPolicy(allowedMethods: ['getSecret'])));
@@ -158,6 +170,18 @@ final class FormatsSandboxCacheTest extends EngineTestCase
         $loader->set('base', 'v2:{% block b %}{% endblock %}');
 
         self::assertSame('v2:P', $engine->render('page')->output);
+    }
+
+    #[Test]
+    public function smartCacheServesAnUnchangedLayout(): void
+    {
+        [, $engine] = $this->layoutEngine(CacheStrategy::Smart);
+        self::assertFalse($engine->render('page')->fromCache);
+
+        $again = $engine->render('page');
+
+        self::assertTrue($again->fromCache);
+        self::assertSame('v1:P', $again->output);
     }
 
     #[Test]

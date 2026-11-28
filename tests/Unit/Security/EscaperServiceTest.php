@@ -91,4 +91,86 @@ final class EscaperServiceTest extends TestCase
         self::assertSame('', $escaper->escape(null, EscapeStrategy::Html));
         self::assertSame('&lt;i&gt;', $escaper->escapeForContext('<i>', HtmlContext::Attribute));
     }
+
+    /** @return iterable<string, array{0: EscapeStrategy, 1: string}> */
+    public static function strategies(): iterable
+    {
+        yield 'html'            => [EscapeStrategy::Html, "&lt;&#039;&quot;&amp;é\u{FFFD} b"];
+        yield 'html attribute'  => [EscapeStrategy::HtmlAttr, "&lt;&apos;&quot;&amp;é\u{FFFD} b"];
+        yield 'unquoted'        => [EscapeStrategy::HtmlAttrUnquoted, '&#x3c;&#x27;&#x22;&#x26;&#xe9;'];
+        yield 'javascript'      => [EscapeStrategy::Js, '"\u003C\u0027\u0022\u0026é' . "\u{FFFD}" . ' b"'];
+        yield 'css'             => [EscapeStrategy::Css, '\00003C\000027\000022\000026\0000E9'];
+        yield 'url'             => [EscapeStrategy::Url, '%3C%27%22%26%C3%A9%80%20b'];
+        yield 'none'            => [EscapeStrategy::None, "<'\"&é\x80 b"];
+    }
+
+    #[Test]
+    #[DataProvider('strategies')]
+    public function everyStrategyEscapesItsOwnSpecials(EscapeStrategy $strategy, string $expected): void
+    {
+        $value = $strategy === EscapeStrategy::HtmlAttrUnquoted || $strategy === EscapeStrategy::Css
+            ? "<'\"&é"
+            : "<'\"&é\x80 b";
+
+        self::assertSame($expected, (new EscaperService())->escape($value, $strategy));
+    }
+
+    #[Test]
+    public function onlyStringableAndScalarValuesAreWritten(): void
+    {
+        $escaper    = new EscaperService();
+        $stringable = new class implements \Stringable {
+            public function __toString(): string
+            {
+                return 'x<';
+            }
+        };
+
+        self::assertSame('x&lt;', $escaper->escape($stringable, EscapeStrategy::Html));
+        self::assertSame('1', $escaper->escape(true, EscapeStrategy::Html));
+        self::assertSame('', $escaper->escape([1], EscapeStrategy::Html));
+        self::assertSame('', $escaper->escape(new \stdClass(), EscapeStrategy::Html));
+    }
+
+    /** @return iterable<string, array{0: HtmlContext, 1: string}> */
+    public static function contexts(): iterable
+    {
+        yield 'text'          => [HtmlContext::Text, 'a b&lt;&#039;'];
+        yield 'comment'       => [HtmlContext::HtmlComment, 'a b&lt;&#039;'];
+        yield 'attribute'     => [HtmlContext::Attribute, 'a b&lt;&apos;'];
+        yield 'url'           => [HtmlContext::Url, 'a b&lt;&apos;'];
+        yield 'unquoted'      => [HtmlContext::AttrUnquoted, 'a&#x20;b&#x3c;&#x27;'];
+        yield 'unquoted url'  => [HtmlContext::UrlUnquoted, 'a&#x20;b&#x3c;&#x27;'];
+        yield 'script'        => [HtmlContext::Script, '"a b\u003C\u0027"'];
+        yield 'event handler' => [HtmlContext::EventHandler, '"a b\u003C\u0027"'];
+        yield 'style'         => [HtmlContext::Style, 'a\000020b\00003C\000027'];
+    }
+
+    #[Test]
+    #[DataProvider('contexts')]
+    public function everyContextPicksItsStrategy(HtmlContext $context, string $expected): void
+    {
+        self::assertSame($expected, (new EscaperService())->escapeForContext("a b<'", $context));
+    }
+
+    /** @return iterable<string, array{0: HtmlContext, 1: string}> */
+    public static function inlineContexts(): iterable
+    {
+        yield 'text'          => [HtmlContext::Text, 'a b&lt;&#039;'];
+        yield 'comment'       => [HtmlContext::HtmlComment, 'a b&lt;&#039;'];
+        yield 'attribute'     => [HtmlContext::Attribute, 'a b&lt;&apos;'];
+        yield 'url'           => [HtmlContext::Url, 'a b&lt;&apos;'];
+        yield 'unquoted'      => [HtmlContext::AttrUnquoted, 'a&#x20;b&#x3c;&#x27;'];
+        yield 'unquoted url'  => [HtmlContext::UrlUnquoted, 'a&#x20;b&#x3c;&#x27;'];
+        yield 'script'        => [HtmlContext::Script, '"a b\u003C\u0027"'];
+        yield 'event handler' => [HtmlContext::EventHandler, '"a b\u003C\u0027"'];
+        yield 'style'         => [HtmlContext::Style, 'a\000020b\00003C\000027'];
+    }
+
+    #[Test]
+    #[DataProvider('inlineContexts')]
+    public function compiledEscapingMatchesTheRuntimeOne(HtmlContext $context, string $expected): void
+    {
+        self::assertSame($expected, self::inline("a b<'", $context));
+    }
 }

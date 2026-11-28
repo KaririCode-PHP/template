@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Tests\Integration;
 
+use KaririCode\Template\Core\EngineOptions;
 use KaririCode\Template\Core\TemplateEngine;
+use KaririCode\Template\Enum\CacheStrategy;
+use KaririCode\Template\Enum\FormatType;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -100,6 +103,73 @@ final class RenderingTest extends EngineTestCase
 
         self::assertGreaterThan(1, count($chunks));
         self::assertSame($engine->render('t')->output, implode('', $chunks));
+    }
+
+    #[Test]
+    public function streamUsesChunksOf8KiBByDefault(): void
+    {
+        $engine = $this->engine(['t' => '{{ s }}']);
+        $chunks = iterator_to_array($engine->stream('t', ['s' => str_repeat('a', 10_000)]), false);
+
+        self::assertSame([8192, 1808], array_map(strlen(...), $chunks));
+    }
+
+    /** @return iterable<string, array{0: int}> */
+    public static function tinyChunks(): iterable
+    {
+        yield 'zero'     => [0];
+        yield 'one'      => [1];
+        yield 'negative' => [-5];
+    }
+
+    #[Test]
+    #[DataProvider('tinyChunks')]
+    public function streamChunksHoldAtLeastOneByte(int $chunkSize): void
+    {
+        $chunks = iterator_to_array($this->engine(['t' => 'abc'])->stream('t', [], $chunkSize), false);
+
+        self::assertSame(['a', 'b', 'c'], $chunks);
+    }
+
+    /** @return iterable<string, array{0: CacheStrategy}> */
+    public static function strategies(): iterable
+    {
+        yield 'never'  => [CacheStrategy::Never];
+        yield 'always' => [CacheStrategy::Always];
+        yield 'smart'  => [CacheStrategy::Smart];
+    }
+
+    #[Test]
+    #[DataProvider('strategies')]
+    public function aTemplateRendersInTheRequestedFormat(CacheStrategy $cache): void
+    {
+        $engine  = $this->engine(['t' => '{{ x }}'], options: new EngineOptions(cache: $cache));
+        $context = ['x' => '<b>'];
+
+        self::assertSame('&lt;b&gt;', $engine->render('t', $context)->output);
+        self::assertSame('<b>', $engine->render('t', $context, FormatType::Text)->output);
+        self::assertSame('&lt;b&gt;', $engine->render('t', $context, FormatType::Html)->output);
+    }
+
+    #[Test]
+    #[DataProvider('strategies')]
+    public function theCacheKeepsTemplatesApart(CacheStrategy $cache): void
+    {
+        $engine = $this->engine(['a' => 'A', 'b' => 'B'], options: new EngineOptions(cache: $cache));
+
+        self::assertSame('A', $engine->render('a')->output);
+        self::assertSame('B', $engine->render('b')->output);
+        self::assertSame('A', $engine->render('a')->output);
+    }
+
+    #[Test]
+    #[DataProvider('strategies')]
+    public function onlyACachingStrategyServesFromTheCache(CacheStrategy $cache): void
+    {
+        $engine = $this->engine(['t' => 'x'], options: new EngineOptions(cache: $cache));
+
+        self::assertFalse($engine->render('t')->fromCache);
+        self::assertSame($cache !== CacheStrategy::Never, $engine->render('t')->fromCache);
     }
 
     #[Test]

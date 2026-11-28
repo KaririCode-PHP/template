@@ -96,6 +96,7 @@ final class ArrayContainer implements BindableContainer
 #[CoversClass(LifecycleEvents::class)]
 #[CoversClass(RenderLog::class)]
 #[CoversClass(TemplateServiceProvider::class)]
+#[CoversClass(TemplateEngine::class)]
 final class IntegrationsTest extends TestCase
 {
     #[Test]
@@ -118,9 +119,28 @@ final class IntegrationsTest extends TestCase
         self::assertSame(['secret'], $started->contextKeys);
         self::assertStringNotContainsString('value', (string) json_encode($dispatcher->events));
 
+        $compiled = $dispatcher->events[3];
+        self::assertInstanceOf(TemplateRendered::class, $compiled);
+        self::assertFalse($compiled->fromCache);
+
         $cached = $dispatcher->events[5];
         self::assertInstanceOf(TemplateRendered::class, $cached);
         self::assertTrue($cached->fromCache);
+    }
+
+    #[Test]
+    public function streamingPublishesItsStartBeforeTheFirstChunk(): void
+    {
+        $dispatcher = new RecordingDispatcher();
+        $engine     = new TemplateEngine(new ArrayLoader(['t' => 'x']), new EngineOptions(events: $dispatcher));
+
+        $chunks = $engine->stream('t');
+
+        self::assertSame(
+            [TemplateCompilationStarted::class, TemplateCompiled::class, TemplateRenderStarted::class],
+            array_map(static fn(object $e): string => $e::class, $dispatcher->events),
+        );
+        self::assertSame(['x'], iterator_to_array($chunks, false));
     }
 
     #[Test]
