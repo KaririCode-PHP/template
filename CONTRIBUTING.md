@@ -7,21 +7,26 @@ mergeable only when `composer check` passes.
 ## Requirements
 
 - PHP 8.4+ with `ext-mbstring` and `ext-ctype`; Composer 2
-- `kariricode/contract` ^2.11 — not on Packagist yet; until it is tagged:
+- [KaririCode Devkit](https://github.com/KaririCode-PHP/devkit) (`kcode`) 1.2.2, checked
+  against its published SHA-256; pcov or Xdebug for mutation testing
 
 ```bash
-COMPOSER=composer.dev.json composer install   # uses dev/kariricode-contract-2.11.0
-composer check                                # all gates below
+composer install     # the runtime, from composer.lock
+kcode init           # the toolchain pinned in devkit.php, into .kcode/ (ADR-010)
+composer check       # cs-check, phpstan, psalm, complexity, the three suites, mutation
+composer security    # validate, audit of both locks, secret scan
 ```
 
 | Gate | Command | Must report |
 |---|---|---|
 | Tests | `composer test` | OK, no warnings, risky tests or deprecations |
 | Conformance (27 rules of `tests/Conformance/Rules.php`) | `composer test-conformance` | OK |
-| PHPStan, level max | `composer phpstan` | `[OK] No errors` |
+| PHPStan, level max, cognitive complexity ≤ 15 | `composer phpstan` | `[OK] No errors` |
 | Psalm, error level 1 | `composer psalm` | `No errors found!` |
 | PER Coding Style | `composer cs-check` | 0 files to fix |
-| Known vulnerabilities | `composer security` | no advisories |
+| Complexity (§13) | `composer complexity` | cyclomatic ≤ 10, nesting ≤ 3, parameters ≤ 4; `tools/complexity-baseline.json` may only shrink |
+| Mutation testing | `composer mutation` | MSI ≥ 80 and covered MSI ≥ 80 |
+| Security | `composer security` | valid manifest, no advisories in either lock, no secrets |
 | SBOM | `composer sbom` | CycloneDX 1.5 written to `sbom.cdx.json` |
 
 ## Code rules (enforced by the conformance suite)

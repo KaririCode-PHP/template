@@ -1,0 +1,26 @@
+# Spec V4.3.3 §29.1: level max; §13: cognitive complexity <= 15 per method.
+# kcode installs PHPStan and the rule (devkit.php, ADR-010).
+includes:
+    - .kcode/vendor/tomasvotruba/cognitive-complexity/config/extension.neon
+
+parameters:
+    level: max
+    phpVersion: 80400
+    # The package's own scanners in tools/ (qd-audit, arfa-e002-scan) stay
+    # out, as before; the shared tools are analysed (ADR-010).
+    paths:
+        - src
+        - tools/complexity.php
+        - tools/sbom.php
+        - tools/secret-scan.php
+    tmpDir: .phpstan.cache
+    bootstrapFiles:
+        - tests/bootstrap.php
+    scanDirectories:
+        - .kcode/vendor/phpunit/phpunit/src
+        - .kcode/vendor/nikic/php-parser/lib
+    cognitive_complexity:
+        function: 15
+        class: 100000
+        dependency_tree: 100000
+        dependency_tree_types: []

@@ -1,0 +1,5 @@
+{
+    "parameters": {
+        "RenderResult::__construct": "Its five promoted readonly parameters are its fields. The class derives $mimeType through a get hook, which a readonly class cannot declare (E-040), so the exemption for readonly parameter objects does not apply."
+    }
+}

@@ -24,16 +24,13 @@
         "ext-ctype": "*",
         "ext-mbstring": "*",
         "kariricode/contract": "^2.11",
+        "kariricode/exception": "^2.0.2",
         "psr/event-dispatcher": "^1.0",
         "psr/log": "^3.0",
         "psr/simple-cache": "^3.0"
     },
     "require-dev": {
-        "friendsofphp/php-cs-fixer": "^3.95",
-        "league/commonmark": "^2.7",
-        "phpstan/phpstan": "^2.1",
-        "phpunit/phpunit": "^11.5",
-        "vimeo/psalm": "^6.19"
+        "league/commonmark": "^2.7"
     },
     "suggest": {
         "league/commonmark": "Markdown filter support"
@@ -62,25 +59,45 @@
                 "level": 2
             },
             "spec": "4.3.3",
-            "error-code-range": "TM_7000-7099"
+            "error-code-range": "TM 7000–7099"
+        },
+        "branch-alias": {
+            "dev-main": "4.x-dev"
         }
     },
     "scripts": {
-        "test": "phpunit --testsuite unit,integration",
-        "test-conformance": "phpunit --testsuite conformance",
-        "phpstan": "phpstan analyse --memory-limit=1G",
-        "psalm": "psalm --no-cache",
-        "cs-check": "php-cs-fixer check --diff",
-        "cs-fix": "php-cs-fixer fix",
-        "security": "@composer audit",
-        "sbom": "@php tools/sbom.php > sbom.cdx.json",
+        "test": "kcode test",
+        "test-unit": "kcode test --testsuite=unit,integration",
+        "test-conformance": "kcode test --testsuite=conformance",
+        "phpstan": "kcode run phpstan analyse --no-progress --memory-limit=1G",
+        "psalm": "kcode run psalm --no-cache --show-info=false",
+        "complexity": "@php tools/complexity.php",
+        "mutation": [
+            "Composer\\Config::disableProcessTimeout",
+            "kcode run infection --threads=max --no-progress --show-mutations=0"
+        ],
+        "security": [
+            "@composer validate --strict",
+            "@composer audit --locked",
+            "@composer audit --locked --working-dir=.kcode",
+            "@php tools/secret-scan.php",
+            "@php tools/secret-scan.php --self-test"
+        ],
+        "sbom": "@php tools/sbom.php sbom.cdx.json",
+        "cs-check": "kcode cs:fix --check",
+        "cs-fix": "kcode cs:fix",
         "check": [
-            "@test",
-            "@test-conformance",
+            "@cs-check",
             "@phpstan",
             "@psalm",
-            "@cs-check",
-            "@security"
+            "@complexity",
+            "@test",
+            "@mutation"
         ]
+    },
+    "prefer-stable": true,
+    "support": {
+        "issues": "https://github.com/KaririCode-PHP/template/issues",
+        "source": "https://github.com/KaririCode-PHP/template"
     }
 }

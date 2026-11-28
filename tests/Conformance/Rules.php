@@ -54,8 +54,8 @@ final class Rules
             'F20' => ['§25: imports used, sorted, no inline \\KaririCode\\ names', self::imports(...)],
             'F21' => ['§23: no debug output or @author/@package/@license tags', self::noDebugOrLegacyTags(...)],
             'P01' => ['§29.3 G4 / E-044: extra.kariricode declares arfa, asvs and spec', self::composerMetadata(...)],
-            'P02' => ['§31: runtime dependencies are PHP, extensions, kariricode/contract and PSR interfaces', self::runtimeDependencies(...)],
-            'P03' => ['§29: quality tools at the required levels (PHPStan max, Psalm 1, PER-CS)', self::toolLevels(...)],
+            'P02' => ['§31: runtime dependencies are PHP, extensions, kariricode/contract, kariricode/exception and PSR interfaces', self::runtimeDependencies(...)],
+            'P03' => ['§29/§32: quality tools pinned in devkit.php at the required levels (PHPStan max, Psalm 1, PER-CS)', self::toolLevels(...)],
             'P04' => ['§19/§29/§32: package layout (suites, docs, SECURITY.md, CI, SBOM tool)', self::layout(...)],
             'P05' => ['§32: CI actions pinned by full commit SHA', self::ciPinned(...)],
             'P06' => ['§17/§31: README, CONTRIBUTING error codes, ADR format', self::documentation(...)],
@@ -445,7 +445,8 @@ final class Rules
 
         return array_values(array_filter(
             $require,
-            static fn(string $p): bool => $p !== 'php' && !str_starts_with($p, 'ext-') && $p !== 'kariricode/contract' && !str_starts_with($p, 'psr/'),
+            static fn(string $p): bool => $p !== 'php' && !str_starts_with($p, 'ext-')
+                && !in_array($p, ['kariricode/contract', 'kariricode/exception'], true) && !str_starts_with($p, 'psr/'),
         ));
     }
 
@@ -453,19 +454,29 @@ final class Rules
     private static function toolLevels(): array
     {
         $failures = [];
-        $phpstan = (string) @file_get_contents(self::ROOT . '/phpstan.neon.dist');
+        $phpstan = (string) @file_get_contents(self::ROOT . '/phpstan.neon');
         $psalm = (string) @file_get_contents(self::ROOT . '/psalm.xml');
         $fixer = (string) @file_get_contents(self::ROOT . '/.php-cs-fixer.dist.php');
-        $dev = self::composer()['require-dev'] ?? [];
+        $devkit = is_file(self::ROOT . '/devkit.php') ? require self::ROOT . '/devkit.php' : [];
+        $tools = is_array($devkit) && is_array($devkit['tools'] ?? null) ? $devkit['tools'] : [];
 
-        foreach (['phpunit/phpunit', 'phpstan/phpstan', 'vimeo/psalm', 'friendsofphp/php-cs-fixer'] as $tool) {
-            if (!isset($dev[$tool])) {
-                $failures[] = "require-dev {$tool}";
+        // KaririCode Devkit installs the tools, each pinned to one version (ADR-010).
+        if (!is_array($devkit) || ($devkit['root_configs'] ?? false) !== true) {
+            $failures[] = 'devkit.php root_configs';
+        }
+
+        foreach (['phpunit', 'phpstan', 'psalm', 'php-cs-fixer', 'infection/infection', 'tomasvotruba/cognitive-complexity'] as $tool) {
+            if (!is_string($tools[$tool] ?? null) || preg_match('/\A\d+\.\d+\.\d+\z/', $tools[$tool]) !== 1) {
+                $failures[] = "devkit.php pins {$tool}";
             }
         }
 
+        if (array_keys(self::composer()['require-dev'] ?? []) !== ['league/commonmark']) {
+            $failures[] = 'require-dev holds league/commonmark only';
+        }
+
         if (preg_match('/level:\s*max/', $phpstan) !== 1) {
-            $failures[] = 'phpstan.neon.dist level max';
+            $failures[] = 'phpstan.neon level max';
         }
 
         if (preg_match('/errorLevel="1"/', $psalm) !== 1) {
@@ -483,7 +494,8 @@ final class Rules
     private static function layout(): array
     {
         $required = [
-            'phpunit.xml.dist', 'phpstan.neon.dist', 'psalm.xml', '.php-cs-fixer.dist.php', 'tests/Unit', 'tests/Integration',
+            'phpunit.xml.dist', 'phpstan.neon', 'psalm.xml', '.php-cs-fixer.dist.php', 'infection.json5', 'devkit.php', 'composer.lock',
+            'tests/Unit', 'tests/Integration',
             'tests/Conformance', 'README.md', 'CONTRIBUTING.md', 'CHANGELOG.md', 'LICENSE', 'SECURITY.md', 'docs/README.md',
             'docs/adr', 'docs/spec', 'docs/quality/QD-V433-COMPLIANCE.md', '.github/workflows/ci.yml', 'tools/sbom.php',
         ];
