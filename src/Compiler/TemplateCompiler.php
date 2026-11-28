@@ -125,7 +125,7 @@ final class TemplateCompiler implements Compiler
             sourceHash: $source->cacheKey,
             format: $source->format,
             dependencies: array_values(array_unique([...array_keys($dependencies), ...$generator->dependencies])),
-            usedTags: array_values(array_unique($tags)),
+            usedTags: $tags,
             usedFunctions: $generator->usedFunctions,
             compiledAt: microtime(true),
             usedFilters: $generator->usedFilters,
@@ -166,12 +166,12 @@ final class TemplateCompiler implements Compiler
         $parent    = $this->resolveInheritance($parent, $dependencies, [...$chain, $ast->parent]);
         $overrides = self::collectBlocks($ast->body);
         $merged    = self::mergeBlocks($parent, $overrides);
-        $preamble  = array_values(array_filter(
+        $preamble  = array_filter(
             $ast->body,
             static fn(Node $node): bool => $node instanceof MacroNode || $node instanceof ImportNode || $node instanceof SetNode,
-        ));
+        );
 
-        return new TemplateNode([...$preamble, ...$merged->body], null, 1);
+        return new TemplateNode([...$preamble, ...$merged->body], null, $ast->line);
     }
 
     /**
@@ -224,7 +224,7 @@ final class TemplateCompiler implements Compiler
                     public function visitVariable(VariableNode $node): Node
                     {
                         $isParentCall = $node->filters === []
-                            && preg_match('/^parent\(\s*\)$/', trim($node->expression)) === 1;
+                            && preg_match('/^parent\(\s*\)$/', $node->expression) === 1;
 
                         return $isParentCall ? new TemplateNode($this->parentBody) : $node;
                     }
