@@ -1,0 +1,186 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\Template\Tests\Integration;
+
+use KaririCode\Template\Core\EngineOptions;
+use KaririCode\Template\Core\TemplateEngine;
+use KaririCode\Template\Enum\CacheStrategy;
+use KaririCode\Template\Enum\FormatType;
+use KaririCode\Template\Enum\RenderMode;
+use KaririCode\Template\Exception\SecurityException;
+use KaririCode\Template\Loader\ArrayLoader;
+use KaririCode\Template\Renderer\SandboxRenderer;
+use KaririCode\Template\Security\DefaultSecurityPolicy;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+
+#[CoversClass(SandboxRenderer::class)]
+#[CoversClass(DefaultSecurityPolicy::class)]
+final class FormatsSandboxCacheTest extends EngineTestCase
+{
+    private static function sandbox(DefaultSecurityPolicy $policy = new DefaultSecurityPolicy()): EngineOptions
+    {
+        return new EngineOptions(mode: RenderMode::Sandbox, securityPolicy: $policy);
+    }
+
+    // ── Formats ───────────────────────────────────────────────────────
+
+    #[Test]
+    public function jsonTemplatesProduceValidJson(): void
+    {
+        $output = $this->render(
+            '{"name": {{ name }}, "tags": {{ tags }}, "n": {{ n }}, "items": [{% for i in tags %}{{ i|upper }}{!! loop.last ? "" : "," !!}{% endfor %}]}',
+            ['name' => 'Ana "A" <b>', 'tags' => ['x', 'y'], 'n' => 2.0],
+            [],
+            FormatType::Json,
+        );
+
+        self::assertSame(
+            ['name' => 'Ana "A" <b>', 'tags' => ['x', 'y'], 'n' => 2.0, 'items' => ['X', 'Y']],
+            json_decode($output, true, flags: JSON_THROW_ON_ERROR),
+        );
+    }
+
+    #[Test]
+    public function textTemplatesAreNotEscaped(): void
+    {
+        self::assertSame('Hi <Ana> & co', $this->render('Hi {{ n }} & co', ['n' => '<Ana>'], [], FormatType::Text));
+    }
+
+    #[Test]
+    public function feedTemplatesAreXmlEscaped(): void
+    {
+        $result = $this->engine(['feed' => '<item><title>{{ t }}</title></item>'], FormatType::Rss)->render('feed', ['t' => 'A & B <c>']);
+
+        self::assertSame('<item><title>A &amp; B &lt;c&gt;</title></item>', $result->output);
+        self::assertSame('application/rss+xml', $result->mimeType);
+    }
+
+    #[Test]
+    public function formatCanBeOverriddenPerRender(): void
+    {
+        $engine = $this->engine(['t' => '{{ v }}']);
+
+        self::assertSame('&lt;b&gt;', $engine->render('t', ['v' => '<b>'])->output);
+        self::assertSame('"<b>"', $engine->render('t', ['v' => '<b>'], FormatType::Json)->output);
+    }
+
+    // ── Sandbox ───────────────────────────────────────────────────────
+
+    #[Test]
+    public function sandboxRendersAllowedTemplates(): void
+    {
+        $engine = $this->engine(['t' => '{% for i in items %}{{ i|upper }}{% endfor %}'], options: self::sandbox());
+
+        self::assertSame('AB', $engine->render('t', ['items' => ['a', 'b']])->output);
+    }
+
+    /** @return iterable<string, array{0: string, 1: int}> */
+    public static function sandboxViolations(): iterable
+    {
+        yield 'include tag'   => ['{% include "t" %}', 7033];
+        yield 'raw filter'    => ['{{ x|raw }}', 7032];
+        yield 'dump function' => ['{{ dump(x) }}', 7031];
+        yield 'method call'   => ['{{ x.delete() }}', 7034];
+        yield 'import tag'    => ['{% import "t" as m %}', 7033];
+    }
+
+    #[Test]
+    #[DataProvider('sandboxViolations')]
+    public function sandboxRejectsDisallowedConstructsBeforeExecution(string $template, int $code): void
+    {
+        $engine = $this->engine(['bad' => $template, 't' => ''], options: self::sandbox());
+
+        $this->expectException(SecurityException::class);
+        $this->expectExceptionCode($code);
+
+        $engine->render('bad', ['x' => new \ArrayObject()]);
+    }
+
+    #[Test]
+    public function sandboxNeverUsesGetterFallback(): void
+    {
+        $engine = $this->engine(['t' => '[{{ u.secret }}]'], options: self::sandbox(new DefaultSecurityPolicy(allowedMethods: ['getSecret'])));
+        $user   = new class {
+            public function getSecret(): string
+            {
+                return 'leak';
+            }
+        };
+
+        self::assertSame('[]', $engine->render('t', ['u' => $user])->output);
+    }
+
+    #[Test]
+    public function methodsAllowedByAPolicyAreCallableInTheSandbox(): void
+    {
+        $engine = $this->engine(['t' => '{{ u.greet("Oi") }}'], options: self::sandbox(new DefaultSecurityPolicy(allowedMethods: ['greet'])));
+        $user   = new class {
+            public function greet(string $prefix): string
+            {
+                return "{$prefix} Ana";
+            }
+        };
+
+        self::assertSame('Oi Ana', $engine->render('t', ['u' => $user])->output);
+    }
+
+    #[Test]
+    public function customPolicyCanWidenTheAllowList(): void
+    {
+        $policy = new DefaultSecurityPolicy(allowedFilters: [...DefaultSecurityPolicy::FILTERS, 'raw']);
+
+        self::assertSame('<i>', $this->engine(['t' => '{{ x|raw }}'], options: self::sandbox($policy))->render('t', ['x' => '<i>'])->output);
+    }
+
+    // ── Compiled-template cache ──────────────────────────────────────
+
+    /** @return array{0: ArrayLoader, 1: TemplateEngine} */
+    private function layoutEngine(CacheStrategy $strategy): array
+    {
+        $loader = new ArrayLoader([
+            'base' => 'v1:{% block b %}{% endblock %}',
+            'page' => '{% extends "base" %}{% block b %}P{% endblock %}',
+        ]);
+
+        return [$loader, new TemplateEngine($loader, new EngineOptions(cache: $strategy))];
+    }
+
+    #[Test]
+    public function smartCacheInvalidatesWhenAParentChanges(): void
+    {
+        [$loader, $engine] = $this->layoutEngine(CacheStrategy::Smart);
+        self::assertSame('v1:P', $engine->render('page')->output);
+
+        $loader->set('base', 'v2:{% block b %}{% endblock %}');
+
+        self::assertSame('v2:P', $engine->render('page')->output);
+    }
+
+    #[Test]
+    public function alwaysCacheKeepsTheCompiledVersionUntilCleared(): void
+    {
+        [$loader, $engine] = $this->layoutEngine(CacheStrategy::Always);
+        $engine->render('page');
+        $loader->set('base', 'v2:{% block b %}{% endblock %}');
+
+        self::assertSame('v1:P', $engine->render('page')->output);
+
+        $engine->clearCache();
+
+        self::assertSame('v2:P', $engine->render('page')->output);
+    }
+
+    #[Test]
+    public function editingTheTemplateItselfAlwaysRecompiles(): void
+    {
+        [$loader, $engine] = $this->layoutEngine(CacheStrategy::Always);
+        $engine->render('page');
+        $loader->set('page', '{% extends "base" %}{% block b %}Q{% endblock %}');
+
+        self::assertSame('v1:Q', $engine->render('page')->output);
+    }
+}

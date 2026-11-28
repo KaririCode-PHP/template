@@ -1,0 +1,71 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\Template\Loader;
+
+use KaririCode\Template\Contract\Loader;
+use KaririCode\Template\Contract\TemplateCatalog;
+use KaririCode\Template\Enum\FormatType;
+use KaririCode\Template\Exception\TemplateNotFoundException;
+use KaririCode\Template\ValueObject\TemplateName;
+use KaririCode\Template\ValueObject\TemplateSource;
+
+/**
+ * In-memory template loader for testing and dynamic templates.
+ *
+ * @param array<string, string> $templates name → raw source
+ *
+ * Preconditions: keys are logical template names; set() replaces the content and
+ * therefore the cache key.
+ *
+ * Side effects: set() mutates the in-memory map.
+ *
+ * Example:
+ *
+ *     $loader = new ArrayLoader(['page' => 'Hi {{ name }}']);
+ *
+ * ARFA 1.3 P4: Protocol Agnosticism — in-memory adapter behind the Loader port.
+ *
+ * Spec V4.3.3 §28 #7 (Keep It Simple): for tests and overrides.
+ *
+ * @see \KaririCode\Template\Contract\Loader
+ */
+final class ArrayLoader implements Loader, TemplateCatalog
+{
+    /** @param array<string, string> $templates */
+    public function __construct(private array $templates = [], private readonly FormatType $format = FormatType::Html) {}
+
+    /** @return list<string> */
+    #[\Override]
+    public function names(): array
+    {
+        return array_map('strval', array_keys($this->templates));
+    }
+
+    public function set(string $name, string $source): void
+    {
+        $this->templates[$name] = $source;
+    }
+
+    #[\Override]
+    public function load(TemplateName $name): TemplateSource
+    {
+        if (!isset($this->templates[$name->value])) {
+            throw TemplateNotFoundException::forName($name->value);
+        }
+        return TemplateSource::fromString($name->value, $this->templates[$name->value], $this->format);
+    }
+
+    #[\Override]
+    public function exists(TemplateName $name): bool
+    {
+        return isset($this->templates[$name->value]);
+    }
+
+    #[\Override]
+    public function cacheKey(TemplateName $name): string
+    {
+        return hash('xxh128', $this->templates[$name->value] ?? '');
+    }
+}

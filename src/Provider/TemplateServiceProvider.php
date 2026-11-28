@@ -1,0 +1,109 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\Template\Provider;
+
+use KaririCode\Contract\DI\BindableContainer;
+use KaririCode\Contract\DI\ServiceProvider;
+use KaririCode\Template\Console\CompileCommand;
+use KaririCode\Template\Contract\Engine;
+use KaririCode\Template\Contract\Loader;
+use KaririCode\Template\Core\EngineOptions;
+use KaririCode\Template\Core\TemplateEngine;
+use KaririCode\Template\Enum\FormatType;
+use KaririCode\Template\Loader\CachedLoader;
+use KaririCode\Template\Loader\ChainLoader;
+use KaririCode\Template\Loader\FileLoader;
+use Psr\EventDispatcher\EventDispatcherInterface;
+use Psr\Log\LoggerInterface;
+use Psr\SimpleCache\CacheInterface;
+
+/**
+ * Registers the template engine and its CLI command in a KaririCode container.
+ *
+ * Two-phase contract: register() only binds factories; nothing is resolved
+ * until the engine is first requested. When the container has PSR-14,
+ * PSR-3 or PSR-16 services bound, the engine uses them — unless the given
+ * EngineOptions already configure an integration, which then wins.
+ *
+ * Preconditions: register() only binds; nothing is resolved before boot().
+ *
+ * Side effects: register() writes bindings into the container; boot() does nothing.
+ *
+ * Example:
+ *
+ *     $provider = new TemplateServiceProvider([__DIR__ . '/templates'], new EngineOptions(cache: CacheStrategy::Smart));
+ *     $provider->register($container);
+ *     $provider->boot();
+ *     $engine = $container->get(TemplateEngine::class);
+ *
+ * ARFA 1.3 P4: Protocol Agnosticism — configuration mapped to adapters at the edge.
+ *
+ * Spec V4.3.3 §31 (Ecosystem): implements kariricode/contract DI\ServiceProvider.
+ *
+ * @see \KaririCode\Contract\DI\ServiceProvider
+ */
+final class TemplateServiceProvider implements ServiceProvider
+{
+    /** @param list<string> $paths template directories, in override order */
+    public function __construct(
+        private readonly array $paths,
+        private readonly EngineOptions $options = new EngineOptions(),
+        private readonly FormatType $format = FormatType::Html,
+        private readonly string $extension = '.html',
+    ) {}
+
+    #[\Override]
+    public function register(BindableContainer $container): void
+    {
+        $container->bind(TemplateEngine::class, fn(): TemplateEngine => $this->engine($container), singleton: true);
+        $container->bind(Engine::class, static fn(): mixed => $container->get(TemplateEngine::class), singleton: true);
+        $container->bind(CompileCommand::class, static function () use ($container): CompileCommand {
+            $engine = $container->get(TemplateEngine::class);
+            assert($engine instanceof TemplateEngine);
+
+            return new CompileCommand($engine->compiler, $engine->loader);
+        }, singleton: true);
+    }
+
+    #[\Override]
+    public function boot(): void {}
+
+    private function engine(BindableContainer $container): TemplateEngine
+    {
+        $loaders = array_map(
+            fn(string $path): Loader => new FileLoader([$path], $this->extension, $this->format),
+            $this->paths,
+        );
+        $loader  = count($loaders) === 1 ? $loaders[0] : new ChainLoader($loaders);
+        $cache   = self::optional($container, CacheInterface::class);
+
+        return new TemplateEngine(
+            $cache === null ? $loader : new CachedLoader($loader, $cache),
+            $this->options->withIntegrations(
+                self::optional($container, EventDispatcherInterface::class),
+                self::optional($container, LoggerInterface::class),
+            ),
+        );
+    }
+
+    /**
+     * @template T of object
+     *
+     * @param class-string<T> $id
+     *
+     * @return T|null
+     */
+    private static function optional(BindableContainer $container, string $id): ?object
+    {
+        if (!$container->has($id)) {
+            return null;
+        }
+
+        /** @var mixed $service the container returns mixed; narrowed below */
+        $service = $container->get($id);
+
+        return $service instanceof $id ? $service : null;
+    }
+}

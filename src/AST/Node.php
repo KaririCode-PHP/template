@@ -1,0 +1,39 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\Template\AST;
+
+use KaririCode\Template\Enum\NodeKind;
+
+/**
+ * Base type of every template AST node.
+ *
+ * Subclasses expose their data exclusively through promoted `readonly`
+ * properties; optimizers build new nodes instead of mutating existing ones
+ * (see AbstractAstTransformer). The `kind` discriminator drives visitor
+ * dispatch with a single `match` — no reflection, no `instanceof` chains.
+ *
+ * Preconditions: subclasses pass their own NodeKind; nodes are built by TemplateParser
+ * and transformers and are never mutated.
+ *
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     if ($node instanceof TextNode) {
+ *         echo $node->content;
+ *     }
+ *
+ * ARFA 1.3 P1: Immutable State Transformation — a node never changes after construction.
+ *
+ * Spec V4.3.3 §5.2 (Value Object, E-008): structural value type without identity or behaviour.
+ *
+ * @see \KaririCode\Template\AST\Visitor\AbstractAstVisitor
+ */
+abstract class Node
+{
+    public function __construct(
+        public readonly NodeKind $kind,
+    ) {}
+}

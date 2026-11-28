@@ -1,0 +1,337 @@
+# KaririCode\Template
+
+**Multi-format, component-driven template engine for PHP 8.4+ with a closed expression language and context-aware escaping.**
+
+[![PHP Version](https://img.shields.io/badge/php-%5E8.4-blue)](https://www.php.net/)
+[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![ARFA](https://img.shields.io/badge/ARFA-1.3%20L1-orange)](docs/quality/QD-V433-COMPLIANCE.md)
+[![Spec](https://img.shields.io/badge/Spec-V4.3.3-orange)](docs/quality/QD-V433-COMPLIANCE.md)
+
+Part of the KaririCode Framework — <https://github.com/kariricode>
+
+## Why KaririCode\Template
+
+- **Context-aware escaping.** Output is escaped for its position (text, attribute, unquoted attribute, URL, `<script>`, `style`), the model Latte uses. Engines that apply `htmlspecialchars()` everywhere, which is Blade's default behaviour, are unsafe inside scripts, event handlers and unquoted attributes (OWASP XSS rules #1–#5).
+- **No PHP in templates.** Expressions form a closed language compiled to PHP (like Twig). `{{ system('id') }}` is a compile-time error, not code execution.
+- **One syntax, seven formats.** HTML, e-mail HTML, JSON, text, Markdown, RSS and Atom share the grammar; each format has its own escaping.
+- **Components and directives.** Blade-style `<x-card>` components with typed props and slots, and Latte-style `t:if` / `t:foreach` / `t:class` attributes.
+- **Typed ecosystem integration.** Events, logging and caching go through PSR-14, PSR-3 and PSR-16; exceptions belong to the `kariricode/contract` families, so an HTTP edge can map them without knowing this package.
+
+Current limits: compiled templates are cached per process (no shared on-disk cache yet), `stream()` is buffered, `extends` must be a literal, and sandboxed rendering does not bound CPU or memory (see [SECURITY.md](SECURITY.md)).
+
+## Installation
+
+```bash
+composer require kariricode/template
+```
+
+Requirements: PHP 8.4+, `ext-mbstring`, `ext-ctype`, `kariricode/contract` ^2.11 and the PSR-3, PSR-14 and PSR-16 interface packages.
+
+`kariricode/contract` 2.11.0 is not on Packagist yet (2.8.6 is the latest published release). Until it is tagged, install from the bundled fixture:
+
+```bash
+COMPOSER=composer.dev.json composer install
+```
+
+`dev/kariricode-contract-2.11.0/` holds the 2.8.6 dist plus the 2.11.0 types this package uses; delete it once the tag exists.
+
+## Quick Start
+
+```php
+use KaririCode\Template\Core\EngineOptions;
+use KaririCode\Template\Core\TemplateEngine;
+use KaririCode\Template\Enum\CacheStrategy;
+use KaririCode\Template\Enum\FormatType;
+use KaririCode\Template\Loader\FileLoader;
+
+$engine = new TemplateEngine(
+    new FileLoader([__DIR__ . '/templates']),            // templates/emails/welcome.html → "emails/welcome"
+    new EngineOptions(cache: CacheStrategy::Smart),      // recompiles when a layout or partial changes
+);
+
+$result = $engine->render('emails/welcome', ['name' => 'Ana']);
+
+echo $result->output;        // rendered HTML
+echo $result->mimeType;      // text/html
+echo $result->renderTimeMs;  // telemetry
+
+$json = $engine->render('api/user', ['name' => 'Ana'], FormatType::Json);   // format override
+
+foreach ($engine->stream('reports/big', $data, 8192) as $chunk) {
+    echo $chunk;             // chunked output for progressive flushing (buffered internally)
+}
+```
+
+## Template Syntax
+
+The outputs shown below were produced by running each snippet through the engine.
+
+### Output and filters
+
+```twig
+{{ title|upper }} · {{ bio|truncate(20) }} · {{ bio|truncate:10,"~" }} · {{ missing|default("n/a") }} · {{ user.nickname?|upper }}
+```
+→ `KARIRI · Developer building… · Developer~ · n/a · `
+
+`{{ }}` escapes; `{!! !!}` prints raw. Filter arguments use `(a, b)`, `:a, b` or named
+arguments `(length=20)`. `?|` skips the whole filter chain when the value is `null`.
+Missing variables and `null` are tolerated by every built-in filter. There are 41 filters
+(string, naming, number, date, collection, `json`, `markdown`) and 8 functions (`date`,
+`range`, `random`, `max`, `min`, `cycle`, `attribute`, `dump`). Translation filters are
+composed by the application (see [Ecosystem Integration](#ecosystem-integration)).
+
+### Expressions
+
+```twig
+{{ price * qty }} {{ "Total: " ~ price * qty }} {{ n is even ? "even" : "odd" }} {{ "admin" in roles }} {{ 7 // 2 }}
+```
+→ `10 Total: 10 even 1 3`
+
+- **Arithmetic and concatenation:** `+ - * / // % **`, and `~` for string concatenation. `~` binds looser than `+` and `-`, as in PHP 8.
+- **Comparison and logic:** comparisons, `and` / `or` / `not`, `in`, `not in`, and `..` for ranges.
+- **Conditional and fallback:** the ternary `?:` and `??`.
+- **Tests:** `is defined`, `null`, `empty`, `even`, `odd`, `iterable`, `string`, `number`, `divisible by(n)` and `same as(x)`.
+- **Access and literals:** member access `user.address.city`, subscripts `m[k]`, method calls, lists `[1, 2]` and hashes `{a: 1}`.
+
+### Control flow
+
+```twig
+{% for item in items %}{{ loop.index }}/{{ loop.length }} {{ item }}{{ loop.last ? "" : ", " }}{% else %}empty{% endfor %}
+```
+→ `1/2 a, 2/2 b`
+
+The `loop` variable provides `index`, `index0`, `revindex`, `first`, `last`, `length` and `parent`.
+Loops restore the outer context when they end, and `{% for k, v in map %}` iterates keys.
+The other control tags are `{% if %}…{% elseif %}…{% else %}`, `{% set x = … %}`, the capture form
+`{% set html %}…{% endset %}` and `{% spaceless %}`.
+
+### Inheritance
+
+```twig
+{# base #}  <title>{% block title %}Site{% endblock %}</title><main>{% block content %}{% endblock %}</main>
+{# page #}  {% extends "base" %}{% block title %}Docs · {{ parent() }}{% endblock %}{% block content %}Hi {{ name }}{% endblock %}
+```
+→ `<title>Docs · Site</title><main>Hi Ana</main>`
+
+Inheritance is resolved at compile time and supports multiple levels, with cycles detected (ADR-007).
+
+### Macros, imports and includes
+
+```twig
+{# forms #}  {% macro input(name, type = "text") %}<input type="{{ type }}" name="{{ name }}">{% endmacro %}
+{% import "forms" as f %}{{ f.input("email", type = "email") }}
+```
+→ `<input type="email" name="email">`
+
+The other macro forms are `{% from "forms" import input as field %}` and `{% import _self as ui %}`.
+Includes are written `{% include "partials/nav" with {active: "docs"} %}`, and accept `only`
+and `ignore missing`. Literal includes are inlined at compile time; dynamic ones are resolved
+at runtime, guarded by an include-depth limit of 64 (`TM_7022`).
+
+### Whitespace control and verbatim
+
+```twig
+<p>
+    {{- name -}}
+</p>{% verbatim %}{{ vue_binding }}{% endverbatim %}
+```
+→ `<p>Ana</p>{{ vue_binding }}`
+
+## Context-Aware Escaping (ADR-005)
+
+```twig
+<a href="{{ url }}" title="{{ t }}">{{ t }}</a><script>const t = {{ t }};</script>
+```
+With `url = "javascript:alert(1)"` and `t = "\"><script>x</script>"`:
+```html
+<a href="" title="&quot;&gt;&lt;script&gt;x&lt;/script&gt;">&quot;&gt;&lt;script&gt;x&lt;/script&gt;</a><script>const t = "\u0022\u003E\u003Cscript\u003Ex\u003C\/script\u003E";</script>
+```
+
+| Context | Strategy |
+|---|---|
+| Text | `htmlspecialchars`; `SafeString` (from `raw`, `e`, `nl2br`, `markdown`, macros) passes through |
+| Attribute / unquoted attribute | HTML5 attribute escaping / `&#x..;` per code point |
+| URL at value start | scheme allow-list (`http(s)`, `mailto`, `tel`, `ftp`, `sms`, relative) + escaping |
+| `<script>`, `on*=` | JSON literal with `JSON_HEX_*` |
+| `<style>`, `style=` | CSS `\XXXXXX` escapes |
+
+The detector analyses literal markup only. Dynamic tag or attribute names and markup
+printed with `{!! !!}` are not analysed (see ADR-005 *Limits*).
+
+## Components
+
+```twig
+<x-alert type="warning" :count="errors|length">Check the form<x-slot name="footer">Contact support</x-slot></x-alert>
+```
+```php
+$engine->addComponentTemplate('alert', 'ui/alert', new ComponentDefinition('alert', [
+    'type'  => ['type' => 'string', 'required' => true],
+    'count' => ['type' => 'int', 'default' => 0],
+]));
+```
+With `ui/alert` = `<div class="alert alert-{{ type }}">{{ slot("default") }} ({{ count }}){% slot footer %}{% endslot %}</div>`:
+→ `<div class="alert alert-warning">Check the form (2)Contact support</div>`
+
+- **Props:** static attributes are strings, while `:prop="expr"` evaluates an expression. Props are validated against the definition (`TM_7051`).
+- **Class components** implement `Contract\Component`, whose `$definition` is an interface property, and register with `addComponent()`. Discovering component classes is the application's job: pass what your discovery tool finds to `addComponent()`.
+
+**Directives:**
+```twig
+<ul><li t:foreach="items as item" t:class="{first: loop.first}" class="row">{{ item }}</li></ul><p t:if="items is empty">No items</p>
+```
+→ `<ul><li class="row first">a</li><li class="row">b</li></ul>`
+
+## DPO Integration
+
+```php
+final class UserView
+{
+    #[TemplateVar(alias: 'displayName')] public string $name = 'Ana';
+    #[TemplateVar(raw: true)]            public string $bioHtml = '<em>dev</em>';
+    public string $password = 'never exported';   // skipped: other properties are annotated
+}
+
+$context = DpoContextAdapter::merge(new UserView(), TemplateContext::of([]), prefix: 'user');
+// {{ user.displayName }}  {{ user.bioHtml }} (SafeString, not escaped)
+```
+
+`TemplateContext::of($vars, new ContextSchema(required: ['user'], types: ['page' => 'int'], defaults: ['page' => 1]))`
+applies defaults and validates the context (`TM_7021`). Derived contexts (`with()`, `merge()`) are re-validated.
+
+## Multi-Format Output (ADR-004)
+
+| `FormatType` | `{{ expr }}` produces | MIME type |
+|---|---|---|
+| `Html`, `Email` | context-escaped HTML | `text/html` |
+| `Json` | a JSON value | `application/json` |
+| `Text`, `Markdown` | the raw string | `text/plain`, `text/markdown` |
+| `Rss`, `Atom` | XML-escaped text | `application/rss+xml`, `application/atom+xml` |
+
+In JSON templates, structural output such as separators uses raw output:
+```twig
+{"user": {{ name }}, "tags": [{% for t in tags %}{{ t }}{!! loop.last ? "" : "," !!}{% endfor %}]}
+```
+→ `{"user": "Ana", "tags": ["php","ai"]}`
+
+Formats are `FormatType` cases in the API; strings from configuration are converted at the edge, and an unknown one raises `TM_7003`.
+
+## Sandbox Mode
+
+`new TemplateEngine($loader, new EngineOptions(mode: RenderMode::Sandbox))` renders user-authored templates:
+- **Allow-lists before execution.** `SecurityPolicy::enforce()` checks tags, filters, functions and method calls against `DefaultSecurityPolicy` before any code runs. `include`, `import`, `raw`, `dump` and method calls are denied by default (`TM_7031`–`TM_7034`).
+- **Restricted runtime.** Member access follows `MemberAccess`, and no include resolver is wired.
+- **Custom policies.** `new DefaultSecurityPolicy(allowedFilters: [...DefaultSecurityPolicy::FILTERS, 'raw'])`.
+- **Not bounded:** CPU time and memory. Set PHP limits for processes that render untrusted templates ([SECURITY.md](SECURITY.md)).
+
+## Caching
+
+| `CacheStrategy` | Recompiles when | Use |
+|---|---|---|
+| `Always` (default) | the template's own content changes | production with deploy-time restarts |
+| `Smart` | the template **or** any merged parent, library or inlined partial changes | development, long-running workers |
+| `Never` | every render | debugging |
+
+Keys are content hashes (xxh128), never mtimes (ADR-003). The compiled cache is in-memory per process; `template:compile` validates every template (CI gate) but cannot warm web workers. `CachedLoader` caches *sources* in any PSR-16 pool (`new CachedLoader($loader, $psr16, ttlSeconds: 3600)`), validated against the inner loader's content hash on every read; it only helps loaders whose `cacheKey()` is cheaper than `load()`.
+
+## Ecosystem Integration
+
+Every coupling goes through `kariricode/contract` or a PSR interface (Spec V4.3.3 §31, ADR-009):
+
+| Concern | Interface | How to use it |
+|---|---|---|
+| Lifecycle events | PSR-14 `EventDispatcherInterface` | `new EngineOptions(events: $dispatcher)` dispatches `TemplateCompilationStarted`, `TemplateCompiled`, `TemplateRenderStarted`, `TemplateRendered` |
+| Render telemetry | PSR-3 `LoggerInterface` | `new EngineOptions(logger: $logger)` logs `template.render`: `debug` on cache hits, `warning` above the slow threshold, `info` otherwise |
+| Source cache | PSR-16 `CacheInterface` | `CachedLoader` |
+| Extra AST passes | `Contract\Processor\Processor` | `new EngineOptions(astProcessor: $pipeline)`; the result must be a `TemplateNode` (`TM_7043`) |
+| Container wiring | `Contract\DI\ServiceProvider` | `TemplateServiceProvider` binds `TemplateEngine`, `Contract\Engine` and `CompileCommand` in `register()` |
+| Error mapping | `Contract\Exception\*` families | see [Error Handling](#error-handling) |
+
+Translation, validation of domain objects and class discovery have no contract yet, so the application composes them at its edge instead of this package depending on sibling components:
+
+```php
+$engine->addFilter('trans', static fn(?string $key): string => $translator->translate((string) $key));
+```
+
+## Error Handling
+
+Every exception extends `TemplateException` (a `Contract\Exception\ExceptionInterface`) and implements exactly one contract family, so an edge maps it without knowing this package:
+
+| Family | Exceptions | Typical HTTP mapping |
+|---|---|---|
+| `NotFound` | `TemplateNotFoundException` (7001) | 404 |
+| `Validation` | `InvalidTemplateNameException` (7002), `UnsupportedFormatException` (7003), `SecurityException` (7030–7034) | 422 |
+| `Configuration` | compile errors (7010–7019), `ExtensionException` (7040–7043), `ComponentException` (7050–7052) | 500 |
+| `Runtime` | `RenderException` (7020–7023), `CacheException` (7060) | 500 / 503 |
+
+Messages carry the code, template name and line, but never the rejected value (E-047); the rejected identifier is available as `$e->subject`. Compile errors are `Configuration` because templates usually ship with the application; when templates are user input (sandbox), map `CompilationException` to 422 at your edge. The full table is in [CONTRIBUTING.md](CONTRIBUTING.md#error-code-allocation-70007099).
+
+## Architecture
+
+```
+TemplateEngine ─► Loader (File | Array | Chain | Cached[PSR-16]) ─► TemplateSource (xxh128)
+      │
+      ├─► TemplateCompiler
+      │     TemplateLexer ─► TemplateParser ─► AST (17 node types)
+      │       └─ ExpressionLexer / ExpressionCompiler (closed language)
+      │     inheritance merge ─► import resolution
+      │     StaticInclude ─► ConstantFolding ─► DeadCode ─► Whitespace (html/email)
+      │     optional contract Processor (extra AST passes)
+      │     {Html | Json | Text | Xml}CodeGenerator ─► CompilationResult
+      │
+      ├─► Renderer (Sync | Stream | Sandbox) ─► TemplateRuntime ─► RenderResult
+      └─► LifecycleEvents (PSR-14) · RenderLog (PSR-3)
+```
+
+## ARFA 1.3 and Spec V4.3.3 Compliance
+
+| Principle | Implementation |
+|---|---|
+| P1 Immutable State Transformation | Values are immutable; every compiler pass returns a new tree; hooked value objects use the E-040 alternative form (`final class`, readonly backed properties, get-only virtual hooks) |
+| P4 Protocol Agnosticism | Ports and adapters: seven output formats, loaders, renderers, CLI and PSR integrations at the edge |
+| P5 Continuous Observability | Typed PSR-14 events, PSR-3 telemetry with cache hits, coded exceptions with positions |
+| P2, P3 | Not claimed: Level 1 (structural) component — the Spec reserves them for Level 2 runtimes (E-009) |
+
+Declared in `composer.json` as `extra.kariricode` = ARFA 1.3 level 1, ASVS 5.0 level 2, Spec 4.3.3. Compliance is measured by tools, not asserted: `composer check` runs the tests, the 27-rule conformance suite, PHPStan (max), Psalm (level 1), PER-CS and `composer audit` — see [QD-V433-COMPLIANCE](docs/quality/QD-V433-COMPLIANCE.md).
+
+## Metrics
+
+| Metric | Value |
+|---|---:|
+| Source files | 99 |
+| Source lines (physical / logical, excl. comments) | 10,046 / 5,492 |
+| Test files / lines | 20 / 3,140 |
+| Unit + integration tests | 309 tests, 697 assertions — OK |
+| Conformance rules (Spec V4.3.3) | 27/27 |
+| PHPStan level max | No errors |
+| Psalm error level 1 | No errors found (99.7861% types inferred) |
+| PER-CS | 0 of 125 files to fix |
+| Built-in filters / functions | 41 / 8 |
+| AST node types | 17 |
+| Output formats | 7 |
+| Exception classes / factories (codes) | 12 / 30 |
+| Runtime dependencies | kariricode/contract, psr/event-dispatcher, psr/log, psr/simple-cache |
+| ADRs / SPECs | 9 / 1 |
+
+Measured on PHP 8.4.23 (2026-10-04); regenerate with `composer check`.
+
+## Documentation
+
+| Document | Description |
+|---|---|
+| [SPEC-001](docs/spec/SPEC-001-template-engine.md) | Technical specification (pipeline, language, runtime contract, error codes) |
+| [ADR-001](docs/adr/ADR-001-parser-reuse.md) | Reuse KaririCode\Parser — *superseded by ADR-008* |
+| [ADR-002](docs/adr/ADR-002-duck-typed-bridges.md) | Duck-typed ecosystem bridges — *superseded by ADR-009* |
+| [ADR-003](docs/adr/ADR-003-content-hash-cache.md) | Content-hash keys and dependency-aware invalidation |
+| [ADR-004](docs/adr/ADR-004-multi-format.md) | Multi-format output via code generators |
+| [ADR-005](docs/adr/ADR-005-context-aware-escaping.md) | Context-aware escaping |
+| [ADR-006](docs/adr/ADR-006-smart-html-attributes.md) | `t:*` directives |
+| [ADR-007](docs/adr/ADR-007-compile-time-inheritance.md) | Compile-time inheritance, imports, visitor split |
+| [ADR-008](docs/adr/ADR-008-self-contained-front-end.md) | Self-contained front-end and closed expression language |
+| [ADR-009](docs/adr/ADR-009-contract-and-psr-coupling.md) | Ecosystem coupling through kariricode/contract and PSR interfaces |
+| [QD-V433](docs/quality/QD-V433-COMPLIANCE.md) | Generated compliance report |
+| [Deep Review R2](docs/quality/DEEP-REVIEW-R2.md) | Findings, fixes and regression tests |
+| [SECURITY](SECURITY.md) · [CONTRIBUTING](CONTRIBUTING.md) · [CHANGELOG](CHANGELOG.md) | Threat model · rules, gates, error codes · release notes |
+
+## License
+
+MIT — Copyright (c) 2026 GrowthCode. See [LICENSE](LICENSE).

@@ -1,0 +1,96 @@
+# Contributing to KaririCode\Template
+
+Part of the KaririCode Framework. Contributions follow **ARFA 1.3 (Level 1)** and the
+**KaririCode Specification V4.3.3**. Every rule below is checked by a tool; a pull request is
+mergeable only when `composer check` passes.
+
+## Requirements
+
+- PHP 8.4+ with `ext-mbstring` and `ext-ctype`; Composer 2
+- `kariricode/contract` ^2.11 — not on Packagist yet; until it is tagged:
+
+```bash
+COMPOSER=composer.dev.json composer install   # uses dev/kariricode-contract-2.11.0
+composer check                                # all gates below
+```
+
+| Gate | Command | Must report |
+|---|---|---|
+| Tests | `composer test` | OK, no warnings, risky tests or deprecations |
+| Conformance (27 rules of `tests/Conformance/Rules.php`) | `composer test-conformance` | OK |
+| PHPStan, level max | `composer phpstan` | `[OK] No errors` |
+| Psalm, error level 1 | `composer psalm` | `No errors found!` |
+| PER Coding Style | `composer cs-check` | 0 files to fix |
+| Known vulnerabilities | `composer security` | no advisories |
+| SBOM | `composer sbom` | CycloneDX 1.5 written to `sbom.cdx.json` |
+
+## Code rules (enforced by the conformance suite)
+
+- **File header (§25)** — `<?php`, blank line, `declare(strict_types=1);`, blank line, `namespace`, blank line, sorted imports. One type per file (PSR-4).
+- **Type docblock (§17, criteria C1–C5)**:
+  1. the domain role (C1) — never "Represents a…";
+  2. `Preconditions:` (C2) and `Side effects:` (C3) — write `none.` when there are none;
+  3. `Example:` (C4) — indented code that compiles; the suite lints every example;
+  4. `ARFA 1.3 Pn: …` — only P1, P4 or P5, because this is a Level 1 component (E-009);
+  5. `Spec V4.3.3 §x …` — a section that exists in V4.3.3 (§1–§33, plus the verified subsections) and an external `@see` (C5).
+- **Antipatterns (§18)** — no `get*()`/`set*()` accessors without arguments (use properties or interface properties `{ get; }`), no `Interface` suffix, no `Manager`/`Helper`/`Util`, no `toArray()`/`fromArray()`/`jsonSerialize()`, inheritance depth ≤ 2, no string flags where an enum exists.
+- **Property hooks (§11, E-040)** — never on a readonly property. A value object that needs a computed value is either `final readonly class` with a query method, or `final class` whose backed properties are all `readonly` with get-only virtual hooks (rule F15). `php tools/arfa-e002-scan.php src` finds violations without loading code.
+- **Formatting (E-046)** — PER-CS; `fn(` without a space; no hard line limit.
+- **Exceptions (§8.4, E-047)** — named factories only; each class implements exactly one `KaririCode\Contract\Exception` family; messages carry code, template and line but never the rejected value, which goes to `$subject`.
+- **Integration (§31)** — only `kariricode/contract` and PSR interfaces. No `object` parameters guarded by `method_exists()`, no dependency on sibling components (ADR-009).
+
+## Error-code allocation (7000–7099)
+
+| Code | Factory | Family |
+|---|---|---|
+| 7001 | `TemplateNotFoundException::forName()` | NotFound |
+| 7002 | `InvalidTemplateNameException::forName()` | Validation |
+| 7003 | `UnsupportedFormatException::forFormat()` | Validation |
+| 7010 | `TokenizationException::unclosedDelimiter()` | Configuration |
+| 7011 | `TokenizationException::malformedTag()` | Configuration |
+| 7012 | `SyntaxException::unexpectedTag()` | Configuration |
+| 7013 | `SyntaxException::unclosedBlock()` | Configuration |
+| 7014 | `SyntaxException::invalidExpression()` | Configuration |
+| 7015 | `CompilationException::inheritanceRequiresLoader()` | Configuration |
+| 7016 | `CompilationException::circularInheritance()` | Configuration |
+| 7017 | `SyntaxException::unknownFilter()` | Configuration |
+| 7018 | `SyntaxException::unknownFunction()` | Configuration |
+| 7019 | `CompilationException::importFailed()` | Configuration |
+| 7020 | `RenderException::executionFailed()` | Runtime |
+| 7021 | `RenderException::contextValidationFailed()` | Runtime |
+| 7022 | `RenderException::includeDepthExceeded()` | Runtime |
+| 7023 | `RenderException::includeUnavailable()` | Runtime |
+| 7030 | `SecurityException::policyViolation()` | Validation |
+| 7031 | `SecurityException::disallowedFunction()` | Validation |
+| 7032 | `SecurityException::disallowedFilter()` | Validation |
+| 7033 | `SecurityException::disallowedTag()` | Validation |
+| 7034 | `SecurityException::disallowedMethod()` | Validation |
+| 7040 | `ExtensionException::alreadyRegistered()` | Configuration |
+| 7041 | `ExtensionException::filterNotFound()` | Configuration |
+| 7042 | `ExtensionException::functionNotFound()` | Configuration |
+| 7043 | `ExtensionException::invalidAstProcessor()` | Configuration |
+| 7050 | `ComponentException::notFound()` | Configuration |
+| 7051 | `ComponentException::invalidProps()` | Configuration |
+| 7052 | `ComponentException::alreadyRegistered()` | Configuration |
+| 7060 | `CacheException::writeFailed()` | Runtime |
+
+Free: 7004–7009, 7024–7029, 7035–7039, 7044–7049, 7053–7059, 7061–7099.
+
+**Adding a code:** choose the contract family first (it decides the HTTP mapping), take the
+next free number in the matching range, add a named factory whose message names no rejected
+value, list it in `tests/Unit/Exception/ErrorCodesTest.php` (range and uniqueness), and
+regenerate this table and SPEC-001 §6. The ecosystem map lives in the docblock of
+`src/Exception/TemplateException.php`.
+
+## Architecture decisions
+
+Changes to a documented decision need an ADR in `docs/adr/` with the Authors line, Context /
+Decision / Alternatives / Consequences, an `## ARFA 1.3` mapping and references to primary
+sources. Superseded ADRs stay with an updated status.
+
+## Pull-request checklist
+
+- [ ] `composer check` passes
+- [ ] New behaviour has a test; bug fixes add a regression test
+- [ ] Error codes, SPEC-001 and README updated when public behaviour changes
+- [ ] `CHANGELOG.md` entry under *Unreleased*

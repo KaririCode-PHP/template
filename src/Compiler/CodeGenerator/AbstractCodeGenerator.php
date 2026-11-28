@@ -1,0 +1,586 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\Template\Compiler\CodeGenerator;
+
+use KaririCode\Template\AST\Node;
+use KaririCode\Template\AST\Node\BlockNode;
+use KaririCode\Template\AST\Node\ComponentNode;
+use KaririCode\Template\AST\Node\DirectiveNode;
+use KaririCode\Template\AST\Node\ForNode;
+use KaririCode\Template\AST\Node\IfNode;
+use KaririCode\Template\AST\Node\ImportNode;
+use KaririCode\Template\AST\Node\IncludeNode;
+use KaririCode\Template\AST\Node\MacroNode;
+use KaririCode\Template\AST\Node\NullsafeFilterNode;
+use KaririCode\Template\AST\Node\SetNode;
+use KaririCode\Template\AST\Node\SlotNode;
+use KaririCode\Template\AST\Node\SpacelessNode;
+use KaririCode\Template\AST\Node\TemplateNode;
+use KaririCode\Template\AST\Node\TextNode;
+use KaririCode\Template\AST\Node\VariableNode;
+use KaririCode\Template\AST\Visitor\AbstractAstVisitor;
+use KaririCode\Template\Enum\EscapeStrategy;
+use KaririCode\Template\Exception\CompilationException;
+use KaririCode\Template\Expression\ExpressionCompiler;
+use KaririCode\Template\Extension\ExtensionRegistry;
+use KaririCode\Template\Lexer\TemplateLexer;
+use KaririCode\Template\ValueObject\SafeString;
+
+/**
+ * Format-independent PHP code generation.
+ *
+ * Implements every statement once — conditionals, scoped loops with the
+ * `loop` variable, assignments and captures, includes (runtime or inlined),
+ * hoisted macros, components, slots and `t:*` directives — so HTML, JSON,
+ * text and XML templates share identical semantics. Subclasses decide only
+ * how literal text and output values are written (emitText/emitOutput).
+ *
+ * Compiled code runs inside TemplateRuntime with these locals:
+ *   $__ctx $__globals $__filters $__fns $__components $__includer $__access
+ *
+ * Preconditions: generate() expects a tree whose inheritance and imports
+ * TemplateCompiler already resolved; an ImportNode left in the tree fails with TM_7019.
+ *
+ * Side effects: none: it returns PHP source and never evaluates it.
+ *
+ * Example:
+ *
+ *     $php = (new HtmlCodeGenerator($extensions))->generate($ast);
+ *
+ * ARFA 1.3 P4: Protocol Agnosticism — one grammar; formats differ only in two output hooks.
+ *
+ * Spec V4.3.3 §28 #12 (Composition over Inheritance, max 2 levels): template method; generators sit one level below.
+ *
+ * @see https://twig.symfony.com/doc/3.x/tags/for.html#the-loop-variable
+ */
+abstract class AbstractCodeGenerator extends AbstractAstVisitor
+{
+    protected ExpressionCompiler $expressions;
+
+    private string $code = '';
+    private int $sequence = 0;
+    /** @var array<string, true> */
+    private array $tags = [];
+    /** @var array<string, true> */
+    private array $dependencySet = [];
+    /** @var array<int, true> */
+    private array $hoisted = [];
+
+    /** @var list<string> tags used by the last generated template */
+    public array $usedTags {
+        get => array_keys($this->tags);
+    }
+
+    /** @var list<string> */
+    public array $usedFunctions {
+        get => $this->expressions->usedFunctions;
+    }
+
+    /** @var list<string> */
+    public array $usedFilters {
+        get => $this->expressions->usedFilters;
+    }
+
+    /** @var list<string> */
+    public array $usedMethods {
+        get => $this->expressions->usedMethods;
+    }
+
+    /** @var list<string> literal template names referenced by runtime includes */
+    public array $dependencies {
+        get => array_keys($this->dependencySet);
+    }
+
+    public function __construct(
+        private readonly ?ExtensionRegistry $extensions = null,
+    ) {
+        $this->expressions = new ExpressionCompiler($extensions);
+    }
+
+    public function generate(TemplateNode $root): string
+    {
+        $this->code         = '';
+        $this->sequence     = 0;
+        $this->tags          = [];
+        $this->dependencySet = [];
+        $this->hoisted      = [];
+
+        $macros            = self::collectMacros($root->body);
+        $this->expressions = new ExpressionCompiler(
+            $this->extensions,
+            array_map(static fn(MacroNode $macro): string => $macro->name, $macros),
+        );
+
+        $this->beginDocument();
+
+        if ($macros !== []) {
+            $this->line('$__macros = [];');
+
+            foreach ($macros as $macro) {
+                $this->emitMacro($macro);
+                $this->hoisted[spl_object_id($macro)] = true;
+            }
+        }
+
+        foreach ($root->body as $node) {
+            $this->visit($node);
+        }
+
+        return "<?php\n" . $this->code;
+    }
+
+
+    // ── Format hooks ─────────────────────────────────────────────────────
+
+    abstract protected function emitText(string $text): void;
+
+    abstract protected function emitOutput(string $value, EscapeStrategy $escape): void;
+
+    protected function beginDocument(): void {}
+
+    /** Called around markup rendered out of the main flow (macro bodies, component slots). */
+    protected function isolateMarkup(): void {}
+
+    protected function line(string $php): void
+    {
+        $this->code .= $php . "\n";
+    }
+
+    // ── Statements ───────────────────────────────────────────────────────
+
+    #[\Override]
+    public function visitTemplate(TemplateNode $node): ?Node
+    {
+        $this->visitAll($node->body);
+
+        return $node;
+    }
+
+    #[\Override]
+    public function visitText(TextNode $node): ?Node
+    {
+        $this->emitText($node->content);
+
+        return $node;
+    }
+
+    #[\Override]
+    public function visitVariable(VariableNode $node): ?Node
+    {
+        $this->emitOutput($this->valueWithFilters($node->expression, $node->filters, $node->line), $node->escape);
+
+        return $node;
+    }
+
+    #[\Override]
+    public function visitNullsafeFilter(NullsafeFilterNode $node): ?Node
+    {
+        $subject = $this->tmp('ns');
+        $this->line("{$subject} = " . $this->expressions->compile($node->expression, $node->line) . ';');
+        $this->line("if ({$subject} !== null) {");
+
+        $value = $subject;
+
+        foreach ($node->filters as $filter) {
+            $value = $this->expressions->compileFilter($filter->name, $value, $filter->arguments, $filter->line);
+        }
+
+        $this->emitOutput($value, EscapeStrategy::Html);
+        $this->line('}');
+
+        return $node;
+    }
+
+    #[\Override]
+    public function visitIf(IfNode $node): ?Node
+    {
+        $this->markTag('if');
+
+        foreach ($node->branches as $index => $branch) {
+            $condition = $this->expressions->compile($branch['condition'], $node->line);
+            $this->line(($index === 0 ? 'if' : '} elseif') . " ({$condition}) {");
+            $this->visitAll($branch['body']);
+        }
+
+        if ($node->elseBranch !== null) {
+            $this->line('} else {');
+            $this->visitAll($node->elseBranch);
+        }
+
+        $this->line('}');
+
+        return $node;
+    }
+
+    #[\Override]
+    public function visitFor(ForNode $node): ?Node
+    {
+        $this->markTag('for');
+        $loop = $this->openLoop($node->collection, $node->keyVar, $node->valueVar, $node->line);
+        $this->visitAll($node->body);
+        $this->closeLoop($loop, $node->elseBody);
+
+        return $node;
+    }
+
+    #[\Override]
+    public function visitSet(SetNode $node): ?Node
+    {
+        $this->markTag('set');
+        $target = '$__ctx[' . var_export($node->name, true) . ']';
+
+        if ($node->body === null) {
+            $this->line("{$target} = " . $this->expressions->compile((string) $node->expression, $node->line) . ';');
+
+            return $node;
+        }
+
+        $this->line('ob_start();');
+        $this->visitAll($node->body);
+        $this->line("{$target} = new " . self::safeClass() . '((string) ob_get_clean());');
+
+        return $node;
+    }
+
+    #[\Override]
+    public function visitSpaceless(SpacelessNode $node): ?Node
+    {
+        $this->markTag('spaceless');
+        $this->line('ob_start();');
+        $this->visitAll($node->body);
+        $this->line("echo trim((string) preg_replace('/>\\s+</', '><', (string) ob_get_clean()));");
+
+        return $node;
+    }
+
+    #[\Override]
+    public function visitBlock(BlockNode $node): ?Node
+    {
+        $this->markTag('block');
+        $this->visitAll($node->body);
+
+        return $node;
+    }
+
+    #[\Override]
+    public function visitInclude(IncludeNode $node): ?Node
+    {
+        $this->markTag('include');
+        $with = $node->with === null ? null : '(array) (' . $this->expressions->compile($node->with, $node->line) . ')';
+
+        if ($node->inlined !== null) {
+            $saved = $this->tmp('include');
+            $this->line("{$saved} = \$__ctx;");
+
+            if ($node->only) {
+                $this->line('$__ctx = ' . ($with === null ? '$__globals' : "array_merge(\$__globals, {$with})") . ';');
+            } elseif ($with !== null) {
+                $this->line("\$__ctx = array_merge(\$__ctx, {$with});");
+            }
+
+            $this->visitAll($node->inlined);
+            $this->line("\$__ctx = {$saved};");
+
+            return $node;
+        }
+
+        $literal = $this->expressions->literalString($node->template);
+
+        if ($literal !== null) {
+            $this->dependencySet[$literal] = true;
+        }
+
+        $context = match (true) {
+            $node->only      => $with ?? '[]',
+            $with !== null   => "array_merge(\$__ctx, {$with})",
+            default          => '$__ctx',
+        };
+
+        $this->line(
+            'echo $__includer(' . $this->expressions->compile($node->template, $node->line) . ", {$context}, "
+            . ($node->ignoreMissing ? 'true' : 'false') . ');',
+        );
+
+        return $node;
+    }
+
+    #[\Override]
+    public function visitMacro(MacroNode $node): ?Node
+    {
+        if (!isset($this->hoisted[spl_object_id($node)])) {
+            $this->emitMacro($node);
+        }
+
+        return $node;
+    }
+
+    #[\Override]
+    public function visitImport(ImportNode $node): ?Node
+    {
+        throw CompilationException::importFailed($node->template, 'imports must be resolved by TemplateCompiler (Loader required)');
+    }
+
+    #[\Override]
+    public function visitComponent(ComponentNode $node): ?Node
+    {
+        $this->markTag('component');
+        $slots = $this->tmp('slots');
+        $this->line("{$slots} = [];");
+
+        foreach ($node->slots as $name => $body) {
+            $this->line('ob_start();');
+            $this->isolateMarkup();
+            $this->visitAll($body);
+            $this->isolateMarkup();
+            $this->line("{$slots}[" . var_export($name, true) . '] = (string) ob_get_clean();');
+        }
+
+        $props = [];
+
+        foreach ($node->props as $name => $value) {
+            $props[] = str_starts_with($name, ':')
+                ? var_export(substr($name, 1), true) . ' => ' . $this->expressions->compile($value, $node->line)
+                : var_export($name, true) . ' => ' . var_export($value, true);
+        }
+
+        $this->line(
+            'echo $__components->render(' . var_export($node->componentName, true)
+            . ', $__ctx, [' . implode(', ', $props) . "], {$slots});",
+        );
+
+        return $node;
+    }
+
+    #[\Override]
+    public function visitSlot(SlotNode $node): ?Node
+    {
+        $this->markTag('slot');
+        $slot = "\$__ctx['__slots'][" . var_export($node->name, true) . ']';
+        $this->line("if (isset({$slot})) {");
+        $this->line("echo {$slot};");
+
+        if ($node->defaultBody !== null) {
+            $this->line('} else {');
+            $this->visitAll($node->defaultBody);
+        }
+
+        $this->line('}');
+
+        return $node;
+    }
+
+    #[\Override]
+    public function visitDirective(DirectiveNode $node): ?Node
+    {
+        $directives = $node->directives;
+        $loop       = null;
+
+        foreach (['foreach', 'if', 'class'] as $name) {
+            if (isset($directives[$name])) {
+                $this->markTag('t:' . $name);
+            }
+        }
+
+        if (isset($directives['foreach'])) {
+            $key  = $directives['foreach.key'] ?? '';
+            $key  = $key === '' ? null : $key;
+            $loop = $this->openLoop($directives['foreach'], $key, $directives['foreach.value'] ?? 'item', $node->line);
+        }
+
+        if (isset($directives['if'])) {
+            $this->line('if (' . $this->expressions->compile($directives['if'], $node->line) . ') {');
+        }
+
+        $this->emitText('<' . $node->tag);
+
+        if (isset($directives['class'])) {
+            $this->emitClassAttribute($node, $directives['class']);
+        }
+
+        $this->visitAll($node->attributes);
+        $this->emitText($node->selfClosing ? ' />' : '>');
+        $this->visitAll($node->body);
+
+        if (!$node->selfClosing && !in_array($node->tag, TemplateLexer::VOID_ELEMENTS, true)) {
+            $this->emitText('</' . $node->tag . '>');
+        }
+
+        if (isset($directives['if'])) {
+            $this->line('}');
+        }
+
+        if ($loop !== null) {
+            $this->closeLoop($loop, null);
+        }
+
+        return $node;
+    }
+
+    // ── Building blocks ──────────────────────────────────────────────────
+
+    protected function tmp(string $prefix): string
+    {
+        return '$__' . $prefix . (++$this->sequence);
+    }
+
+    protected function markTag(string $tag): void
+    {
+        $this->tags[$tag] = true;
+    }
+
+    /** @param list<Node> $nodes */
+    protected function visitAll(array $nodes): void
+    {
+        foreach ($nodes as $node) {
+            $this->visit($node);
+        }
+    }
+
+    /** @param list<\KaririCode\Template\AST\Node\FilterNode> $filters */
+    private function valueWithFilters(string $expression, array $filters, int $line): string
+    {
+        $value = $this->expressions->compile($expression, $line);
+
+        foreach ($filters as $filter) {
+            $value = $this->expressions->compileFilter($filter->name, $value, $filter->arguments, $filter->line);
+        }
+
+        return $value;
+    }
+
+    /** @return array{saved: string, length: string, index: string} */
+    private function openLoop(string $collection, ?string $key, string $value, int $line): array
+    {
+        $saved    = $this->tmp('saved');
+        $sequence = $this->tmp('seq');
+        $length   = $this->tmp('len');
+        $index    = $this->tmp('i');
+        $keyVar   = $this->tmp('k');
+        $valueVar = $this->tmp('v');
+
+        $this->line("{$saved} = \$__ctx;");
+        $this->line("{$sequence} = " . $this->expressions->compile($collection, $line) . ';');
+        $this->line(
+            "{$sequence} = is_array({$sequence}) ? {$sequence} : ({$sequence} instanceof \\Traversable"
+            . " ? iterator_to_array({$sequence}) : []);",
+        );
+        $this->line("{$length} = count({$sequence});");
+        $this->line("{$index} = 0;");
+        $this->line("foreach ({$sequence} as {$keyVar} => {$valueVar}) {");
+        $this->line('$__ctx[' . var_export($value, true) . "] = {$valueVar};");
+
+        if ($key !== null) {
+            $this->line('$__ctx[' . var_export($key, true) . "] = {$keyVar};");
+        }
+
+        $this->line(
+            "\$__ctx['loop'] = ['index' => {$index} + 1, 'index0' => {$index}, 'revindex' => {$length} - {$index},"
+            . " 'revindex0' => {$length} - {$index} - 1, 'first' => {$index} === 0,"
+            . " 'last' => {$index} === {$length} - 1, 'length' => {$length}, 'parent' => {$saved}['loop'] ?? null];",
+        );
+
+        return ['saved' => $saved, 'length' => $length, 'index' => $index];
+    }
+
+    /**
+     * @param array{saved: string, length: string, index: string} $loop
+     * @param list<Node>|null                                        $else
+     */
+    private function closeLoop(array $loop, ?array $else): void
+    {
+        $this->line("++{$loop['index']};");
+        $this->line('}');
+
+        if ($else !== null) {
+            $this->line("if ({$loop['length']} === 0) {");
+            $this->visitAll($else);
+            $this->line('}');
+        }
+
+        $this->line("\$__ctx = {$loop['saved']};");
+    }
+
+    private function emitMacro(MacroNode $macro): void
+    {
+        $this->markTag('macro');
+        $safe = self::safeClass();
+        $this->line(
+            '$__macros[' . var_export($macro->name, true) . '] = static function (mixed ...$__args) use ($__globals,'
+            . ' $__filters, $__fns, $__components, $__includer, $__access, &$__macros): ' . $safe . ' {',
+        );
+        $this->line('$__ctx = $__globals;');
+        $this->expressions->enterNamespace($macro->namespace);
+
+        $position = 0;
+
+        foreach ($macro->parameters as $name => $default) {
+            $key          = var_export($name, true);
+            $defaultValue = $default === null ? 'null' : $this->expressions->compile($default, $macro->line);
+            $this->line(
+                "\$__ctx[{$key}] = array_key_exists({$position}, \$__args) ? \$__args[{$position}]"
+                . " : (array_key_exists({$key}, \$__args) ? \$__args[{$key}] : {$defaultValue});",
+            );
+            ++$position;
+        }
+
+        $this->line('ob_start();');
+        $this->isolateMarkup();
+        $this->visitAll($macro->body);
+        $this->isolateMarkup();
+        $this->expressions->enterNamespace('');
+        $this->line("return new {$safe}((string) ob_get_clean());");
+        $this->line('};');
+    }
+
+    private function emitClassAttribute(DirectiveNode $node, string $expression): void
+    {
+        $list   = $this->tmp('classes');
+        $joined = $this->tmp('class');
+
+        $this->line("{$list} = [];");
+        $this->line('foreach ((array) (' . $this->expressions->compile($expression, $node->line) . ') as $__cn => $__cc) {');
+        $this->line(
+            "if (is_int(\$__cn)) { if (\$__cc !== null && \$__cc !== false && \$__cc !== '') { {$list}[] = (string) \$__cc; } }"
+            . " elseif (\$__cc) { {$list}[] = (string) \$__cn; }",
+        );
+        $this->line('}');
+        $this->emitText(' class="');
+        $this->visitAll($node->classAttribute);
+        $this->line("{$joined} = implode(' ', {$list});");
+        $separator = $node->classAttribute === [] ? "''" : "' '";
+        $this->line(
+            "if ({$joined} !== '') { echo {$separator} . htmlspecialchars({$joined}, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8'); }",
+        );
+        $this->emitText('"');
+    }
+
+    private static function safeClass(): string
+    {
+        return '\\' . SafeString::class;
+    }
+
+    /**
+     * Macros anywhere in the tree are hoisted so they can be called before
+     * their definition, as in Twig.
+     *
+     * @param list<Node> $nodes
+     *
+     * @return list<MacroNode>
+     */
+    private static function collectMacros(array $nodes): array
+    {
+        $macros = [];
+
+        foreach ($nodes as $node) {
+            if ($node instanceof MacroNode) {
+                $macros[] = $node;
+            } elseif ($node instanceof BlockNode || $node instanceof TemplateNode) {
+                $macros = [...$macros, ...self::collectMacros($node->body)];
+            }
+        }
+
+        return $macros;
+    }
+}

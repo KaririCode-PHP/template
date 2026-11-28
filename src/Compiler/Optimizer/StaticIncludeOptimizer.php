@@ -1,0 +1,87 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\Template\Compiler\Optimizer;
+
+use KaririCode\Template\AST\Node;
+use KaririCode\Template\AST\Node\IncludeNode;
+use KaririCode\Template\AST\Node\TemplateNode;
+use KaririCode\Template\AST\Visitor\AbstractAstTransformer;
+use KaririCode\Template\Expression\ExpressionCompiler;
+
+/**
+ * Pass 4 (html/email) — inlines static partials at compile time.
+ *
+ * An include is inlined when its name is a string literal and the fragment
+ * loader returns a parsed partial (the compiler refuses partials that
+ * extend, define macros or import). The generated code keeps include
+ * semantics: the context is saved, `with`/`only` applied, and restored
+ * afterwards, so `{% set %}` inside the partial never leaks. Nested
+ * includes are inlined up to $maxDepth; deeper (or recursive) ones stay
+ * runtime includes, guarded by the engine's include-depth limit.
+ *
+ * Preconditions: the fragment loader returns null for partials that must stay runtime
+ * includes (other format, macros, extends).
+ *
+ * Side effects: calls the fragment loader, which reads templates through a Loader.
+ *
+ * Example:
+ *
+ *     $inliner = new StaticIncludeOptimizer(static fn(string $name): ?TemplateNode => $partials[$name] ?? null);
+ *     $ast = $inliner->visit($ast);
+ *
+ * ARFA 1.3 P1: Immutable State Transformation — returns a new tree with partial bodies inlined.
+ *
+ * Spec V4.3.3 §28 #1 (Single Responsibility): inlining only; dependency hashing stays in TemplateCompiler.
+ *
+ * @see \KaririCode\Template\Compiler\TemplateCompiler
+ */
+final class StaticIncludeOptimizer extends AbstractAstTransformer
+{
+    private int $depth = 0;
+    public private(set) int $inlinedCount = 0;
+
+    /** @param (\Closure(string): ?TemplateNode)|null $fragmentLoader */
+    public function __construct(
+        private readonly ?\Closure $fragmentLoader = null,
+        private readonly int $maxDepth = 8,
+        private readonly ExpressionCompiler $expressions = new ExpressionCompiler(),
+    ) {}
+
+    #[\Override]
+    public function visitInclude(IncludeNode $node): Node
+    {
+        if ($node->inlined !== null
+            || $this->fragmentLoader === null
+            || $this->depth >= $this->maxDepth
+        ) {
+            return $node;
+        }
+
+        $name = $this->expressions->literalString($node->template);
+
+        if ($name === null) {
+            return $node;
+        }
+
+        $fragment = ($this->fragmentLoader)($name);
+
+        if ($fragment === null) {
+            return $node;
+        }
+
+        ++$this->depth;
+
+        try {
+            $body = $this->visitList($fragment->body);
+        } finally {
+            --$this->depth;
+        }
+
+        ++$this->inlinedCount;
+
+        return new IncludeNode($node->template, $node->with, $node->only, $node->ignoreMissing, $body, $node->line);
+    }
+
+}

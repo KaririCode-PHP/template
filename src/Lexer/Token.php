@@ -1,0 +1,48 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\Template\Lexer;
+
+/**
+ * Immutable lexical token.
+ *
+ * `$value` is the raw lexeme (or decoded literal for strings); `$offset` is
+ * the byte offset inside the scanned source so parsers can slice exact
+ * sub-expressions; `$meta` carries structured data for composite tokens
+ * (component attributes, directive maps, self-closing flags).
+ *
+ * Preconditions: none.
+ *
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     $token = new Token(TokenType::Tag, 'endif', line: 4);
+ *     $token->is(TokenType::Tag, 'endif'); // true
+ *
+ * ARFA 1.3 P1: Immutable State Transformation — tokens are never modified after creation.
+ *
+ * Spec V4.3.3 §5.2 (Value Object, E-008): compared by value, not identity.
+ *
+ * @see \KaririCode\Template\Lexer\TemplateLexer
+ */
+final readonly class Token
+{
+    /**
+     * @param array{attributes?: array<string, string|null>, markup?: string, directives?: array<string, string>,
+     *     selfClosing?: bool, void?: bool} $meta
+     */
+    public function __construct(
+        public TokenType $type,
+        public string $value,
+        public int $line,
+        public int $offset = 0,
+        public array $meta = [],
+    ) {}
+
+    public function is(TokenType $type, ?string $value = null): bool
+    {
+        return $this->type === $type && ($value === null || $this->value === $value);
+    }
+}

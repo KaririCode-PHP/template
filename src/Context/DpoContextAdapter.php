@@ -1,0 +1,134 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\Template\Context;
+
+use KaririCode\Template\Attribute\TemplateVar;
+use KaririCode\Template\ValueObject\SafeString;
+
+/**
+ * Bridges DPOs and readonly value objects into a TemplateContext.
+ *
+ * Reads public properties annotated with #[TemplateVar] (or all public
+ * properties when no annotation is present) and merges them into the context.
+ * Nested objects become NESTED arrays, so dot-notation in templates resolves
+ * naturally: a property graph user → address → city is reachable as
+ * {{ user.address.city }}.
+ *
+ * #[TemplateVar(alias: 'x')] overrides the context key for a property.
+ *
+ * Preconditions: only public, initialized properties are read; virtual properties are
+ * read through their hooks.
+ *
+ * Side effects: reads properties through Reflection and never writes them.
+ *
+ * Example:
+ *
+ *     $context = DpoContextAdapter::merge($userView, TemplateContext::empty(), 'user'); // {{ user.displayName }}
+ *
+ * ARFA 1.3 DPO pattern: DPOs pass through this adapter before render,
+ * enabling {{ user.name }}, {{ order.total }} etc. from typed PHP objects.
+ * (Raw objects placed directly in the context also work — the renderer's
+ * $__access accessor walks objects too — but the adapter applies #[TemplateVar]
+ * opt-in/opt-out and aliasing semantics.)
+ *
+ * @see TemplateVar — marks a property for context export
+ *
+ * ARFA 1.3 P1: Immutable State Transformation — objects are exported as immutable context data.
+ *
+ * Spec V4.3.3 §9 (Serialization, E-001): reads public properties at the boundary; DPOs need no toArray().
+ *
+ * @see https://www.php.net/manual/en/class.reflectionproperty.php
+ */
+final class DpoContextAdapter
+{
+    /**
+     * Merge the exported properties of $object into $context.
+     *
+     * @param object         $object  A DPO, DTO, or readonly class instance
+     * @param TemplateContext $context Existing context to merge into
+     * @param string|null    $prefix  Optional namespace: 'user' → {{ user.name }}
+     */
+    public static function merge(object $object, TemplateContext $context, ?string $prefix = null): TemplateContext
+    {
+        $variables = self::extractVariables($object);
+
+        if ($prefix !== null) {
+            $variables = [$prefix => $variables];
+        }
+
+        return $context->merge($variables);
+    }
+
+    /** @return array<string, mixed> */
+    private static function extractVariables(object $object): array
+    {
+        $reflection    = new \ReflectionClass($object);
+        $properties    = $reflection->getProperties(\ReflectionProperty::IS_PUBLIC);
+        $hasAnnotation = self::hasAnyTemplateVar($properties);
+
+        $variables = [];
+
+        foreach ($properties as $property) {
+            $attributes = $property->getAttributes(TemplateVar::class);
+
+            // Opt-in mode: when any property is annotated, export only annotated ones.
+            if ($hasAnnotation && $attributes === []) {
+                continue;
+            }
+
+            if (!$property->isVirtual() && !$property->isInitialized($object)) {
+                continue;
+            }
+
+            $key   = self::resolveKey($property->getName(), $attributes);
+            /** @var mixed $value */
+            $value = $property->getValue($object);
+            $raw   = $attributes !== [] && $attributes[0]->newInstance()->raw;
+
+            // Nested objects → nested arrays (NOT flattened dot-keys), so that
+            // {{ user.address.city }} resolves through $__access.
+            /** @var mixed $exported */
+            $exported = match (true) {
+                $raw && (is_string($value) || $value instanceof \Stringable) => new SafeString((string) $value),
+                is_object($value) && !$value instanceof \DateTimeInterface && !$value instanceof \Stringable
+                    => self::extractVariables($value),
+                default => $value,
+            };
+
+            /** @psalm-suppress MixedAssignment exported DPO values are arbitrary by design */
+            $variables[$key] = $exported;
+        }
+
+        return $variables;
+    }
+
+    /**
+     * Resolve the context key for a property, honoring #[TemplateVar(alias:)].
+     *
+     * @param list<\ReflectionAttribute<TemplateVar>> $attributes
+     */
+    private static function resolveKey(string $propertyName, array $attributes): string
+    {
+        if ($attributes === []) {
+            return $propertyName;
+        }
+
+        $alias = $attributes[0]->newInstance()->alias;
+
+        return $alias ?? $propertyName;
+    }
+
+    /** @param list<\ReflectionProperty> $properties */
+    private static function hasAnyTemplateVar(array $properties): bool
+    {
+        foreach ($properties as $property) {
+            if ($property->getAttributes(TemplateVar::class) !== []) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}

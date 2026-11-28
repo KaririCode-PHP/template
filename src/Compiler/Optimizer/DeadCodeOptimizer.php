@@ -1,0 +1,63 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\Template\Compiler\Optimizer;
+
+use KaririCode\Template\AST\Node;
+use KaririCode\Template\AST\Node\CommentNode;
+use KaririCode\Template\AST\Node\IfNode;
+use KaririCode\Template\AST\Node\TemplateNode;
+use KaririCode\Template\AST\Visitor\AbstractAstTransformer;
+
+/**
+ * Pass 2 — removes nodes that can never produce output.
+ *
+ *   {# comment #}                 → removed
+ *   {% if false %}…{% else %}X    → X (inlined fragment)
+ *   {% if true %}X{% endif %}     → X (inlined fragment)
+ *
+ * Inlined fragments are TemplateNodes that CodeGenerators render in place.
+ *
+ * Preconditions: a constant condition is the literal true, false, 1 or 0.
+ *
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     $ast = (new DeadCodeOptimizer())->visit($ast);
+ *
+ * ARFA 1.3 P1: Immutable State Transformation — returns a new tree; never mutates its input.
+ *
+ * Spec V4.3.3 §28 #7 (Keep It Simple): behaviour-preserving removals only.
+ *
+ * @see https://en.wikipedia.org/wiki/Dead-code_elimination
+ */
+final class DeadCodeOptimizer extends AbstractAstTransformer
+{
+    #[\Override]
+    public function visitComment(CommentNode $node): ?Node
+    {
+        return null;
+    }
+
+    #[\Override]
+    public function visitIf(IfNode $node): ?Node
+    {
+        if (count($node->branches) !== 1) {
+            return $node;
+        }
+
+        $condition = strtolower(trim($node->branches[0]['condition']));
+
+        if ($condition === 'false' || $condition === '0') {
+            return $node->elseBranch === null ? null : new TemplateNode($node->elseBranch);
+        }
+
+        if ($condition === 'true' || $condition === '1') {
+            return new TemplateNode($node->branches[0]['body']);
+        }
+
+        return $node;
+    }
+}

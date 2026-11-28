@@ -1,0 +1,718 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\Template\Expression;
+
+use KaririCode\Template\Exception\SyntaxException;
+use KaririCode\Template\Extension\ExtensionRegistry;
+use KaririCode\Template\Lexer\Token;
+use KaririCode\Template\Lexer\TokenType;
+
+/**
+ * Compiles template expressions into PHP expressions.
+ *
+ * The language is closed: generated PHP is assembled only from validated
+ * names, `var_export`ed literals and a fixed operator table. Variables
+ * resolve through `$__ctx`, member access through `$__access`, filters and
+ * functions through `$__filters` / `$__fns`, macros through `$__macros`.
+ * Template authors can never inject raw PHP — the property the sandbox and
+ * the context-aware escaper both rely on.
+ *
+ * Precedence (low → high): ternary, or, and, comparison/in, `..`, `~`,
+ * `+ -`, `* / // %`, `is`, `**`, `??`; unary `not` 50, `- +` 500; postfix
+ * `.`, `[]`, `()` and `|filter` bind tightest. Concatenation binds looser
+ * than `+`/`-` (`"n=" ~ 1 + 1` is "n=2"), as in PHP 8 and Twig 4.
+ *
+ * Preconditions: with an ExtensionRegistry, filter and function names are validated at
+ * compile time (TM_7017, TM_7018).
+ *
+ * Side effects: records the names it compiles as metadata for the security policy.
+ *
+ * Example:
+ *
+ *     $php = (new ExpressionCompiler($extensions))->compile('user.name|upper', line: 3);
+ *
+ * ARFA 1.3 P1: Immutable State Transformation — generated PHP is a pure function of the source.
+ *
+ * Spec V4.3.3 §28 #13 (Fail Fast): invalid expressions fail at compile time with line info.
+ *
+ * @see https://twig.symfony.com/doc/3.x/templates.html#expressions
+ */
+final class ExpressionCompiler
+{
+    /** @var array<string, array{0: int, 1: bool}> operator → [precedence, rightAssociative] */
+    private const array BINARY = [
+        'or'  => [10, false], '||' => [10, false],
+        'and' => [15, false], '&&' => [15, false],
+        '=='  => [20, false], '!=' => [20, false], '===' => [20, false], '!==' => [20, false],
+        '<'   => [20, false], '>'  => [20, false], '<='  => [20, false], '>='  => [20, false],
+        'in'  => [20, false], 'not in' => [20, false],
+        '..'  => [25, false],
+        '~'   => [27, false],
+        '+'   => [30, false], '-'  => [30, false],
+        '*'   => [60, false], '/'  => [60, false], '//' => [60, false], '%' => [60, false],
+        'is'  => [100, false], 'is not' => [100, false],
+        '**'  => [200, true],
+        '??'  => [300, true],
+    ];
+
+    private const string IN_HELPER = '(static fn(mixed $needle, mixed $haystack): bool => is_array($haystack)'
+        . ' ? in_array($needle, $haystack) : (is_string($haystack) ? str_contains($haystack, (string) $needle)'
+        . ' : ($haystack instanceof \Traversable && in_array($needle, iterator_to_array($haystack, false)))))';
+
+    private const string EMPTY_HELPER = '(static fn(mixed $v): bool => $v === null || $v === \'\''
+        . ' || $v === false || $v === [] || ($v instanceof \Countable && count($v) === 0))';
+
+    /** @var list<Token> */
+    private array $tokens = [];
+    private int $pos = 0;
+    private string $source = '';
+    private int $line = 0;
+
+    /** @var array<string, true> */
+    private array $macros = [];
+    /** @var array<string, true> */
+    private array $aliases = [];
+    /** @var array<string, true> */
+    private array $functionNames = [];
+    /** @var array<string, true> */
+    private array $filterNames = [];
+    /** @var array<string, true> */
+    private array $methodNames = [];
+    /** @var array<string, string> compiled lookup → variable name (for `is defined`) */
+    private array $plainLookups = [];
+    private string $namespace = '';
+
+    /** @var list<string> functions referenced so far */
+    public array $usedFunctions {
+        get => array_keys($this->functionNames);
+    }
+
+    /** @var list<string> filters referenced so far */
+    public array $usedFilters {
+        get => array_keys($this->filterNames);
+    }
+
+    /** @var list<string> explicitly called method names */
+    public array $usedMethods {
+        get => array_keys($this->methodNames);
+    }
+
+    /**
+     * @param list<string> $macros macro names callable from this template ("input", "forms.input")
+     */
+    public function __construct(
+        private readonly ?ExtensionRegistry $extensions = null,
+        array $macros = [],
+        private readonly ExpressionLexer $lexer = new ExpressionLexer(),
+    ) {
+        foreach ($macros as $macro) {
+            $this->macros[$macro] = true;
+            $segments = explode('.', $macro);
+            array_pop($segments);
+
+            while ($segments !== []) {
+                $this->aliases[implode('.', $segments)] = true;
+                array_pop($segments);
+            }
+        }
+    }
+
+    /** @throws SyntaxException on invalid syntax, unknown filters or unknown functions */
+    public function compile(string $expression, int $line = 0): string
+    {
+        $this->source = $expression;
+        $this->line   = $line;
+        $this->tokens = $this->lexer->tokenize($expression, $line);
+        $this->pos    = 0;
+
+        if ($this->current()->type === TokenType::End) {
+            throw SyntaxException::invalidExpression($expression, $line, 'empty expression');
+        }
+
+        $code = $this->parseExpression();
+
+        if ($this->current()->type !== TokenType::End) {
+            throw $this->unexpected();
+        }
+
+        return $code;
+    }
+
+    /**
+     * Apply an output filter to an already compiled subject.
+     *
+     * @param list<string> $arguments argument expression sources
+     */
+    public function compileFilter(string $name, string $subject, array $arguments, int $line = 0): string
+    {
+        $compiled = [];
+        $named    = false;
+
+        foreach ($arguments as $argument) {
+            if (preg_match('/^([a-zA-Z_][a-zA-Z0-9_]*)\s*=(?!=)\s*(.+)$/s', $argument, $m) === 1) {
+                $compiled[] = [$m[1], $this->compile($m[2], $line)];
+                $named      = true;
+
+                continue;
+            }
+
+            if ($named) {
+                throw SyntaxException::invalidExpression($argument, $line, 'positional argument after named argument');
+            }
+
+            $compiled[] = [null, $this->compile($argument, $line)];
+        }
+
+        $this->line = $line;
+
+        return $this->filterCall($name, $subject, $compiled);
+    }
+
+    /** Decoded value when the expression is a single string literal, null otherwise. */
+    public function literalString(string $expression): ?string
+    {
+        $tokens = $this->lexer->tokenize($expression);
+
+        return count($tokens) === 2 && $tokens[0]->type === TokenType::String ? $tokens[0]->value : null;
+    }
+
+    /** Resolve macro calls relative to $namespace until reset with enterNamespace(''). */
+    public function enterNamespace(string $namespace): void
+    {
+        $this->namespace = $namespace;
+    }
+
+
+    // ── Precedence climbing ──────────────────────────────────────────────
+
+    private function parseExpression(int $minPrecedence = 0): string
+    {
+        $left = $this->parseUnary();
+
+        while (($operator = $this->peekBinary()) !== null) {
+            [$symbol, $width]      = $operator;
+            [$precedence, $right] = self::BINARY[$symbol];
+
+            if ($precedence < $minPrecedence) {
+                break;
+            }
+
+            $this->pos += $width;
+
+            if ($symbol === 'is' || $symbol === 'is not') {
+                $left = $this->parseTest($left, $symbol === 'is not');
+
+                continue;
+            }
+
+            $operand = $this->parseExpression($right ? $precedence : $precedence + 1);
+            $left    = $this->binary($symbol, $left, $operand);
+        }
+
+        if ($minPrecedence === 0) {
+            if ($this->isPunct('?')) {
+                ++$this->pos;
+                $then = $this->parseExpression();
+                $this->expectPunct(':');
+                $else = $this->parseExpression();
+
+                return "(({$left}) ? ({$then}) : ({$else}))";
+            }
+
+            if ($this->isOperator('?:')) {
+                ++$this->pos;
+
+                return "(({$left}) ?: ({$this->parseExpression()}))";
+            }
+        }
+
+        return $left;
+    }
+
+    /** @return array{0: string, 1: int}|null */
+    private function peekBinary(): ?array
+    {
+        $token = $this->current();
+
+        if ($token->type === TokenType::Operator && isset(self::BINARY[$token->value])) {
+            return [$token->value, 1];
+        }
+
+        if ($token->type !== TokenType::Name) {
+            return null;
+        }
+
+        $word = strtolower($token->value);
+        $next = $this->peek(1);
+        $pair = $next->type === TokenType::Name ? $word . ' ' . strtolower($next->value) : '';
+
+        if ($pair === 'not in' || $pair === 'is not') {
+            return [$pair, 2];
+        }
+
+        return in_array($word, ['or', 'and', 'in', 'is'], true) ? [$word, 1] : null;
+    }
+
+    private function binary(string $symbol, string $left, string $right): string
+    {
+        return match ($symbol) {
+            'or', '||'  => "({$left} || {$right})",
+            'and', '&&' => "({$left} && {$right})",
+            '~'         => "({$left} . {$right})",
+            '//'        => "((int) floor(({$left}) / ({$right})))",
+            '..'        => "range({$left}, {$right})",
+            'in'        => self::IN_HELPER . "({$left}, {$right})",
+            'not in'    => '!' . self::IN_HELPER . "({$left}, {$right})",
+            default     => "({$left} {$symbol} {$right})",
+        };
+    }
+
+    private function parseUnary(): string
+    {
+        $token = $this->current();
+
+        if (($token->type === TokenType::Name && strtolower($token->value) === 'not')
+            || ($token->type === TokenType::Operator && $token->value === '!')
+        ) {
+            ++$this->pos;
+
+            return '!(' . $this->parseExpression(50) . ')';
+        }
+
+        if ($token->type === TokenType::Operator && ($token->value === '-' || $token->value === '+')) {
+            ++$this->pos;
+
+            return $token->value . '(' . $this->parseExpression(500) . ')';
+        }
+
+        return $this->parsePostfix($this->parsePrimary());
+    }
+
+    // ── Primary expressions ──────────────────────────────────────────────
+
+    private function parsePrimary(): string
+    {
+        $token = $this->current();
+
+        switch ($token->type) {
+            case TokenType::Number:
+                ++$this->pos;
+
+                return $token->value;
+
+            case TokenType::String:
+                ++$this->pos;
+
+                return var_export($token->value, true);
+
+            case TokenType::Name:
+                return $this->parseName();
+
+            case TokenType::Punctuation:
+                if ($token->value === '(') {
+                    ++$this->pos;
+                    $inner = $this->parseExpression();
+                    $this->expectPunct(')');
+
+                    return "({$inner})";
+                }
+
+                if ($token->value === '[' || $token->value === '{') {
+                    return $this->parseArrayLiteral($token->value === '[' ? ']' : '}');
+                }
+
+                throw $this->unexpected();
+
+            default:
+                throw $this->unexpected();
+        }
+    }
+
+    private function parseName(): string
+    {
+        $name  = $this->current()->value;
+        $lower = strtolower($name);
+        ++$this->pos;
+
+        if ($this->isPunct('(')) {
+            return $this->functionCall($name, $this->parseArguments());
+        }
+
+        if (in_array($lower, ['true', 'false', 'null', 'none'], true)) {
+            return $lower === 'none' ? 'null' : $lower;
+        }
+
+        if (($name === '_self' || $this->isAlias($name))
+            && $this->isPunct('.')
+            && $this->peek(1)->type === TokenType::Name
+            && $this->peek(2)->is(TokenType::Punctuation, '(')
+        ) {
+            $macro = $this->peek(1)->value;
+            $this->pos += 2;
+            $key = $this->resolveMacro($name === '_self' ? $macro : $name . '.' . $macro)
+                ?? throw SyntaxException::unknownFunction($name . '.' . $macro, $this->line);
+
+            return '$__macros[' . var_export($key, true) . '](' . $this->callArguments($this->parseArguments()) . ')';
+        }
+
+        $code                      = '($__ctx[' . var_export($name, true) . '] ?? null)';
+        $this->plainLookups[$code] = $name;
+
+        return $code;
+    }
+
+    private function parsePostfix(string $code): string
+    {
+        /** @var list<string> $segments */
+        $segments = [];
+        /** @var array<int, string> $calls */
+        $calls = [];
+
+        while (true) {
+            if ($this->isPunct('.')) {
+                ++$this->pos;
+                $member = $this->current();
+
+                if ($member->type !== TokenType::Name && $member->type !== TokenType::Number) {
+                    throw $this->unexpected();
+                }
+
+                ++$this->pos;
+
+                if ($this->isPunct('(')) {
+                    $this->methodNames[$member->value] = true;
+                    $calls[count($segments)]           = $this->arrayArguments($this->parseArguments());
+                }
+
+                $segments[] = var_export($member->value, true);
+
+                continue;
+            }
+
+            if ($this->isPunct('[')) {
+                ++$this->pos;
+                $segments[] = $this->parseExpression();
+                $this->expectPunct(']');
+
+                continue;
+            }
+
+            if ($this->isPunct('|')) {
+                $code     = $this->flushAccess($code, $segments, $calls);
+                $segments = [];
+                $calls    = [];
+                ++$this->pos;
+                $filter = $this->current();
+
+                if ($filter->type !== TokenType::Name) {
+                    throw $this->unexpected();
+                }
+
+                ++$this->pos;
+                $code = $this->filterCall($filter->value, $code, $this->isPunct('(') ? $this->parseArguments() : []);
+
+                continue;
+            }
+
+            return $this->flushAccess($code, $segments, $calls);
+        }
+    }
+
+    /**
+     * @param list<string>       $segments
+     * @param array<int, string> $calls
+     */
+    private function flushAccess(string $code, array $segments, array $calls): string
+    {
+        if ($segments === []) {
+            return $code;
+        }
+
+        $path = '[' . implode(', ', $segments) . ']';
+
+        if ($calls === []) {
+            return "\$__access({$code}, {$path})";
+        }
+
+        $callMap = [];
+
+        foreach ($calls as $index => $arguments) {
+            $callMap[] = "{$index} => {$arguments}";
+        }
+
+        return "\$__access({$code}, {$path}, [" . implode(', ', $callMap) . '])';
+    }
+
+    private function parseArrayLiteral(string $close): string
+    {
+        ++$this->pos;
+        $isHash = $close === '}' || $this->looksLikeHashEntry();
+        $items  = [];
+
+        while (!$this->isPunct($close)) {
+            if ($isHash) {
+                [$key, $value] = $this->parseHashEntry($close);
+                $items[]       = "{$key} => {$value}";
+            } else {
+                $items[] = $this->parseExpression();
+            }
+
+            if (!$this->consumePunct(',')) {
+                break;
+            }
+        }
+
+        $this->expectPunct($close);
+
+        return '[' . implode(', ', $items) . ']';
+    }
+
+    private function looksLikeHashEntry(): bool
+    {
+        $type = $this->current()->type;
+
+        return in_array($type, [TokenType::Name, TokenType::String, TokenType::Number], true)
+            && $this->peek(1)->is(TokenType::Punctuation, ':');
+    }
+
+    /** @return array{0: string, 1: string} */
+    private function parseHashEntry(string $close): array
+    {
+        $token = $this->current();
+
+        if ($token->type === TokenType::Name
+            && ($this->peek(1)->is(TokenType::Punctuation, ',') || $this->peek(1)->is(TokenType::Punctuation, $close))
+        ) {
+            ++$this->pos;
+            $key = var_export($token->value, true);
+
+            return [$key, "(\$__ctx[{$key}] ?? null)"];
+        }
+
+        if (in_array($token->type, [TokenType::Name, TokenType::String, TokenType::Number], true)) {
+            ++$this->pos;
+            $key = var_export($token->value, true);
+        } elseif ($this->isPunct('(')) {
+            ++$this->pos;
+            $key = $this->parseExpression();
+            $this->expectPunct(')');
+        } else {
+            throw $this->unexpected();
+        }
+
+        $this->expectPunct(':');
+
+        return [$key, $this->parseExpression()];
+    }
+
+    // ── Calls, filters, tests ────────────────────────────────────────────
+
+    /** @return list<array{0: ?string, 1: string}> [named-argument name, compiled value] */
+    private function parseArguments(): array
+    {
+        $this->expectPunct('(');
+        $arguments = [];
+        $named     = false;
+
+        while (!$this->isPunct(')')) {
+            $name = null;
+
+            if ($this->current()->type === TokenType::Name && $this->peek(1)->is(TokenType::Operator, '=')) {
+                $name       = $this->current()->value;
+                $this->pos += 2;
+                $named      = true;
+            } elseif ($named) {
+                throw SyntaxException::invalidExpression(
+                    $this->source,
+                    $this->line,
+                    'positional argument after named argument',
+                );
+            }
+
+            $arguments[] = [$name, $this->parseExpression()];
+
+            if (!$this->consumePunct(',')) {
+                break;
+            }
+        }
+
+        $this->expectPunct(')');
+
+        return $arguments;
+    }
+
+    /** @param list<array{0: ?string, 1: string}> $arguments */
+    private function callArguments(array $arguments): string
+    {
+        return implode(', ', array_map(
+            static fn(array $arg): string => $arg[0] === null ? $arg[1] : "{$arg[0]}: {$arg[1]}",
+            $arguments,
+        ));
+    }
+
+    /** @param list<array{0: ?string, 1: string}> $arguments */
+    private function arrayArguments(array $arguments): string
+    {
+        return '[' . implode(', ', array_map(
+            static fn(array $arg): string => $arg[0] === null ? $arg[1] : var_export($arg[0], true) . " => {$arg[1]}",
+            $arguments,
+        )) . ']';
+    }
+
+    /** @param list<array{0: ?string, 1: string}> $arguments */
+    private function functionCall(string $name, array $arguments): string
+    {
+        $macro = $this->resolveMacro($name);
+
+        if ($macro !== null) {
+            return '$__macros[' . var_export($macro, true) . '](' . $this->callArguments($arguments) . ')';
+        }
+
+        if ($name === 'parent') {
+            throw SyntaxException::invalidExpression(
+                $this->source,
+                $this->line,
+                'parent() is only valid as {{ parent() }} inside an overriding block',
+            );
+        }
+
+        if ($this->extensions !== null && !$this->extensions->hasFunction($name)) {
+            throw SyntaxException::unknownFunction($name, $this->line);
+        }
+
+        $this->functionNames[$name] = true;
+
+        return '$__fns[' . var_export($name, true) . '](' . $this->callArguments($arguments) . ')';
+    }
+
+    /** @param list<array{0: ?string, 1: string}> $arguments */
+    private function filterCall(string $name, string $subject, array $arguments): string
+    {
+        if ($this->extensions !== null && !$this->extensions->hasFilter($name)) {
+            throw SyntaxException::unknownFilter($name, $this->line);
+        }
+
+        $this->filterNames[$name] = true;
+        $rest                     = $this->callArguments($arguments);
+
+        return '$__filters[' . var_export($name, true) . "]({$subject}" . ($rest !== '' ? ", {$rest}" : '') . ')';
+    }
+
+    private function parseTest(string $subject, bool $negate): string
+    {
+        $token = $this->current();
+
+        if ($token->type !== TokenType::Name) {
+            throw $this->unexpected();
+        }
+
+        ++$this->pos;
+        $test = strtolower($token->value);
+
+        if (($test === 'divisible' || $test === 'same') && $this->current()->type === TokenType::Name) {
+            $test .= ' ' . strtolower($this->current()->value);
+            ++$this->pos;
+        }
+
+        $argument = '';
+
+        if ($test === 'divisible by' || $test === 'same as') {
+            $arguments = $this->parseArguments();
+            $argument  = $arguments[0][1] ?? throw $this->unexpected();
+        }
+
+        $code = match ($test) {
+            'defined'      => isset($this->plainLookups[$subject])
+                ? 'array_key_exists(' . var_export($this->plainLookups[$subject], true) . ', $__ctx)'
+                : "({$subject} !== null)",
+            'null', 'none' => "({$subject} === null)",
+            'empty'        => self::EMPTY_HELPER . "({$subject})",
+            'even'         => "(((int) {$subject}) % 2 === 0)",
+            'odd'          => "(((int) {$subject}) % 2 !== 0)",
+            'iterable'     => "is_iterable({$subject})",
+            'string'       => "is_string({$subject})",
+            'number'       => "(is_int({$subject}) || is_float({$subject}))",
+            'divisible by' => "(((int) {$subject}) % ((int) {$argument}) === 0)",
+            'same as'      => "({$subject} === {$argument})",
+            default        => throw SyntaxException::invalidExpression($this->source, $this->line, 'unknown test'),
+        };
+
+        return $negate ? "!{$code}" : $code;
+    }
+
+    private function resolveMacro(string $key): ?string
+    {
+        if ($this->namespace !== '' && isset($this->macros[$this->namespace . '.' . $key])) {
+            return $this->namespace . '.' . $key;
+        }
+
+        return isset($this->macros[$key]) ? $key : null;
+    }
+
+    private function isAlias(string $name): bool
+    {
+        return isset($this->aliases[$name])
+            || ($this->namespace !== '' && isset($this->aliases[$this->namespace . '.' . $name]));
+    }
+
+    // ── Token helpers ────────────────────────────────────────────────────
+
+    /** @phpstan-impure the cursor moves between calls */
+    private function current(): Token
+    {
+        return $this->tokens[$this->pos] ?? $this->endToken();
+    }
+
+    /** @phpstan-impure the cursor moves between calls */
+    private function peek(int $distance): Token
+    {
+        return $this->tokens[$this->pos + $distance] ?? $this->endToken();
+    }
+
+    private function endToken(): Token
+    {
+        return new Token(TokenType::End, '', $this->line, strlen($this->source));
+    }
+
+    private function isPunct(string $value): bool
+    {
+        return $this->current()->is(TokenType::Punctuation, $value);
+    }
+
+    private function isOperator(string $value): bool
+    {
+        return $this->current()->is(TokenType::Operator, $value);
+    }
+
+    private function consumePunct(string $value): bool
+    {
+        if (!$this->isPunct($value)) {
+            return false;
+        }
+
+        ++$this->pos;
+
+        return true;
+    }
+
+    private function expectPunct(string $value): void
+    {
+        if (!$this->consumePunct($value)) {
+            throw $this->unexpected("expected \"{$value}\"");
+        }
+    }
+
+    private function unexpected(string $detail = ''): SyntaxException
+    {
+        $token = $this->current();
+        $near  = $token->type === TokenType::End ? 'end of expression' : strtolower($token->type->name) . ' token';
+
+        return SyntaxException::invalidExpression(
+            $this->source,
+            $this->line,
+            trim("unexpected {$near} {$detail}"),
+        );
+    }
+}

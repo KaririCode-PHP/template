@@ -1,0 +1,86 @@
+{
+    "name": "kariricode/template",
+    "description": "Multi-format, component-driven template engine for PHP 8.4+ with a closed expression language and context-aware escaping",
+    "type": "library",
+    "license": "MIT",
+    "keywords": [
+        "template",
+        "template-engine",
+        "escaping",
+        "xss",
+        "components",
+        "twig-like",
+        "kariricode"
+    ],
+    "authors": [
+        {
+            "name": "Walmir Silva",
+            "email": "walmir.silva@kariricode.org"
+        }
+    ],
+    "minimum-stability": "stable",
+    "require": {
+        "php": "^8.4",
+        "ext-ctype": "*",
+        "ext-mbstring": "*",
+        "kariricode/contract": "^2.11",
+        "psr/event-dispatcher": "^1.0",
+        "psr/log": "^3.0",
+        "psr/simple-cache": "^3.0"
+    },
+    "require-dev": {
+        "friendsofphp/php-cs-fixer": "^3.95",
+        "league/commonmark": "^2.7",
+        "phpstan/phpstan": "^2.1",
+        "phpunit/phpunit": "^11.5",
+        "vimeo/psalm": "^6.19"
+    },
+    "suggest": {
+        "league/commonmark": "Markdown filter support"
+    },
+    "autoload": {
+        "psr-4": {
+            "KaririCode\\Template\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "KaririCode\\Template\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "extra": {
+        "kariricode": {
+            "arfa": {
+                "version": "1.3",
+                "level": 1
+            },
+            "asvs": {
+                "version": "5.0",
+                "level": 2
+            },
+            "spec": "4.3.3",
+            "error-code-range": "TM_7000-7099"
+        }
+    },
+    "scripts": {
+        "test": "phpunit --testsuite unit,integration",
+        "test-conformance": "phpunit --testsuite conformance",
+        "phpstan": "phpstan analyse --memory-limit=1G",
+        "psalm": "psalm --no-cache",
+        "cs-check": "php-cs-fixer check --diff",
+        "cs-fix": "php-cs-fixer fix",
+        "security": "@composer audit",
+        "sbom": "@php tools/sbom.php > sbom.cdx.json",
+        "check": [
+            "@test",
+            "@test-conformance",
+            "@phpstan",
+            "@psalm",
+            "@cs-check",
+            "@security"
+        ]
+    }
+}

@@ -1,0 +1,77 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\Template\Renderer;
+
+use KaririCode\Template\Component\ComponentRegistry;
+use KaririCode\Template\Context\TemplateContext;
+use KaririCode\Template\Contract\Renderer;
+use KaririCode\Template\Contract\SecurityPolicy;
+use KaririCode\Template\Extension\ExtensionRegistry;
+use KaririCode\Template\Security\DefaultSecurityPolicy;
+use KaririCode\Template\ValueObject\CompilationResult;
+use KaririCode\Template\ValueObject\RenderResult;
+
+/**
+ * Renderer for untrusted, user-authored templates.
+ *
+ * Two layers: (1) the closed expression language — compiled templates can
+ * only reach registered filters/functions, never raw PHP; (2) the
+ * SecurityPolicy allow-lists tags, filters, functions and method calls,
+ * checked against compilation metadata before any code runs. Explicit method
+ * calls run only when the policy allows some method names; getter fallback
+ * is always off, and no include resolver is wired.
+ *
+ * Preconditions: the policy is enforced before execution; method calls follow the
+ * configured MemberAccess.
+ *
+ * Side effects: executes compiled code once the policy accepts it.
+ *
+ * Example:
+ *
+ *     $renderer = new SandboxRenderer($extensions, $components, new DefaultSecurityPolicy());
+ *
+ * ARFA 1.3 P4: Protocol Agnosticism — same compiled code behind the Renderer port, stricter runtime.
+ *
+ * Spec V4.3.3 §28 #13 (Fail Fast): policy evaluated before execution — no partial output.
+ *
+ * @see https://twig.symfony.com/doc/3.x/sandbox.html
+ */
+final class SandboxRenderer implements Renderer
+{
+    private readonly SyncRenderer $inner;
+
+    public function __construct(
+        ExtensionRegistry $extensions,
+        ComponentRegistry $components,
+        private readonly SecurityPolicy $policy = new DefaultSecurityPolicy(),
+    ) {
+        $this->inner = new SyncRenderer(
+            $extensions,
+            $components,
+            $policy->allowedMethods === [] ? MemberAccess::PropertiesOnly : MemberAccess::ExplicitMethodsOnly,
+        );
+    }
+
+    #[\Override]
+    public function render(CompilationResult $compiled, TemplateContext $context): RenderResult
+    {
+        $this->policy->enforce($compiled);
+
+        return $this->inner->render($compiled, $context);
+    }
+
+    /**
+     * @param positive-int $chunkSize
+     *
+     * @return \Generator<int, string, void, void>
+     */
+    #[\Override]
+    public function stream(CompilationResult $compiled, TemplateContext $context, int $chunkSize): \Generator
+    {
+        $this->policy->enforce($compiled);
+
+        return $this->inner->stream($compiled, $context, $chunkSize);
+    }
+}

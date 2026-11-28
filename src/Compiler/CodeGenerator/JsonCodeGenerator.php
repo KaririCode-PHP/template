@@ -1,0 +1,47 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\Template\Compiler\CodeGenerator;
+
+use KaririCode\Template\Enum\EscapeStrategy;
+
+/**
+ * JSON output: literal text is the JSON skeleton, `{{ expr }}` emits a JSON
+ * value (`json_encode`), `{!! expr !!}` emits pre-encoded JSON verbatim.
+ *
+ *   {"user": {{ user.name }}, "tags": {{ tags }}}  →  {"user":"Ana","tags":["a","b"]}
+ *
+ * Preconditions: structural JSON (separators, brackets) must be literal text or {!! !!};
+ * {{ }} always emits a JSON value.
+ *
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     $php = (new JsonCodeGenerator())->generate((new TemplateParser())->parse('{"name": {{ name }}}'));
+ *
+ * ARFA 1.3 P4: Protocol Agnosticism — JSON encoding rules stay inside this adapter.
+ *
+ * Spec V4.3.3 §28 #1 (Single Responsibility): output hooks only; control flow lives in AbstractCodeGenerator.
+ *
+ * @see https://www.rfc-editor.org/rfc/rfc8259
+ */
+final class JsonCodeGenerator extends AbstractCodeGenerator
+{
+    #[\Override]
+    protected function emitText(string $text): void
+    {
+        $this->line('echo ' . var_export($text, true) . ';');
+    }
+
+    #[\Override]
+    protected function emitOutput(string $value, EscapeStrategy $escape): void
+    {
+        $this->line($escape === EscapeStrategy::None
+            ? "echo {$value};"
+            : "echo json_encode((\$__v = {$value}) instanceof \\Stringable ? (string) \$__v : \$__v,"
+                . ' JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE'
+                . ' | JSON_PRESERVE_ZERO_FRACTION);');
+    }
+}

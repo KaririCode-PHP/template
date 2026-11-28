@@ -1,0 +1,55 @@
+<?xml version="1.0"?>
+<psalm
+    errorLevel="1"
+    resolveFromConfigFile="true"
+    findUnusedBaselineEntry="true"
+    findUnusedCode="false"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns="https://getpsalm.org/schema/config"
+    xsi:schemaLocation="https://getpsalm.org/schema/config vendor/vimeo/psalm/config.xsd"
+>
+    <projectFiles>
+        <directory name="src"/>
+        <ignoreFiles>
+            <directory name="vendor"/>
+        </ignoreFiles>
+    </projectFiles>
+    <issueHandlers>
+        <!-- Virtual properties (get-only hooks, PHP 8.4) have no backing store and need no
+             initialization; Psalm 6.19 does not model them. Listed one by one on purpose. -->
+        <PropertyNotSetInConstructor>
+            <errorLevel type="suppress">
+                <referencedProperty name="KaririCode\Template\Compiler\CodeGenerator\AbstractCodeGenerator::$dependencies"/>
+                <referencedProperty name="KaririCode\Template\Compiler\CodeGenerator\AbstractCodeGenerator::$usedFilters"/>
+                <referencedProperty name="KaririCode\Template\Compiler\CodeGenerator\AbstractCodeGenerator::$usedFunctions"/>
+                <referencedProperty name="KaririCode\Template\Compiler\CodeGenerator\AbstractCodeGenerator::$usedMethods"/>
+                <referencedProperty name="KaririCode\Template\Compiler\CodeGenerator\AbstractCodeGenerator::$usedTags"/>
+                <referencedProperty name="KaririCode\Template\Compiler\CodeGenerator\HtmlCodeGenerator::$dependencies"/>
+                <referencedProperty name="KaririCode\Template\Compiler\CodeGenerator\HtmlCodeGenerator::$usedFilters"/>
+                <referencedProperty name="KaririCode\Template\Compiler\CodeGenerator\HtmlCodeGenerator::$usedFunctions"/>
+                <referencedProperty name="KaririCode\Template\Compiler\CodeGenerator\HtmlCodeGenerator::$usedMethods"/>
+                <referencedProperty name="KaririCode\Template\Compiler\CodeGenerator\HtmlCodeGenerator::$usedTags"/>
+                <referencedProperty name="KaririCode\Template\Compiler\CodeGenerator\JsonCodeGenerator::$dependencies"/>
+                <referencedProperty name="KaririCode\Template\Compiler\CodeGenerator\JsonCodeGenerator::$usedFilters"/>
+                <referencedProperty name="KaririCode\Template\Compiler\CodeGenerator\JsonCodeGenerator::$usedFunctions"/>
+                <referencedProperty name="KaririCode\Template\Compiler\CodeGenerator\JsonCodeGenerator::$usedMethods"/>
+                <referencedProperty name="KaririCode\Template\Compiler\CodeGenerator\JsonCodeGenerator::$usedTags"/>
+                <referencedProperty name="KaririCode\Template\Compiler\CodeGenerator\TextCodeGenerator::$dependencies"/>
+                <referencedProperty name="KaririCode\Template\Compiler\CodeGenerator\TextCodeGenerator::$usedFilters"/>
+                <referencedProperty name="KaririCode\Template\Compiler\CodeGenerator\TextCodeGenerator::$usedFunctions"/>
+                <referencedProperty name="KaririCode\Template\Compiler\CodeGenerator\TextCodeGenerator::$usedMethods"/>
+                <referencedProperty name="KaririCode\Template\Compiler\CodeGenerator\TextCodeGenerator::$usedTags"/>
+                <referencedProperty name="KaririCode\Template\Compiler\CodeGenerator\XmlCodeGenerator::$dependencies"/>
+                <referencedProperty name="KaririCode\Template\Compiler\CodeGenerator\XmlCodeGenerator::$usedFilters"/>
+                <referencedProperty name="KaririCode\Template\Compiler\CodeGenerator\XmlCodeGenerator::$usedFunctions"/>
+                <referencedProperty name="KaririCode\Template\Compiler\CodeGenerator\XmlCodeGenerator::$usedMethods"/>
+                <referencedProperty name="KaririCode\Template\Compiler\CodeGenerator\XmlCodeGenerator::$usedTags"/>
+                <referencedProperty name="KaririCode\Template\Expression\ExpressionCompiler::$usedFilters"/>
+                <referencedProperty name="KaririCode\Template\Expression\ExpressionCompiler::$usedFunctions"/>
+                <referencedProperty name="KaririCode\Template\Expression\ExpressionCompiler::$usedMethods"/>
+                <referencedProperty name="KaririCode\Template\ValueObject\RenderResult::$mimeType"/>
+                <referencedProperty name="KaririCode\Template\ValueObject\TemplateSource::$cacheKey"/>
+            </errorLevel>
+        </PropertyNotSetInConstructor>
+    </issueHandlers>
+</psalm>
