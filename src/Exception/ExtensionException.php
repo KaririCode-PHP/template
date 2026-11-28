@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Exception;
 
-use KaririCode\Contract\Exception\Configuration;
+use KaririCode\Exception\ConfigurationException;
 
 /**
  * Extension registry misuse (codes 7040–7049): duplicate registration or a
@@ -29,25 +29,30 @@ use KaririCode\Contract\Exception\Configuration;
  *
  * @see \KaririCode\Template\Extension\ExtensionRegistry
  */
-final class ExtensionException extends TemplateException implements Configuration
+final class ExtensionException extends ConfigurationException implements TemplateException
 {
+    private function __construct(TmCode $code, string $message, public readonly ?string $subject = null, ?\Throwable $previous = null)
+    {
+        parent::__construct(errorCode: $code, message: $message, previous: $previous);
+    }
+
     public static function alreadyRegistered(string $name): self
     {
-        return self::make(7040, 'Extension already registered', $name);
+        return new self(TmCode::ExtensionAlreadyRegistered, 'Extension already registered', $name);
     }
 
     public static function filterNotFound(string $name): self
     {
-        return self::make(7041, 'Filter not found', $name);
+        return new self(TmCode::FilterNotFound, 'Filter not found', $name);
     }
 
     public static function functionNotFound(string $name): self
     {
-        return self::make(7042, 'Function not found', $name);
+        return new self(TmCode::FunctionNotFound, 'Function not found', $name);
     }
 
     public static function invalidAstProcessor(): self
     {
-        return self::make(7043, 'The AST processor must return a TemplateNode');
+        return new self(TmCode::InvalidAstProcessor, 'The AST processor must return a TemplateNode');
     }
 }

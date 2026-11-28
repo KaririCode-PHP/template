@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Exception;
 
-use KaririCode\Contract\Exception\Configuration;
+use KaririCode\Exception\ConfigurationException;
 use KaririCode\Template\ValueObject\SourcePosition;
 
 /**
@@ -35,23 +35,29 @@ use KaririCode\Template\ValueObject\SourcePosition;
  *
  * @see \KaririCode\Template\Compiler\TemplateCompiler
  */
-class CompilationException extends TemplateException implements Configuration
+class CompilationException extends ConfigurationException implements TemplateException
 {
     public protected(set) ?SourcePosition $position = null;
 
+    /** Final so that `new static()` in the factories is safe for every subclass. */
+    final protected function __construct(TmCode $code, string $message, public readonly ?string $subject = null, ?\Throwable $previous = null)
+    {
+        parent::__construct(errorCode: $code, message: $message, previous: $previous);
+    }
+
     public static function inheritanceRequiresLoader(string $parent): static
     {
-        return static::located(7015, 'Template inheritance requires a Loader', 0, $parent);
+        return static::located(TmCode::InheritanceRequiresLoader, 'Template inheritance requires a Loader', 0, $parent);
     }
 
     public static function circularInheritance(string $chain): static
     {
-        return static::located(7016, 'Circular template reference detected', 0, $chain);
+        return static::located(TmCode::CircularInheritance, 'Circular template reference detected', 0, $chain);
     }
 
     public static function importFailed(string $template, string $reason): static
     {
-        return static::located(7019, "Cannot import macros ({$reason})", 0, $template);
+        return static::located(TmCode::ImportFailed, "Cannot import macros ({$reason})", 0, $template);
     }
 
     /** Copy (same code and subject, original as previous) whose message and position name the failing template. */
@@ -61,18 +67,18 @@ class CompilationException extends TemplateException implements Configuration
             return $this;
         }
 
-        /** @var static $copy Psalm types `new static` from the parent's final constructor */
-        $copy           = new static($this->getMessage() . " in \"{$template}\"", $this->getCode(), $this);
-        $copy->subject  = $this->subject;
+        $code = TmCode::from($this->getCode());
+        $text = substr($this->getMessage(), strlen(sprintf('[%s_%d] ', TmCode::prefix(), $code->value)));
+
+        $copy           = new static($code, "{$text} in \"{$template}\"", $this->subject, $this);
         $copy->position = new SourcePosition($template, $this->position->line ?? 0, $this->position->column ?? 0);
 
         return $copy;
     }
 
-    protected static function located(int $code, string $message, int $line, ?string $subject = null): static
+    protected static function located(TmCode $code, string $message, int $line, ?string $subject = null): static
     {
-        /** @var static $exception */
-        $exception = static::make($code, $line > 0 ? "{$message} at line {$line}" : $message, $subject);
+        $exception           = new static($code, $line > 0 ? "{$message} at line {$line}" : $message, $subject);
         $exception->position = new SourcePosition('<template>', $line, 0);
 
         return $exception;

@@ -72,6 +72,10 @@ P03 checks `devkit.php` instead of `require-dev`, and P04 expects
 - `composer install` alone does not bring the tools; contributors install
   kcode once (CONTRIBUTING.md).
 
+## ARFA 1.3
+
+Not affected: the decision concerns delivery.
+
 ## References
 
 - KaririCode Spec V4.3.3 §13, §19, §24, §29, §31, §32; E-040.

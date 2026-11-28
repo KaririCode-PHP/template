@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Exception;
 
-use KaririCode\Contract\Exception\Configuration;
+use KaririCode\Exception\ConfigurationException;
 
 /**
  * Component registry misuse (codes 7050–7059): unknown component, invalid
@@ -29,21 +29,26 @@ use KaririCode\Contract\Exception\Configuration;
  *
  * @see \KaririCode\Template\Component\ComponentRegistry
  */
-final class ComponentException extends TemplateException implements Configuration
+final class ComponentException extends ConfigurationException implements TemplateException
 {
+    private function __construct(TmCode $code, string $message, public readonly ?string $subject = null, ?\Throwable $previous = null)
+    {
+        parent::__construct(errorCode: $code, message: $message, previous: $previous);
+    }
+
     public static function notFound(string $name): self
     {
-        return self::make(7050, 'Component not found', $name);
+        return new self(TmCode::ComponentNotFound, 'Component not found', $name);
     }
 
     /** @param string $detail names the prop and the expected type, never the value */
     public static function invalidProps(string $name, string $detail): self
     {
-        return self::make(7051, "Invalid component props: {$detail}", $name);
+        return new self(TmCode::InvalidComponentProps, "Invalid component props: {$detail}", $name);
     }
 
     public static function alreadyRegistered(string $name): self
     {
-        return self::make(7052, 'Component already registered', $name);
+        return new self(TmCode::ComponentAlreadyRegistered, 'Component already registered', $name);
     }
 }

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Exception;
 
-use KaririCode\Contract\Exception\Validation;
+use KaririCode\Exception\ValidationException;
 
 /**
  * A format string from configuration or the command line does not name a
@@ -25,10 +25,15 @@ use KaririCode\Contract\Exception\Validation;
  *
  * @see \KaririCode\Template\Enum\FormatType
  */
-final class UnsupportedFormatException extends TemplateException implements Validation
+final class UnsupportedFormatException extends ValidationException implements TemplateException
 {
+    private function __construct(TmCode $code, string $message, public readonly ?string $subject = null, ?\Throwable $previous = null)
+    {
+        parent::__construct(errorCode: $code, message: $message, previous: $previous);
+    }
+
     public static function forFormat(string $format): self
     {
-        return self::make(7003, 'Unsupported output format (expected html, email, json, text, markdown, rss or atom)', $format);
+        return new self(TmCode::UnsupportedFormat, 'Unsupported output format (expected html, email, json, text, markdown, rss or atom)', $format);
     }
 }

@@ -21,14 +21,15 @@ use KaririCode\Template\Exception\SecurityException;
 use KaririCode\Template\Exception\SyntaxException;
 use KaririCode\Template\Exception\TemplateException;
 use KaririCode\Template\Exception\TemplateNotFoundException;
+use KaririCode\Template\Exception\TmCode;
 use KaririCode\Template\Exception\TokenizationException;
 use KaririCode\Template\Exception\UnsupportedFormatException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-#[CoversClass(TemplateException::class)]
 #[CoversClass(CompilationException::class)]
+#[CoversClass(TmCode::class)]
 final class ErrorCodesTest extends TestCase
 {
     private const array FAMILIES = [
@@ -83,6 +84,7 @@ final class ErrorCodesTest extends TestCase
             self::assertGreaterThanOrEqual(7001, $code, $name);
             self::assertLessThanOrEqual(7099, $code, $name);
             self::assertStringStartsWith(sprintf('[TM_%04d] ', $code), $exception->getMessage(), $name);
+            self::assertSame(TmCode::from($code), $exception->errorCode, $name);
             self::assertArrayNotHasKey($code, $codes, "{$name} reuses code of " . ($codes[$code] ?? ''));
             $codes[$code] = $name;
         }
@@ -104,15 +106,23 @@ final class ErrorCodesTest extends TestCase
     #[Test]
     public function everyConcreteExceptionImplementsExactlyOneContractFamily(): void
     {
-        foreach (glob(dirname(__DIR__, 3) . '/src/Exception/*.php') ?: [] as $file) {
+        foreach (glob(dirname(__DIR__, 3) . '/src/Exception/*Exception.php') ?: [] as $file) {
             $class      = 'KaririCode\\Template\\Exception\\' . basename($file, '.php');
             $reflection = new \ReflectionClass($class);
 
             self::assertTrue($reflection->implementsInterface(ExceptionInterface::class), $class);
 
-            if ($reflection->isAbstract()) {
-                continue;
+            if ($reflection->isInterface()) {
+                continue; // TemplateException, the marker every exception implements
             }
+
+            // ADR-011: on the kariricode/exception base of its family, directly or through CompilationException.
+            $base = $reflection->getParentClass();
+            self::assertNotFalse($base, $class);
+            $base = $base->getName() === CompilationException::class ? $base->getParentClass() : $base;
+            self::assertNotFalse($base, $class);
+            self::assertSame('KaririCode\\Exception', $base->getNamespaceName(), $class);
+            self::assertTrue($reflection->implementsInterface(TemplateException::class), $class);
 
             $families = array_values(array_filter(self::FAMILIES, static fn(string $f): bool => $reflection->implementsInterface($f)));
             self::assertCount(1, $families, $class . ' implements ' . implode(', ', $families));

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Exception;
 
-use KaririCode\Contract\Exception\NotFound;
+use KaririCode\Exception\NotFoundException;
 
 /**
  * No loader resolves the requested template name (code 7001).
@@ -32,10 +32,15 @@ use KaririCode\Contract\Exception\NotFound;
  *
  * @see \KaririCode\Template\Contract\Loader
  */
-final class TemplateNotFoundException extends TemplateException implements NotFound
+final class TemplateNotFoundException extends NotFoundException implements TemplateException
 {
+    private function __construct(TmCode $code, string $message, public readonly ?string $subject = null, ?\Throwable $previous = null)
+    {
+        parent::__construct(errorCode: $code, message: $message, previous: $previous);
+    }
+
     public static function forName(string $name): self
     {
-        return self::make(7001, 'Template not found', $name);
+        return new self(TmCode::TemplateNotFound, 'Template not found', $name);
     }
 }

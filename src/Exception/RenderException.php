@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Exception;
 
-use KaririCode\Contract\Exception\Runtime;
+use KaririCode\Exception\RuntimeException;
 
 /**
  * A compiled template failed while rendering (codes 7020–7029).
@@ -32,26 +32,31 @@ use KaririCode\Contract\Exception\Runtime;
  *
  * @see \KaririCode\Template\Renderer\TemplateRuntime
  */
-final class RenderException extends TemplateException implements Runtime
+final class RenderException extends RuntimeException implements TemplateException
 {
+    private function __construct(TmCode $code, string $message, public readonly ?string $subject = null, ?\Throwable $previous = null)
+    {
+        parent::__construct(errorCode: $code, message: $message, previous: $previous);
+    }
+
     public static function executionFailed(string $template, \Throwable $cause): self
     {
-        return self::make(7020, "Rendering \"{$template}\" failed", $template, $cause);
+        return new self(TmCode::RenderFailed, "Rendering \"{$template}\" failed", $template, $cause);
     }
 
     /** @param string $detail names the schema key and the expected type, never the value */
     public static function contextValidationFailed(string $template, string $detail): self
     {
-        return self::make(7021, "Context validation failed: {$detail}", $template);
+        return new self(TmCode::ContextValidationFailed, "Context validation failed: {$detail}", $template);
     }
 
     public static function includeUnavailable(string $template): self
     {
-        return self::make(7023, 'Includes are not available in this renderer (render through TemplateEngine)', $template);
+        return new self(TmCode::IncludeUnavailable, 'Includes are not available in this renderer (render through TemplateEngine)', $template);
     }
 
     public static function includeDepthExceeded(string $template, int $maxDepth): self
     {
-        return self::make(7022, "Include depth {$maxDepth} exceeded (recursive include?)", $template);
+        return new self(TmCode::IncludeDepthExceeded, "Include depth {$maxDepth} exceeded (recursive include?)", $template);
     }
 }

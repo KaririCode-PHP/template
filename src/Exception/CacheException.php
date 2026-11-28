@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Exception;
 
-use KaririCode\Contract\Exception\Runtime;
+use KaririCode\Exception\RuntimeException;
 
 /**
  * The PSR-16 backend of CachedLoader failed to store a source (code 7060).
@@ -28,10 +28,15 @@ use KaririCode\Contract\Exception\Runtime;
  *
  * @see \KaririCode\Template\Loader\CachedLoader
  */
-final class CacheException extends TemplateException implements Runtime
+final class CacheException extends RuntimeException implements TemplateException
 {
+    private function __construct(TmCode $code, string $message, public readonly ?string $subject = null, ?\Throwable $previous = null)
+    {
+        parent::__construct(errorCode: $code, message: $message, previous: $previous);
+    }
+
     public static function writeFailed(string $key, ?\Throwable $cause = null): self
     {
-        return self::make(7060, 'Source cache write failed', $key, $cause);
+        return new self(TmCode::CacheWriteFailed, 'Source cache write failed', $key, $cause);
     }
 }

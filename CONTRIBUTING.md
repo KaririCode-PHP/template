@@ -41,7 +41,7 @@ composer security    # validate, audit of both locks, secret scan
 - **Antipatterns (§18)** — no `get*()`/`set*()` accessors without arguments (use properties or interface properties `{ get; }`), no `Interface` suffix, no `Manager`/`Helper`/`Util`, no `toArray()`/`fromArray()`/`jsonSerialize()`, inheritance depth ≤ 2, no string flags where an enum exists.
 - **Property hooks (§11, E-040)** — never on a readonly property. A value object that needs a computed value is either `final readonly class` with a query method, or `final class` whose backed properties are all `readonly` with get-only virtual hooks (rule F15). `php tools/arfa-e002-scan.php src` finds violations without loading code.
 - **Formatting (E-046)** — PER-CS; `fn(` without a space; no hard line limit.
-- **Exceptions (§8.4, E-047)** — named factories only; each class implements exactly one `KaririCode\Contract\Exception` family; messages carry code, template and line but never the rejected value, which goes to `$subject`.
+- **Exceptions (§8.4, E-047)** — named factories only; each class extends the kariricode/exception base of exactly one `KaririCode\Contract\Exception` family, implements `TemplateException` and passes a `TmCode` case (ADR-011); messages carry code, template and line but never the rejected value, which goes to `$subject`.
 - **Integration (§31)** — only `kariricode/contract` and PSR interfaces. No `object` parameters guarded by `method_exists()`, no dependency on sibling components (ADR-009).
 
 ## Error-code allocation (7000–7099)

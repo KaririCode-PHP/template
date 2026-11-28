@@ -34,26 +34,26 @@ final class SyntaxException extends CompilationException
 {
     public static function unexpectedTag(string $tag, int $line, string $detail = ''): self
     {
-        return self::located(7012, 'Unexpected tag' . ($detail !== '' ? " ({$detail})" : ''), $line, $tag);
+        return self::located(TmCode::UnexpectedTag, 'Unexpected tag' . ($detail !== '' ? " ({$detail})" : ''), $line, $tag);
     }
 
     public static function unclosedBlock(string $block, int $line): self
     {
-        return self::located(7013, 'Unclosed block or element', $line, $block);
+        return self::located(TmCode::UnclosedBlock, 'Unclosed block or element', $line, $block);
     }
 
     public static function invalidExpression(string $expression, int $line, string $detail = ''): self
     {
-        return self::located(7014, 'Invalid expression' . ($detail !== '' ? " ({$detail})" : ''), $line, $expression);
+        return self::located(TmCode::InvalidExpression, 'Invalid expression' . ($detail !== '' ? " ({$detail})" : ''), $line, $expression);
     }
 
     public static function unknownFilter(string $name, int $line): self
     {
-        return self::located(7017, 'Unknown filter', $line, $name);
+        return self::located(TmCode::UnknownFilter, 'Unknown filter', $line, $name);
     }
 
     public static function unknownFunction(string $name, int $line): self
     {
-        return self::located(7018, 'Unknown function or macro', $line, $name);
+        return self::located(TmCode::UnknownFunction, 'Unknown function or macro', $line, $name);
     }
 }

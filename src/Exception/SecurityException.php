@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Exception;
 
-use KaririCode\Contract\Exception\Validation;
+use KaririCode\Exception\ValidationException;
 
 /**
  * A sandboxed template uses something the SecurityPolicy does not allow
@@ -34,30 +34,35 @@ use KaririCode\Contract\Exception\Validation;
  *
  * @see https://twig.symfony.com/doc/3.x/sandbox.html
  */
-final class SecurityException extends TemplateException implements Validation
+final class SecurityException extends ValidationException implements TemplateException
 {
+    private function __construct(TmCode $code, string $message, public readonly ?string $subject = null, ?\Throwable $previous = null)
+    {
+        parent::__construct(errorCode: $code, message: $message, previous: $previous);
+    }
+
     public static function policyViolation(string $detail): self
     {
-        return self::make(7030, "Security policy violation ({$detail})");
+        return new self(TmCode::PolicyViolation, "Security policy violation ({$detail})");
     }
 
     public static function disallowedFunction(string $name): self
     {
-        return self::make(7031, 'Function not allowed by the security policy', $name);
+        return new self(TmCode::DisallowedFunction, 'Function not allowed by the security policy', $name);
     }
 
     public static function disallowedFilter(string $name): self
     {
-        return self::make(7032, 'Filter not allowed by the security policy', $name);
+        return new self(TmCode::DisallowedFilter, 'Filter not allowed by the security policy', $name);
     }
 
     public static function disallowedTag(string $name): self
     {
-        return self::make(7033, 'Tag not allowed by the security policy', $name);
+        return new self(TmCode::DisallowedTag, 'Tag not allowed by the security policy', $name);
     }
 
     public static function disallowedMethod(string $name): self
     {
-        return self::make(7034, 'Method call not allowed by the security policy', $name);
+        return new self(TmCode::DisallowedMethod, 'Method call not allowed by the security policy', $name);
     }
 }

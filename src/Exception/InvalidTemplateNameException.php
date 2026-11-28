@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Exception;
 
-use KaririCode\Contract\Exception\Validation;
+use KaririCode\Exception\ValidationException;
 
 /**
  * A template name is empty, absolute, traversing or contains illegal
@@ -25,10 +25,15 @@ use KaririCode\Contract\Exception\Validation;
  *
  * @see https://owasp.org/www-community/attacks/Path_Traversal
  */
-final class InvalidTemplateNameException extends TemplateException implements Validation
+final class InvalidTemplateNameException extends ValidationException implements TemplateException
 {
+    private function __construct(TmCode $code, string $message, public readonly ?string $subject = null, ?\Throwable $previous = null)
+    {
+        parent::__construct(errorCode: $code, message: $message, previous: $previous);
+    }
+
     public static function forName(string $name): self
     {
-        return self::make(7002, 'Invalid template name (empty, absolute, traversing or illegal characters)', $name);
+        return new self(TmCode::InvalidTemplateName, 'Invalid template name (empty, absolute, traversing or illegal characters)', $name);
     }
 }
