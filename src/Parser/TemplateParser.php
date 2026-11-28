@@ -578,10 +578,37 @@ final class TemplateParser
 
     private function parseDirective(): DirectiveNode
     {
-        $open       = $this->current();
-        $line       = $open->line;
-        $directives = [];
+        $open = $this->current();
+        $line = $open->line;
         ++$this->pos;
+
+        $directives = $this->directiveExpressions($open, $line);
+        [$markup, $class] = isset($directives['class'])
+            ? $this->extractClassAttribute($open->meta['markup'] ?? '')
+            : [$open->meta['markup'] ?? '', []];
+        $selfClosing = ($open->meta['selfClosing'] ?? false) === true;
+        $body        = $selfClosing || ($open->meta['void'] ?? false) === true ? [] : $this->directiveBody($open, $line);
+
+        return new DirectiveNode(
+            $open->value,
+            $directives,
+            $this->parseFragment($markup),
+            $body,
+            $class,
+            $selfClosing,
+            $line,
+        );
+    }
+
+    /**
+     * The t:* expressions of a directive element, each checked; t:foreach is
+     * expanded into its collection, key and value.
+     *
+     * @return array<string, string>
+     */
+    private function directiveExpressions(Token $open, int $line): array
+    {
+        $directives = [];
 
         foreach ($open->meta['directives'] ?? [] as $name => $expression) {
             $this->requireExpression($expression, 't:' . $name, $line);
@@ -595,48 +622,49 @@ final class TemplateParser
             $directives['foreach.value'] = $value;
         }
 
-        $markup = $open->meta['markup'] ?? '';
+        return $directives;
+    }
+
+    /**
+     * Removes the first static class="…" attribute from the markup and parses
+     * its value, which t:class merges with.
+     *
+     * @return array{0: string, 1: list<Node>} markup without it, parsed value
+     */
+    private function extractClassAttribute(string $markup): array
+    {
         $class  = [];
+        $markup = (string) preg_replace_callback(
+            '/\s+class\s*=\s*(?:"([^"]*)"|\'([^\']*)\')/i',
+            function (array $m) use (&$class): string {
+                $class = $this->parseFragment($m[1] ?? $m[2] ?? '');
 
-        if (isset($directives['class'])) {
-            $markup = (string) preg_replace_callback(
-                '/\s+class\s*=\s*(?:"([^"]*)"|\'([^\']*)\')/i',
-                function (array $m) use (&$class): string {
-                    $class = $this->parseFragment($m[1] ?? $m[2] ?? '');
+                return '';
+            },
+            $markup,
+            1,
+            flags: PREG_UNMATCHED_AS_NULL,
+        );
 
-                    return '';
-                },
-                $markup,
-                1,
-                flags: PREG_UNMATCHED_AS_NULL,
-            );
-        }
+        return [$markup, $class];
+    }
 
+    /** @return list<Node> the statements up to the element's closing tag, which is consumed */
+    private function directiveBody(Token $open, int $line): array
+    {
         $body = [];
 
-        $selfClosing = ($open->meta['selfClosing'] ?? false) === true;
-
-        if (!$selfClosing && ($open->meta['void'] ?? false) !== true) {
-            while ($this->current()->type !== TokenType::DirectiveClose) {
-                if ($this->atEnd()) {
-                    throw SyntaxException::unclosedBlock('<' . $open->value . '>', $line);
-                }
-
-                $body[] = $this->parseStatement();
+        while ($this->current()->type !== TokenType::DirectiveClose) {
+            if ($this->atEnd()) {
+                throw SyntaxException::unclosedBlock('<' . $open->value . '>', $line);
             }
 
-            ++$this->pos;
+            $body[] = $this->parseStatement();
         }
 
-        return new DirectiveNode(
-            $open->value,
-            $directives,
-            $this->parseFragment($markup),
-            $body,
-            $class,
-            $selfClosing,
-            $line,
-        );
+        ++$this->pos;
+
+        return $body;
     }
 
     /** @return list<Node> */
@@ -659,24 +687,52 @@ final class TemplateParser
         $tokens = $this->expressionLexer->tokenize($header, $line);
         $as     = $allowAs ? array_key_first($this->topLevelKeywords($tokens, ['as'])) : null;
 
-        if ($as !== null) {
-            $collection = trim(substr($header, 0, $tokens[$as]->offset));
-            $first      = $tokens[$as + 1] ?? null;
-            $arrow      = $tokens[$as + 2] ?? null;
+        [$collection, $key, $value] = $as !== null
+            ? $this->asLoopHeader($tokens, $as, $header, $line)
+            : $this->inLoopHeader($tokens, $header, $line);
 
-            if ($first?->type === TokenType::Name && $arrow?->is(TokenType::Operator, '=>')
-                && ($tokens[$as + 3] ?? null)?->type === TokenType::Name && $tokens[$as + 4]->type === TokenType::End
-            ) {
-                return $this->loopHeader($collection, $first->value, $tokens[$as + 3]->value, $header, $line);
-            }
-
-            if ($first?->type === TokenType::Name && $arrow?->type === TokenType::End) {
-                return $this->loopHeader($collection, null, $first->value, $header, $line);
-            }
-
-            throw SyntaxException::invalidExpression($header, $line, 'expected "items as item" or "items as key => item"');
+        if ($collection === '') {
+            throw SyntaxException::invalidExpression($header, $line, 'missing loop collection');
         }
 
+        return [$collection, $key, $value];
+    }
+
+    /**
+     * `items as item` or `items as key => item`, `as` at token index $as.
+     *
+     * @param list<Token> $tokens
+     *
+     * @return array{0: string, 1: ?string, 2: string}
+     */
+    private function asLoopHeader(array $tokens, int $as, string $header, int $line): array
+    {
+        $collection = trim(substr($header, 0, $tokens[$as]->offset));
+        $first      = $tokens[$as + 1] ?? null;
+        $arrow      = $tokens[$as + 2] ?? null;
+
+        if ($first?->type === TokenType::Name && $arrow?->is(TokenType::Operator, '=>')
+            && ($tokens[$as + 3] ?? null)?->type === TokenType::Name && $tokens[$as + 4]->type === TokenType::End
+        ) {
+            return [$collection, $first->value, $tokens[$as + 3]->value];
+        }
+
+        if ($first?->type === TokenType::Name && $arrow?->type === TokenType::End) {
+            return [$collection, null, $first->value];
+        }
+
+        throw SyntaxException::invalidExpression($header, $line, 'expected "items as item" or "items as key => item"');
+    }
+
+    /**
+     * `item in items` or `key, item in items`.
+     *
+     * @param list<Token> $tokens
+     *
+     * @return array{0: string, 1: ?string, 2: string}
+     */
+    private function inLoopHeader(array $tokens, string $header, int $line): array
+    {
         $names = [];
         $index = 0;
 
@@ -689,23 +745,11 @@ final class TemplateParser
             throw SyntaxException::invalidExpression($header, $line, 'expected "item in items" or "key, item in items"');
         }
 
-        return $this->loopHeader(
+        return [
             trim(substr($header, $tokens[$index]->offset + 2)),
             count($names) === 2 ? $names[0] : null,
             $names[count($names) - 1],
-            $header,
-            $line,
-        );
-    }
-
-    /** @return array{0: string, 1: ?string, 2: string} */
-    private function loopHeader(string $collection, ?string $key, string $value, string $header, int $line): array
-    {
-        if ($collection === '') {
-            throw SyntaxException::invalidExpression($header, $line, 'missing loop collection');
-        }
-
-        return [$collection, $key, $value];
+        ];
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────

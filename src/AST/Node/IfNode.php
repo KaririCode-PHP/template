@@ -27,7 +27,7 @@ use KaririCode\Template\Enum\NodeKind;
  *
  * @see \KaririCode\Template\Parser\TemplateParser
  */
-final class IfNode extends Node
+final readonly class IfNode extends Node
 {
     public function __construct(
         /** @var list<array{condition: string, body: list<Node>}> */

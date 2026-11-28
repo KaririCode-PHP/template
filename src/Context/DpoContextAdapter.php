@@ -87,21 +87,26 @@ final class DpoContextAdapter
             $value = $property->getValue($object);
             $raw   = $attributes !== [] && $attributes[0]->newInstance()->raw;
 
-            // Nested objects → nested arrays (NOT flattened dot-keys), so that
-            // {{ user.address.city }} resolves through $__access.
-            /** @var mixed $exported */
-            $exported = match (true) {
-                $raw && (is_string($value) || $value instanceof \Stringable) => new SafeString((string) $value),
-                is_object($value) && !$value instanceof \DateTimeInterface && !$value instanceof \Stringable
-                    => self::extractVariables($value),
-                default => $value,
-            };
-
             /** @psalm-suppress MixedAssignment exported DPO values are arbitrary by design */
-            $variables[$key] = $exported;
+            $variables[$key] = self::exportValue($value, $raw);
         }
 
         return $variables;
+    }
+
+    /**
+     * A property value as the template sees it: raw text marked safe, nested
+     * objects as nested arrays (NOT flattened dot-keys, so that
+     * {{ user.address.city }} resolves through $__access), the rest as is.
+     */
+    private static function exportValue(mixed $value, bool $raw): mixed
+    {
+        return match (true) {
+            $raw && (is_string($value) || $value instanceof \Stringable) => new SafeString((string) $value),
+            is_object($value) && !$value instanceof \DateTimeInterface && !$value instanceof \Stringable
+                => self::extractVariables($value),
+            default => $value,
+        };
     }
 
     /**

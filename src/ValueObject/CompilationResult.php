@@ -26,7 +26,8 @@ use KaririCode\Template\Enum\FormatType;
  *
  * ARFA 1.3 P1: Immutable State Transformation — a compiled template never changes.
  *
- * Spec V4.3.3 §5.2 (Value Object, E-004): named constructor `create()` stamps compilation time.
+ * Spec V4.3.3 §5.2 (Value Object, E-004): TemplateCompiler stamps `compiledAt`
+ * when it builds the result.
  *
  * @see \KaririCode\Template\Contract\SecurityPolicy
  */
@@ -53,39 +54,4 @@ final readonly class CompilationResult
         public array $dependencyHashes = [],
         public string $templateName = '<template>',
     ) {}
-
-    /**
-     * @param list<string>          $dependencies
-     * @param list<string>          $usedTags
-     * @param list<string>          $usedFunctions
-     * @param list<string>          $usedFilters
-     * @param list<string>          $usedMethods
-     * @param array<string, string> $dependencyHashes
-     */
-    public static function create(
-        string $compiledCode,
-        string $sourceHash,
-        FormatType $format,
-        array $dependencies = [],
-        array $usedTags = [],
-        array $usedFunctions = [],
-        array $usedFilters = [],
-        array $usedMethods = [],
-        array $dependencyHashes = [],
-        string $templateName = '<template>',
-    ): self {
-        return new self(
-            compiledCode: $compiledCode,
-            sourceHash: $sourceHash,
-            format: $format,
-            dependencies: $dependencies,
-            usedTags: $usedTags,
-            usedFunctions: $usedFunctions,
-            compiledAt: microtime(true),
-            usedFilters: $usedFilters,
-            usedMethods: $usedMethods,
-            dependencyHashes: $dependencyHashes,
-            templateName: $templateName,
-        );
-    }
 }

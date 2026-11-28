@@ -31,7 +31,7 @@ use KaririCode\Template\Enum\NodeKind;
  *
  * @see \KaririCode\Template\AST\Visitor\AbstractAstVisitor
  */
-abstract class Node
+abstract readonly class Node
 {
     public function __construct(
         public readonly NodeKind $kind,

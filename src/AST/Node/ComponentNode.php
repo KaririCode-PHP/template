@@ -28,7 +28,7 @@ use KaririCode\Template\Enum\NodeKind;
  *
  * @see \KaririCode\Template\Parser\TemplateParser
  */
-final class ComponentNode extends Node
+final readonly class ComponentNode extends Node
 {
     public function __construct(
         public readonly string $componentName,

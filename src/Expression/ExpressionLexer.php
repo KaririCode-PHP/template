@@ -55,60 +55,52 @@ final class ExpressionLexer
         $i      = 0;
 
         while ($i < $length) {
-            $char = $source[$i];
-
-            if (ctype_space($char)) {
+            if (ctype_space($source[$i])) {
                 ++$i;
 
                 continue;
             }
 
-            if (ctype_digit($char) && preg_match('/\G\d+(?:\.\d+)?/', $source, $m, 0, $i) === 1) {
-                $tokens[] = new Token(TokenType::Number, $m[0], $line, $i);
-                $i       += strlen($m[0]);
-
-                continue;
-            }
-
-            $nameStart = $char === '$' ? $i + 1 : $i;
-
-            if (preg_match('/\G[a-zA-Z_][a-zA-Z0-9_]*/', $source, $m, 0, $nameStart) === 1) {
-                $tokens[] = new Token(TokenType::Name, $m[0], $line, $i);
-                $i        = $nameStart + strlen($m[0]);
-
-                continue;
-            }
-
-            if ($char === '"' || $char === "'") {
-                [$value, $next] = $this->readString($source, $i, $line);
-                $tokens[]       = new Token(TokenType::String, $value, $line, $i);
-                $i              = $next;
-
-                continue;
-            }
-
-            $operator = $this->matchOperator($source, $i);
-
-            if ($operator !== null) {
-                $tokens[] = new Token(TokenType::Operator, $operator, $line, $i);
-                $i       += strlen($operator);
-
-                continue;
-            }
-
-            if (str_contains(self::PUNCTUATION, $char)) {
-                $tokens[] = new Token(TokenType::Punctuation, $char, $line, $i);
-                ++$i;
-
-                continue;
-            }
-
-            throw SyntaxException::invalidExpression($source, $line);
+            [$tokens[], $i] = $this->tokenAt($source, $i, $line);
         }
 
         $tokens[] = new Token(TokenType::End, '', $line, $length);
 
         return $tokens;
+    }
+
+    /** @return array{0: Token, 1: int} the token that starts at $i, and the offset after it */
+    private function tokenAt(string $source, int $i, int $line): array
+    {
+        $char = $source[$i];
+
+        if (ctype_digit($char) && preg_match('/\G\d+(?:\.\d+)?/', $source, $m, 0, $i) === 1) {
+            return [new Token(TokenType::Number, $m[0], $line, $i), $i + strlen($m[0])];
+        }
+
+        $nameStart = $char === '$' ? $i + 1 : $i;
+
+        if (preg_match('/\G[a-zA-Z_][a-zA-Z0-9_]*/', $source, $m, 0, $nameStart) === 1) {
+            return [new Token(TokenType::Name, $m[0], $line, $i), $nameStart + strlen($m[0])];
+        }
+
+        if ($char === '"' || $char === "'") {
+            [$value, $next] = $this->readString($source, $i, $line);
+
+            return [new Token(TokenType::String, $value, $line, $i), $next];
+        }
+
+        $operator = $this->matchOperator($source, $i);
+
+        if ($operator !== null) {
+            return [new Token(TokenType::Operator, $operator, $line, $i), $i + strlen($operator)];
+        }
+
+        if (str_contains(self::PUNCTUATION, $char)) {
+            return [new Token(TokenType::Punctuation, $char, $line, $i), $i + 1];
+        }
+
+        throw SyntaxException::invalidExpression($source, $line);
     }
 
     private function matchOperator(string $source, int $offset): ?string

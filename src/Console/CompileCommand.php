@@ -82,21 +82,9 @@ final class CompileCommand
         $this->writeln(str_repeat('─', 50));
 
         foreach ($this->discoverTemplates() as $name) {
-            try {
-                $source = $this->loader->load(TemplateName::of($name));
-
-                if ($format !== null && $format !== $source->format) {
-                    $source = new TemplateSource($source->name, $source->content, $format, $source->path);
-                }
-
-                $this->compiler->compile($source);
+            if ($this->compileOne($name, $format, $verbose)) {
                 ++$compiled;
-
-                if ($verbose) {
-                    $this->writeln("  ✓ {$name}");
-                }
-            } catch (\Throwable $exception) {
-                $this->writeln("  ✗ {$name}: {$exception->getMessage()}", isError: true);
+            } else {
                 ++$errors;
             }
         }
@@ -105,6 +93,30 @@ final class CompileCommand
         $this->writeln("Compiled: {$compiled}  Errors: {$errors}");
 
         return $errors > 0 ? 1 : 0;
+    }
+
+    /** Compiles one template, reporting a failure instead of throwing it; true when it compiled. */
+    private function compileOne(string $name, ?FormatType $format, bool $verbose): bool
+    {
+        try {
+            $source = $this->loader->load(TemplateName::of($name));
+
+            if ($format !== null && $format !== $source->format) {
+                $source = new TemplateSource($source->name, $source->content, $format, $source->path);
+            }
+
+            $this->compiler->compile($source);
+
+            if ($verbose) {
+                $this->writeln("  ✓ {$name}");
+            }
+        } catch (\Throwable $exception) {
+            $this->writeln("  ✗ {$name}: {$exception->getMessage()}", isError: true);
+
+            return false;
+        }
+
+        return true;
     }
 
     /** @return iterable<string> */

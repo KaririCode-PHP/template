@@ -155,22 +155,37 @@ final class TemplateLexer
         }
 
         if ($this->openDirectives !== []) {
-            $tag = preg_quote($this->openDirectives[array_key_last($this->openDirectives)]['tag'], '/');
-
-            if (preg_match('/<\/' . $tag . '\s*>/i', $this->source, $m, PREG_OFFSET_CAPTURE, $this->cursor) === 1
-                && $m[0][1] < $best[1]
-            ) {
-                $best = ['nestedClose', $m[0][1], $m[0][0]];
-            }
-
-            if (preg_match('/<' . $tag . '(?=[\s>\/])/i', $this->source, $m, PREG_OFFSET_CAPTURE, $this->cursor) === 1
-                && $m[0][1] < $best[1]
-            ) {
-                $best = ['nestedOpen', $m[0][1], $m[0][0]];
-            }
+            $best = $this->nearestNestedTag($best, $this->openDirectives[array_key_last($this->openDirectives)]['tag']);
         }
 
         return $best[0] === null ? [null, 0, ''] : $best;
+    }
+
+    /**
+     * The open or close tag of the innermost directive element, when it comes
+     * before the best candidate so far.
+     *
+     * @param array{0: ?string, 1: int, 2: string} $best
+     *
+     * @return array{0: ?string, 1: int, 2: string}
+     */
+    private function nearestNestedTag(array $best, string $element): array
+    {
+        $tag = preg_quote($element, '/');
+
+        if (preg_match('/<\/' . $tag . '\s*>/i', $this->source, $m, PREG_OFFSET_CAPTURE, $this->cursor) === 1
+            && $m[0][1] < $best[1]
+        ) {
+            $best = ['nestedClose', $m[0][1], $m[0][0]];
+        }
+
+        if (preg_match('/<' . $tag . '(?=[\s>\/])/i', $this->source, $m, PREG_OFFSET_CAPTURE, $this->cursor) === 1
+            && $m[0][1] < $best[1]
+        ) {
+            $best = ['nestedOpen', $m[0][1], $m[0][0]];
+        }
+
+        return $best;
     }
 
     /** @return list<int> offsets of opening tags that carry a t:* directive */
@@ -212,21 +227,8 @@ final class TemplateLexer
             throw TokenizationException::unclosedDelimiter($opener, $line);
         }
 
-        $inner    = substr($this->source, $innerStart, $end - $innerStart);
-        $trimNext = false;
-
-        if (str_starts_with($inner, '-')) {
-            $inner = substr($inner, 1);
-            $this->trimPreviousText();
-        }
-
-        if (str_ends_with($inner, '-')) {
-            $inner    = substr($inner, 0, -1);
-            $trimNext = true;
-        }
-
-        $inner = trim($inner);
-        $type  = match ($opener) {
+        [$inner, $trimNext] = $this->stripTrimMarkers(substr($this->source, $innerStart, $end - $innerStart));
+        $type               = match ($opener) {
             '{{'    => TokenType::Output,
             '{!!'   => TokenType::RawOutput,
             '{%'    => TokenType::Tag,
@@ -250,27 +252,39 @@ final class TemplateLexer
         }
     }
 
+    /**
+     * `-` at either end of a delimiter's content trims the whitespace next to
+     * it: the text before is trimmed now, the text after when it is read.
+     *
+     * @return array{0: string, 1: bool} trimmed content, whether to trim the next text
+     */
+    private function stripTrimMarkers(string $inner): array
+    {
+        $trimNext = false;
+
+        if (str_starts_with($inner, '-')) {
+            $inner = substr($inner, 1);
+            $this->trimPreviousText();
+        }
+
+        if (str_ends_with($inner, '-')) {
+            $inner    = substr($inner, 0, -1);
+            $trimNext = true;
+        }
+
+        return [trim($inner), $trimNext];
+    }
+
     /** Find the closing delimiter, skipping quoted strings and balanced braces. */
     private function findCloser(int $from, string $closer): int|false
     {
         $depth = 0;
-        $quote = null;
 
         for ($i = $from; $i < $this->length; ++$i) {
             $char = $this->source[$i];
 
-            if ($quote !== null) {
-                if ($char === '\\') {
-                    ++$i;
-                } elseif ($char === $quote) {
-                    $quote = null;
-                }
-
-                continue;
-            }
-
             if ($char === '"' || $char === "'") {
-                $quote = $char;
+                $i = $this->closingQuote($i + 1, $char);
 
                 continue;
             }
@@ -279,14 +293,28 @@ final class TemplateLexer
                 return $i;
             }
 
-            if ($char === '{') {
-                ++$depth;
-            } elseif ($char === '}' && $depth > 0) {
-                --$depth;
-            }
+            $depth += match (true) {
+                $char === '{'                => 1,
+                $char === '}' && $depth > 0 => -1,
+                default                      => 0,
+            };
         }
 
         return false;
+    }
+
+    /** Offset of the quote that closes a string opened before $from, or the source length if none does. */
+    private function closingQuote(int $from, string $quote): int
+    {
+        for ($i = $from; $i < $this->length; ++$i) {
+            if ($this->source[$i] === '\\') {
+                ++$i;
+            } elseif ($this->source[$i] === $quote) {
+                return $i;
+            }
+        }
+
+        return $this->length;
     }
 
     private function lexVerbatim(int $line): void

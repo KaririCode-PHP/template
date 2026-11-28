@@ -26,7 +26,7 @@ use KaririCode\Template\Enum\NodeKind;
  *
  * @see \KaririCode\Template\Parser\TemplateParser
  */
-final class SlotNode extends Node
+final readonly class SlotNode extends Node
 {
     public function __construct(
         public readonly string $name,

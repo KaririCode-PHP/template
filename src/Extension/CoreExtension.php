@@ -71,13 +71,28 @@ final class CoreExtension implements Extension
         $this->globals   = ['_version' => '4.0.0'];
     }
 
-    /** @return array<string, callable> */
+    /**
+     * The filters by group; each group stays within the §13 budgets.
+     *
+     * @return array<string, callable>
+     */
     private function buildFilters(): array
+    {
+        return [
+            ...$this->stringFilters(),
+            ...self::scalarFilters(),
+            ...self::accessFilters(),
+            ...self::collectionFilters(),
+            ...self::miscFilters(),
+        ];
+    }
+
+    /** @return array<string, callable> */
+    private function stringFilters(): array
     {
         $escaper = $this->escaper;
 
         return [
-            // ── String ───────────────────────────────────────────────────────────
             'upper'      => static fn(mixed $v): string => mb_strtoupper(self::str($v)),
             'lower'      => static fn(mixed $v): string => mb_strtolower(self::str($v)),
             'title'      => static fn(mixed $v): string => mb_convert_case(self::str($v), MB_CASE_TITLE),
@@ -110,8 +125,13 @@ final class CoreExtension implements Extension
 
                 return rtrim($space !== false ? mb_substr($cut, 0, $space) : $cut) . $suffix;
             },
+        ];
+    }
 
-            // ── Naming conventions ───────────────────────────────────────────────
+    /** @return array<string, callable> naming conventions, numbers and dates */
+    private static function scalarFilters(): array
+    {
+        return [
             'kebab'  => static fn(mixed $v): string => self::delimit(self::str($v), '-'),
             'snake'  => static fn(mixed $v): string => self::delimit(self::str($v), '_'),
             'camel'  => static fn(mixed $v): string => lcfirst(self::studly(self::str($v))),
@@ -135,8 +155,13 @@ final class CoreExtension implements Extension
 
                 return is_int($v) ? date($format, $v) : (new \DateTimeImmutable(self::str($v)))->format($format);
             },
+        ];
+    }
 
-            // ── Collections ──────────────────────────────────────────────────────
+    /** @return array<string, callable> size and element access on strings and arrays */
+    private static function accessFilters(): array
+    {
+        return [
             'length'  => static fn(mixed $v): int => match (true) {
                 is_string($v)    => mb_strlen($v),
                 is_countable($v) => count($v),
@@ -147,6 +172,13 @@ final class CoreExtension implements Extension
             'last'    => static fn(mixed $v): mixed => is_string($v) ? mb_substr($v, -1) : (self::arr($v)[array_key_last(self::arr($v)) ?? 0] ?? null),
             'keys'    => static fn(mixed $v): array => array_keys(self::arr($v)),
             'values'  => static fn(mixed $v): array => array_values(self::arr($v)),
+        ];
+    }
+
+    /** @return array<string, callable> */
+    private static function collectionFilters(): array
+    {
+        return [
             'sort'    => static function (mixed $v): array {
                 $items = self::arr($v);
                 sort($items);
@@ -172,8 +204,13 @@ final class CoreExtension implements Extension
                 : array_slice(self::arr($v), $start, $length),
             'batch'   => static fn(mixed $v, int $size): array => array_chunk(self::arr($v), max(1, $size)),
             'chunk'   => static fn(mixed $v, int $size): array => array_chunk(self::arr($v), max(1, $size), true),
+        ];
+    }
 
-            // ── Misc ─────────────────────────────────────────────────────────────
+    /** @return array<string, callable> */
+    private static function miscFilters(): array
+    {
+        return [
             'default' => static fn(mixed $v, mixed $default = ''): mixed => $v === null || $v === '' || $v === [] ? $default : $v,
             'json'    => static fn(mixed $v, bool $pretty = false): string => (string) json_encode(
                 $v instanceof \Stringable ? (string) $v : $v,

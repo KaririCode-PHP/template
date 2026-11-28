@@ -28,7 +28,7 @@ use KaririCode\Template\Enum\NodeKind;
  *
  * @see \KaririCode\Template\Parser\TemplateParser
  */
-final class ForNode extends Node
+final readonly class ForNode extends Node
 {
     public function __construct(
         public readonly string $valueVar,

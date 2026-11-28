@@ -344,23 +344,35 @@ final class ExpressionCompiler
             return $lower === 'none' ? 'null' : $lower;
         }
 
-        if (($name === '_self' || $this->isAlias($name))
-            && $this->isPunct('.')
-            && $this->peek(1)->type === TokenType::Name
-            && $this->peek(2)->is(TokenType::Punctuation, '(')
-        ) {
-            $macro = $this->peek(1)->value;
-            $this->pos += 2;
-            $key = $this->resolveMacro($name === '_self' ? $macro : $name . '.' . $macro)
-                ?? throw SyntaxException::unknownFunction($name . '.' . $macro, $this->line);
+        $macroCall = $this->macroCall($name);
 
-            return '$__macros[' . var_export($key, true) . '](' . $this->callArguments($this->parseArguments()) . ')';
+        if ($macroCall !== null) {
+            return $macroCall;
         }
 
         $code                      = '($__ctx[' . var_export($name, true) . '] ?? null)';
         $this->plainLookups[$code] = $name;
 
         return $code;
+    }
+
+    /** `_self.name(...)` or `alias.name(...)`: the compiled macro call, or null when $name starts none. */
+    private function macroCall(string $name): ?string
+    {
+        if (!($name === '_self' || $this->isAlias($name))
+            || !$this->isPunct('.')
+            || $this->peek(1)->type !== TokenType::Name
+            || !$this->peek(2)->is(TokenType::Punctuation, '(')
+        ) {
+            return null;
+        }
+
+        $macro = $this->peek(1)->value;
+        $this->pos += 2;
+        $key = $this->resolveMacro($name === '_self' ? $macro : $name . '.' . $macro)
+            ?? throw SyntaxException::unknownFunction($name . '.' . $macro, $this->line);
+
+        return '$__macros[' . var_export($key, true) . '](' . $this->callArguments($this->parseArguments()) . ')';
     }
 
     private function parsePostfix(string $code): string
@@ -609,19 +621,7 @@ final class ExpressionCompiler
         }
 
         ++$this->pos;
-        $test = strtolower($token->value);
-
-        if (($test === 'divisible' || $test === 'same') && $this->current()->type === TokenType::Name) {
-            $test .= ' ' . strtolower($this->current()->value);
-            ++$this->pos;
-        }
-
-        $argument = '';
-
-        if ($test === 'divisible by' || $test === 'same as') {
-            $arguments = $this->parseArguments();
-            $argument  = $arguments[0][1] ?? throw $this->unexpected();
-        }
+        [$test, $argument] = $this->testNameAndArgument(strtolower($token->value));
 
         $code = match ($test) {
             'defined'      => isset($this->plainLookups[$subject])
@@ -640,6 +640,28 @@ final class ExpressionCompiler
         };
 
         return $negate ? "!{$code}" : $code;
+    }
+
+    /**
+     * Completes the two-word tests (`divisible by`, `same as`) and reads their
+     * argument; other tests take none.
+     *
+     * @return array{0: string, 1: string} test name, compiled argument or ''
+     */
+    private function testNameAndArgument(string $test): array
+    {
+        if (($test === 'divisible' || $test === 'same') && $this->current()->type === TokenType::Name) {
+            $test .= ' ' . strtolower($this->current()->value);
+            ++$this->pos;
+        }
+
+        if ($test !== 'divisible by' && $test !== 'same as') {
+            return [$test, ''];
+        }
+
+        $arguments = $this->parseArguments();
+
+        return [$test, $arguments[0][1] ?? throw $this->unexpected()];
     }
 
     private function resolveMacro(string $key): ?string

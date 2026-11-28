@@ -120,13 +120,14 @@ final class TemplateCompiler implements Compiler
             $tags[] = 'import';
         }
 
-        return CompilationResult::create(
+        return new CompilationResult(
             compiledCode: $code,
             sourceHash: $source->cacheKey,
             format: $source->format,
             dependencies: array_values(array_unique([...array_keys($dependencies), ...$generator->dependencies])),
             usedTags: array_values(array_unique($tags)),
             usedFunctions: $generator->usedFunctions,
+            compiledAt: microtime(true),
             usedFilters: $generator->usedFilters,
             usedMethods: $generator->usedMethods,
             dependencyHashes: $dependencies,

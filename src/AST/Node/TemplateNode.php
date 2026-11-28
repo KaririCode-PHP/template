@@ -29,7 +29,7 @@ use KaririCode\Template\Enum\NodeKind;
  *
  * @see \KaririCode\Template\Parser\TemplateParser
  */
-final class TemplateNode extends Node
+final readonly class TemplateNode extends Node
 {
     public function __construct(
         /** @var list<Node> */

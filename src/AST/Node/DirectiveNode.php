@@ -31,7 +31,7 @@ use KaririCode\Template\Enum\NodeKind;
  *
  * @see \KaririCode\Template\Parser\TemplateParser
  */
-final class DirectiveNode extends Node
+final readonly class DirectiveNode extends Node
 {
     public function __construct(
         public readonly string $tag,

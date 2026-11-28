@@ -30,7 +30,7 @@ use KaririCode\Template\Enum\NodeKind;
  *
  * @see \KaririCode\Template\Parser\TemplateParser
  */
-final class MacroNode extends Node
+final readonly class MacroNode extends Node
 {
     public function __construct(
         public readonly string $name,

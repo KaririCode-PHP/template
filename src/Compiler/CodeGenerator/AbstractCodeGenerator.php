@@ -375,6 +375,30 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     public function visitDirective(DirectiveNode $node): ?Node
     {
         $directives = $node->directives;
+        $loop       = $this->openDirectiveScopes($node);
+
+        $this->emitDirectiveElement($node);
+
+        if (isset($directives['if'])) {
+            $this->line('}');
+        }
+
+        if ($loop !== null) {
+            $this->closeLoop($loop, null);
+        }
+
+        return $node;
+    }
+
+    /**
+     * Marks the t:* tags in use and opens the t:foreach loop and the t:if
+     * block around the element, in that order.
+     *
+     * @return array{saved: string, length: string, index: string}|null the loop opened, if any
+     */
+    private function openDirectiveScopes(DirectiveNode $node): ?array
+    {
+        $directives = $node->directives;
         $loop       = null;
 
         foreach (['foreach', 'if', 'class'] as $name) {
@@ -393,10 +417,16 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
             $this->line('if (' . $this->expressions->compile($directives['if'], $node->line) . ') {');
         }
 
+        return $loop;
+    }
+
+    /** The element itself: its tag with t:class merged, attributes, body and closing tag. */
+    private function emitDirectiveElement(DirectiveNode $node): void
+    {
         $this->emitText('<' . $node->tag);
 
-        if (isset($directives['class'])) {
-            $this->emitClassAttribute($node, $directives['class']);
+        if (isset($node->directives['class'])) {
+            $this->emitClassAttribute($node, $node->directives['class']);
         }
 
         $this->visitAll($node->attributes);
@@ -406,16 +436,6 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
         if (!$node->selfClosing && !in_array($node->tag, TemplateLexer::VOID_ELEMENTS, true)) {
             $this->emitText('</' . $node->tag . '>');
         }
-
-        if (isset($directives['if'])) {
-            $this->line('}');
-        }
-
-        if ($loop !== null) {
-            $this->closeLoop($loop, null);
-        }
-
-        return $node;
     }
 
     // ── Building blocks ──────────────────────────────────────────────────
