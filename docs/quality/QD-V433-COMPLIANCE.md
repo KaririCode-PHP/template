@@ -1,19 +1,23 @@
 # QD-V433-COMPLIANCE: kariricode/template 4.0.0
 
-- **Status: PENDING** (every automated gate passes locally; CI run pending)
+- **Status: PASS** (automated gates)
 - **Date:** 2026-11-27
 - **Component:** kariricode/template 4.0.0; kariricode/contract ^2.11 (2.12.1 locked); kariricode/exception 2.0.2
 - **Standards:** KaririCode Spec V4.3.3 §29 (gates) and §32 (supply chain); ARFA 1.3 level 1 (Structural); OWASP ASVS 5.0 level 2
 - **Authors:** Walmir Silva <walmir.silva@kariricode.org>
 
-Every automated gate of §29.1 passes locally. The status turns PASS when CI
-passes the same gates on GitHub, and FAIL if a gate fails. PASS covers the
-automated gates (G1, G4, G5, G6); G3 needs a second reviewer (§8). No score
-is assigned (E-006).
+Every automated gate of §29.1 passes, locally and in CI: run
+[46099596274](https://github.com/KaririCode-PHP/template/actions/runs/46099596274)
+passed the gates on PHP 8.4 and the suites on PHP 8.5.13 with the lowest
+dependencies, at `1285b4a`. The status turns FAIL if a gate fails. PASS
+covers the automated gates (G1, G4, G5, G6); G3 needs a second reviewer
+(§8). No score is assigned (E-006).
 
 ## 1. Gates (Spec V4.3.3 §29.1)
 
-Measured locally on 2026-11-27 (§2).
+Measured locally on 2026-11-27 (§2). CI reported the same tests and the
+same mutants (2,882: 2,363 killed, 49 timed out, 18 errored, 84 syntax
+errors, 368 escaped).
 
 | Gate | Command | Budget | Measured | Result |
 |---|---|---|---|---|
@@ -29,6 +33,11 @@ Measured locally on 2026-11-27 (§2).
 Coverage with PCOV, suites `unit` and `integration`, counted for the classes
 each test names in `#[CoversClass]`: lines 73.94 % (1841/2490), methods
 48.24 % (206/427), classes 7.23 % (6/83).
+
+The suites also pass against the lowest versions the constraints allow, in
+CI on PHP 8.5.13: kariricode/contract 2.11.0, kariricode/exception 2.0.2,
+psr/log 3.0.0, psr/event-dispatcher 1.0.0, psr/simple-cache 3.0.0 and
+league/commonmark 2.10.2.
 
 `composer sbom` wrote a CycloneDX 1.5 document with 5 runtime components
 (kariricode/contract 2.12.1, kariricode/exception 2.0.2,
