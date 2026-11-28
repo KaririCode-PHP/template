@@ -161,6 +161,18 @@ final class FormatsSandboxCacheTest extends EngineTestCase
     }
 
     #[Test]
+    public function smartCacheInvalidatesWhenAnInlinedPartialChanges(): void
+    {
+        $loader = new ArrayLoader(['page' => '[{% include "p" %}]', 'p' => 'v1']);
+        $engine = new TemplateEngine($loader, new EngineOptions(cache: CacheStrategy::Smart));
+        self::assertSame('[v1]', $engine->render('page')->output);
+
+        $loader->set('p', 'v2');
+
+        self::assertSame('[v2]', $engine->render('page')->output);
+    }
+
+    #[Test]
     public function alwaysCacheKeepsTheCompiledVersionUntilCleared(): void
     {
         [$loader, $engine] = $this->layoutEngine(CacheStrategy::Always);

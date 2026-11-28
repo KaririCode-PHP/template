@@ -369,8 +369,11 @@ final class TemplateCompiler implements Compiler
         $passes = [];
 
         if ($this->loader !== null) {
+            // By reference: an arrow function would record inlined partials on a copy.
             $passes[] = new StaticIncludeOptimizer(
-                fn(string $name): ?TemplateNode => $this->loadPartial($name, $format, $dependencies),
+                function (string $name) use ($format, &$dependencies): ?TemplateNode {
+                    return $this->loadPartial($name, $format, $dependencies);
+                },
             );
         }
 
