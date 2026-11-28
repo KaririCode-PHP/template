@@ -1,82 +1,149 @@
-# QD-V433 Compliance Report — KaririCode\Template V4.0
+# QD-V433-COMPLIANCE: kariricode/template 4.0.0
 
-- **Status: PENDING** (local gates pass; external release steps open, §3)
-- **Date:** 2026-10-04
+- **Status: PENDING** (every automated gate passes locally; CI run pending)
+- **Date:** 2026-11-27
+- **Component:** kariricode/template 4.0.0; kariricode/contract ^2.11 (2.12.1 locked); kariricode/exception 2.0.2
+- **Standards:** KaririCode Spec V4.3.3 §29 (gates) and §32 (supply chain); ARFA 1.3 level 1 (Structural); OWASP ASVS 5.0 level 2
 - **Authors:** Walmir Silva <walmir.silva@kariricode.org>
-- **Standard:** ARFA 1.3 Level 1 · KaririCode Specification V4.3.3 · OWASP ASVS 5.0 target level 2
-- **Environment:** PHP 8.4.23 CLI; PHPUnit 11.5.56; PHPStan 2.2.16; Psalm 6.19.1; PHP-CS-Fixer 3.95.27; `kariricode/contract` 2.11.0 from the bundled fixture
 
-Per E-006 every result below is the output of a tool declared in `composer.json`; nothing is
-asserted by hand. The local evidence supports the expectation; the verdict belongs to the
-project's CI.
+Every automated gate of §29.1 passes locally. The status turns PASS when CI
+passes the same gates on GitHub, and FAIL if a gate fails. PASS covers the
+automated gates (G1, G4, G5, G6); G3 needs a second reviewer (§8). No score
+is assigned (E-006).
 
-```
-composer test ─► test-conformance ─► phpstan ─► psalm ─► cs-check ─► security ─► sbom
-```
+## 1. Gates (Spec V4.3.3 §29.1)
 
-## 1. Gates (local run)
+Measured locally on 2026-11-27 (§2).
 
-| Gate | Command | Result |
+| Gate | Command | Budget | Measured | Result |
+|---|---|---|---|---|
+| Tests | `composer test` | all pass | 666 tests, 1,503 assertions: unit 508, integration 128, conformance 30 | pass |
+| Conformance | `composer test-conformance` | all pass | 30 tests: `ArfaConformanceTest` (27 rules, §3), `CodeBlockRegistryTest` 3 | pass |
+| PHPStan | `composer phpstan` | level max on `src` and the shared tools, with the cognitive rule | 0 errors | pass |
+| Psalm | `composer psalm` | level 1 on `src`, no baseline | 0 errors; 99.8022 % of types inferred | pass |
+| Coding standard | `composer cs-check` | PER-CS (E-045, E-046) | 0 of 135 files to fix | pass |
+| Complexity | `composer complexity`, `composer phpstan` | cyclomatic ≤ 10, nesting ≤ 3, parameters ≤ 4 per method of `src`; cognitive ≤ 15 (§13) | 452 methods; 1 accepted breach (`RenderResult::__construct`, ADR-010); soft budget: `AbstractCodeGenerator` and `AbstractAstVisitor` 17 public methods each (10), reported only | pass |
+| Mutation | `composer mutation` | MSI ≥ 80 and covered-code MSI ≥ 80 | 2,882 mutants: 2,363 killed, 49 timed out, 18 errored, 84 syntax errors, 368 escaped; MSI 87.23 %, covered-code MSI 87.23 %; mutation code coverage 100 % (§7) | pass |
+| Security | `composer security` | valid manifest and lock, no advisory, no secret | manifest and lock valid; no advisories in the runtime lock or in `.kcode/composer.lock`; secret scan 0 findings (self-test ok) | pass |
+
+Coverage with PCOV, suites `unit` and `integration`, counted for the classes
+each test names in `#[CoversClass]`: lines 73.94 % (1841/2490), methods
+48.24 % (206/427), classes 7.23 % (6/83).
+
+`composer sbom` wrote a CycloneDX 1.5 document with 5 runtime components
+(kariricode/contract 2.12.1, kariricode/exception 2.0.2,
+psr/event-dispatcher 1.0.0, psr/log 3.0.2, psr/simple-cache 3.0.0) and 122
+development components marked `excluded`.
+
+## 2. Environment and Metadata
+
+| Item | Value |
+|---|---|
+| Runtime | PHP 8.4.28 CLI, PCOV 1.0.12 |
+| Toolchain | KaririCode Devkit 1.2.2 with the root configs (ADR-010): PHPUnit 11.5.56, PHPStan 2.3.7, Psalm 6.19.1, PHP-CS-Fixer 3.95.27, Infection 0.35.5, tomasvotruba/cognitive-complexity 1.2.0 |
+| Lock | `composer.lock` with the runtime and league/commonmark, resolved from Packagist with a clean Composer home; no path repository |
+| `extra.kariricode` (gate G4, errata E-044) | `arfa` 1.3 level 1, `asvs` 5.0 level 2, `spec` 4.3.3, `error-code-range` TM 7000–7099 |
+| Error codes | `TmCode`, 30 codes in 7001–7069, prefix TM; CODE-BLOCKS.md row claimed, released when 4.0.0 is tagged (ADR-011) |
+
+## 3. Conformance Rules (§29.2)
+
+`tests/Conformance/Rules.php`, run by `ArfaConformanceTest`; all 27 pass.
+
+| ID | Rule |
+|---|---|
+| F01 | §25: strict types and PER-CS file header |
+| F02 | PSR-4: one type per file, FQCN matches path |
+| F03 | §17 C1: type summary states a domain role, not a tautology |
+| F04 | §17 C2–C4: Preconditions, Side effects and Example in every type docblock |
+| F05 | §17 C4: every docblock example compiles |
+| F06 | §17 C5: cites Spec V4.3.3 and an external @see |
+| F07 | §3/§4: ARFA principles valid for the declared level (E-009) |
+| F08 | §17 C5: Spec citations point to sections that exist in V4.3.3 |
+| F09 | §18: no `Interface` suffix |
+| F10 | §18: no Manager/Helper/Util names |
+| F11 | §18 / E-001: no toArray(), fromArray() or jsonSerialize() |
+| F12 | §18: no zero-argument get*/set* accessors |
+| F13 | §18: inheritance depth ≤ 2 inside the component |
+| F14 | §11 / E-040: no hook on a readonly property |
+| F15 | §5.2 / E-040: hooked value objects keep every backed property readonly |
+| F16 | §8.4: every exception implements exactly one contract family |
+| F17 | E-047: exception messages never interpolate rejected values |
+| F18 | E-046: `fn(` without a space |
+| F19 | §25: section markers are exactly 72 columns |
+| F20 | §25: imports used, sorted, no inline \KaririCode\ names |
+| F21 | §23: no debug output or @author/@package/@license tags |
+| P01 | §29.3 G4 / E-044: extra.kariricode declares arfa, asvs and spec |
+| P02 | §31: runtime dependencies are PHP, extensions, kariricode/contract, kariricode/exception and PSR interfaces |
+| P03 | §29/§32: quality tools pinned in devkit.php at the required levels (PHPStan max, Psalm 1, PER-CS) |
+| P04 | §19/§29/§32: package layout (suites, docs, SECURITY.md, CI, SBOM tool) |
+| P05 | §32: CI actions pinned by full commit SHA |
+| P06 | §17/§31: README, CONTRIBUTING error codes, ADR format |
+
+`CodeBlockRegistryTest` checks that `TmCode` is a valid code table, that
+CODE-BLOCKS.md of kariricode/exception gives this package its block and
+prefix, and the documented layout; `ErrorCodesTest` checks that every
+exception sits on a family base and carries its `TmCode`.
+
+## 4. Error Model (§8)
+
+Failures carry a `TmCode` (`$errorCode`; `getCode()` is its integer) and the
+rejected identifier in `$subject`, never in the message (E-047). Compilation
+failures carry the template name and position (`SourcePosition`). Each
+exception extends the kariricode/exception base of one contract family
+(ADR-011); `catch (TemplateException $e)` catches all of them.
+
+## 5. Security Controls (ASVS 5.0, level 2 declared)
+
+| Control | Test |
+|---------|------|
+| Output escaped for its HTML context (text, attribute, unquoted attribute, URL, script, event handler, style, comment) | `EscapingTest::outputIsEscapedForItsContext`, `EscapeContextDetectorTest`, `EscaperServiceTest::everyContextPicksItsStrategy` |
+| Compiled escaping matches the runtime escaping | `EscaperServiceTest::compiledEscapingMatchesTheRuntimeOne` |
+| URL attributes refuse every scheme but http, https, mailto, tel, ftp and sms; relative URLs pass | `EscaperServiceTest::urlContextAllowsOnlySafeSchemes` |
+| Template and context values are never evaluated as code | `EscapingTest::templateCodeInjectionIsImpossible`, `EscapingTest::contextValuesAreNeverEvaluated` |
+| Sandbox allow-lists checked before execution, for render and stream | `FormatsSandboxCacheTest::sandboxRejectsDisallowedConstructsBeforeExecution`, `FormatsSandboxCacheTest::sandboxAlsoGuardsStreaming` |
+| No getter fallback in the sandbox | `FormatsSandboxCacheTest::sandboxNeverUsesGetterFallback` |
+| A compiled template is not served after a layout or an inlined partial changes (`Smart`) | `FormatsSandboxCacheTest::smartCacheInvalidatesWhenAParentChanges`, `FormatsSandboxCacheTest::smartCacheInvalidatesWhenAnInlinedPartialChanges` |
+| No secrets committed | `tools/secret-scan.php` and its self-test |
+
+SECURITY.md keeps the threat model and the residual risks.
+
+## 6. Judgment Calls
+
+| Topic | Decision | Reason |
+|-------|----------|--------|
+| Runtime dependencies | kariricode/contract, kariricode/exception, `psr/log`, `psr/event-dispatcher`, `psr/simple-cache` | the PSR packages and the contract are interface-only; kariricode/exception builds on the contract alone (P02) |
+| Accepted complexity breach | `RenderResult::__construct` takes five promoted readonly fields | the class derives `$mimeType` through a get hook, which a readonly class cannot declare (E-040, ADR-010) |
+| Public methods ≤ 10 (soft) | `AbstractCodeGenerator` and `AbstractAstVisitor` over the budget | one visit method per AST node kind |
+| PER-CS 3.1 | checked with `@PER-CS`, which implements 3.0 | conformance rules F01 and F18 check the 3.1 changes (E-046) |
+| Psalm | `PropertyNotSetInConstructor` suppressed one by one for get-only virtual properties | Psalm 6.19 does not model them |
+
+## 7. Mutation Testing
+
+| Measure | 2026-11-27, before the new tests | 2026-11-27 |
+|---------|-------|-------|
+| Mutants (covered code) | 2,779 | 2,882 |
+| Detected (killed, timed out, errored, syntax errors) | 2,013 | 2,514 |
+| Escaped | 766 | 368 |
+| MSI | 72.44 % | **87.23 %** (gate: 80 %) |
+
+The first measurement, with Infection 0.35.5 from the toolchain, stayed
+under the gate. Tests for the compiler, lexer, parser, expression language,
+core filters, escaping and the engine's cache and streaming raised it; one
+of them found R2-49 (DEEP-REVIEW-R2), fixed in this release.
+
+Infection 0.35 mutates only the code the tests cover, as PHPUnit attributes it
+through `#[CoversClass]` (§1: 73.94 % of the lines); `--with-uncovered` would
+count the rest as escaped. Most escaped mutants sit in `TemplateParser` (87),
+`CoreExtension` (34) and `ExpressionCompiler` (32). Surviving mutants include
+equivalent ones: variants of the hidden namespace of `from` imports that stay
+unique, the `Never` arm of the cache check, which no cached entry reaches,
+and steps of the escaping detector that re-read a character it has already
+classified.
+
+## 8. Open Items
+
+| # | Item | Closes when |
 |---|---|---|
-| Unit + integration tests | `composer test` | OK (309 tests, 697 assertions) |
-| Conformance, Spec V4.3.3 | `composer test-conformance` | 27/27 rules (table below) |
-| PHPStan, level max | `composer phpstan` | No errors |
-| Psalm, error level 1 | `composer psalm` | No errors found; 99.7861% of types inferred |
-| PER Coding Style | `composer cs-check` | Found 0 of 125 files to fix |
-| Known vulnerabilities | `composer security` | No security vulnerability advisories found. |
-| SBOM | `composer sbom` | CycloneDX 1.5 written |
-
-PHP-CS-Fixer 3.95 ships rule sets up to PER-CS 3.0. The PER-CS 3.1 changes that Spec E-046
-pins (`fn(` without a space, blank line after `namespace`, no hard line limit) are checked
-by conformance rules F01 and F18. Psalm suppresses only `PropertyNotSetInConstructor` for
-get-only virtual properties, one by one, because Psalm 6.19 does not model them.
-
-## 2. Conformance rules
-
-| ID | Rule | Result |
-|---|---|---|
-| F01 | §25: strict types and PER-CS file header | PASS |
-| F02 | PSR-4: one type per file, FQCN matches path | PASS |
-| F03 | §17 C1: type summary states a domain role, not a tautology | PASS |
-| F04 | §17 C2–C4: Preconditions, Side effects and Example in every type docblock | PASS |
-| F05 | §17 C4: every docblock example compiles | PASS |
-| F06 | §17 C5: cites Spec V4.3.3 and an external @see | PASS |
-| F07 | §3/§4: ARFA principles valid for the declared level (E-009) | PASS |
-| F08 | §17 C5: Spec citations point to sections that exist in V4.3.3 | PASS |
-| F09 | §18: no `Interface` suffix | PASS |
-| F10 | §18: no Manager/Helper/Util names | PASS |
-| F11 | §18 / E-001: no toArray(), fromArray() or jsonSerialize() | PASS |
-| F12 | §18: no zero-argument get*/set* accessors | PASS |
-| F13 | §18: inheritance depth ≤ 2 inside the component | PASS |
-| F14 | §11 / E-040: no hook on a readonly property | PASS |
-| F15 | §5.2 / E-040: hooked value objects keep every backed property readonly | PASS |
-| F16 | §8.4: every exception implements exactly one contract family | PASS |
-| F17 | E-047: exception messages never interpolate rejected values | PASS |
-| F18 | E-046: `fn(` without a space | PASS |
-| F19 | §25: section markers are exactly 72 columns | PASS |
-| F20 | §25: imports used, sorted, no inline \KaririCode\ names | PASS |
-| F21 | §23: no debug output or @author/@package/@license tags | PASS |
-| P01 | §29.3 G4 / E-044: extra.kariricode declares arfa, asvs and spec | PASS |
-| P02 | §31: runtime dependencies are PHP, extensions, kariricode/contract and PSR interfaces | PASS |
-| P03 | §29: quality tools at the required levels (PHPStan max, Psalm 1, PER-CS) | PASS |
-| P04 | §19/§29/§32: package layout (suites, docs, SECURITY.md, CI, SBOM tool) | PASS |
-| P05 | §32: CI actions pinned by full commit SHA | PASS |
-| P06 | §17/§31: README, CONTRIBUTING error codes, ADR format | PASS |
-
-**27/27 rules pass.**
-
-## 3. Open before release (§32)
-
-1. Tag `kariricode/contract` 2.11.0. Then remove `dev/` and `composer.dev.json`, run `composer update`, and commit `composer.lock`. `composer security` then audits the locked tree.
-2. Get a first green run of `.github/workflows/ci.yml` on GitHub, on PHP 8.4 and 8.5. PHP 8.5 was not run locally.
-3. Create a release tag signed with the maintainer's key.
-
-## 4. Known limits (not compliance failures)
-
-The following are documented in the ADRs, `SECURITY.md` and `DEEP-REVIEW-R2.md`:
-
-- The compiled cache is per process.
-- Streaming is buffered.
-- `extends` only accepts a literal.
-- The escaping detector cannot see dynamic tag and attribute names.
-- Sandboxed rendering does not bound CPU or memory.
+| 1 | G3: independent review for P0 findings | a second reviewer signs off |
+| 2 | 26 % of the lines lie outside the coverage the tests declare, so Infection does not mutate them | `#[CoversClass]` names every class a test exercises and the gate holds with the added mutants |
+| 3 | Known limits: per-process compiled cache, buffered streaming, literal `extends` only, no analysis of dynamic tag and attribute names, no CPU or memory bound in the sandbox | V4.1 (DEEP-REVIEW-R2, SECURITY.md) |

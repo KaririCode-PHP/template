@@ -1,7 +1,7 @@
 # SPEC-001: KaririCode\Template V4.0 Technical Specification
 
 **Status:** Accepted  
-**Version:** 4.0 (revised 2026-10-04: Spec V4.3.3, kariricode/contract 2.11.0)  
+**Version:** 4.0 (revised 2026-11-27: kariricode/exception bases, gates through KaririCode Devkit)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Conformance:** ARFA 1.3 Level 1 (structural) · KaririCode Specification V4.3.3 · OWASP ASVS 5.0 target level 2
 
@@ -117,10 +117,12 @@ proposal this package had drafted for the same problem was withdrawn as redundan
 
 ## 6. Error Codes and Families (Spec V4.3.3 §8.4)
 
-`getCode()` returns the integer; messages start with `[TM_%04d]` and carry the template name
-and line, never the rejected value (E-047), which is kept in `$subject`. Every class
-implements exactly one `KaririCode\Contract\Exception` family; `TemplateException` is the
-abstract base and implements `ExceptionInterface`.
+`getCode()` returns the integer and `$errorCode` its `TmCode` case; messages start with
+`[TM_%04d]` and carry the template name and line, never the rejected value (E-047), which is
+kept in `$subject`. Every class extends the kariricode/exception base of exactly one
+`KaririCode\Contract\Exception` family; `TemplateException` is the interface every exception
+implements, extending `ExceptionInterface` (ADR-011). The block 7000–7099 and the prefix TM come
+from CODE-BLOCKS.md of kariricode/exception.
 
 | Code | Factory | Family |
 |---|---|---|
@@ -166,6 +168,7 @@ context comes from application code, so the failure is a defect, not client inpu
 | Enum | Kind | Purpose |
 |---|---|---|
 | `FormatType` | backed (`string`) | values arrive from loaders and configuration — an external contract |
+| `TmCode` | backed (`int`) | the error codes: kariricode/exception's `ErrorCode` extends `BackedEnum` (ADR-011) |
 | `NodeKind`, `CacheStrategy`, `RenderMode`, `EscapeStrategy`, `HtmlContext`, `TokenType`, `MemberAccess` | pure | internal choices; values never leave the process |
 
 ## 8. Security Model
@@ -217,13 +220,17 @@ discovery are composed by the application (`addFilter()`, `ContextSchema`, `addC
 
 | Gate | Command |
 |---|---|
-| Unit and integration tests | `composer test` |
-| Conformance (27 rules, `tests/Conformance/Rules.php`) | `composer test-conformance` |
-| Static analysis, level max | `composer phpstan` |
+| Unit, integration and conformance tests | `composer test` |
+| Conformance (27 rules of `tests/Conformance/Rules.php`, the registry check) | `composer test-conformance` |
+| Static analysis, level max, cognitive complexity ≤ 15 | `composer phpstan` |
 | Psalm, error level 1 | `composer psalm` |
 | PER Coding Style | `composer cs-check` |
-| Known vulnerabilities | `composer security` |
+| Complexity: cyclomatic ≤ 10, nesting ≤ 3, parameters ≤ 4 | `composer complexity` |
+| Mutation testing, MSI ≥ 80 | `composer mutation` |
+| Security: manifest, audit of both locks, secret scan | `composer security` |
 | SBOM (CycloneDX 1.5) | `composer sbom` |
+
+The tools come from `devkit.php` through KaririCode Devkit (ADR-010).
 
 ## 13. File Inventory
 
@@ -243,7 +250,7 @@ discovery are composed by the application (`addFilter()`, `ContextSchema`, `addC
 | `Core/` | 2 | EngineOptions, TemplateEngine |
 | `Enum/` | 6 | CacheStrategy, EscapeStrategy, FormatType, HtmlContext, NodeKind, RenderMode |
 | `Event/` | 4 | TemplateCompilationStarted, TemplateCompiled, TemplateRenderStarted, TemplateRendered |
-| `Exception/` | 12 | CacheException, CompilationException, ComponentException, ExtensionException, InvalidTemplateNameException, RenderException, SecurityException, SyntaxException, TemplateException, TemplateNotFoundException, TokenizationException, UnsupportedFormatException |
+| `Exception/` | 13 | CacheException, CompilationException, ComponentException, ExtensionException, InvalidTemplateNameException, RenderException, SecurityException, SyntaxException, TemplateException, TemplateNotFoundException, TmCode, TokenizationException, UnsupportedFormatException |
 | `Expression/` | 2 | ExpressionCompiler, ExpressionLexer |
 | `Extension/` | 2 | CoreExtension, ExtensionRegistry |
 | `Integration/` | 2 | LifecycleEvents, RenderLog |
@@ -255,25 +262,27 @@ discovery are composed by the application (`addFilter()`, `ContextSchema`, `addC
 | `Security/` | 3 | DefaultSecurityPolicy, EscapeContextDetector, EscaperService |
 | `ValueObject/` | 6 | CompilationResult, RenderResult, SafeString, SourcePosition, TemplateName, TemplateSource |
 
-Total: **99 source files**. Generated from the source tree on 2026-10-04.
+Total: **100 source files**. Generated from the source tree on 2026-11-27.
 
 ## 14. Metrics
 
 | Metric | Value |
 |---|---:|
-| Source files | 99 |
-| Source lines (physical / logical, excl. comments) | 10,046 / 5,492 |
-| Test files / lines | 20 / 3,140 |
-| Unit + integration tests | 309 tests, 697 assertions — OK |
-| Conformance rules (Spec V4.3.3) | 27/27 |
-| PHPStan level max | No errors |
-| Psalm error level 1 | No errors found (99.7861% types inferred) |
-| PER-CS | 0 of 125 files to fix |
+| Source files | 100 |
+| Source lines (physical / logical, excl. comments) | 10,279 / 5,624 |
+| Test files / lines | 27 / 4,545 |
+| Tests: unit / integration / conformance | 508 / 128 / 30 (666 tests, 1,503 assertions) — OK |
+| Conformance rules (Spec V4.3.3) | 27/27, and the CODE-BLOCKS.md registry check |
+| PHPStan level max, cognitive complexity ≤ 15 | No errors |
+| Psalm error level 1 | No errors found (99.8022% types inferred) |
+| PER-CS | 0 of 135 files to fix |
+| Complexity budgets (§13) | 452 methods within budget; 1 accepted breach |
+| Mutation score (MSI / covered MSI, gate 80) | 87.23 % / 87.23 % (2,882 mutants of covered code) |
 | Built-in filters / functions | 41 / 8 |
 | AST node types | 17 |
 | Output formats | 7 |
-| Exception classes / factories (codes) | 12 / 30 |
-| Runtime dependencies | kariricode/contract, psr/event-dispatcher, psr/log, psr/simple-cache |
-| ADRs / SPECs | 9 / 1 |
+| Exception classes / codes | 11, the `TemplateException` interface and `TmCode` / 30 |
+| Runtime dependencies | kariricode/contract, kariricode/exception, psr/event-dispatcher, psr/log, psr/simple-cache |
+| ADRs / SPECs | 11 / 1 |
 
-Measured on PHP 8.4.23 (2026-10-04); regenerate with `composer check`.
+Measured on PHP 8.4.28 with KaririCode Devkit 1.2.2 (2026-11-27); regenerate with `composer check`.

@@ -3,11 +3,37 @@
 All notable changes to this package are documented here. Format based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [4.0.0] — Unreleased
+## [4.0.0] — 2026-11-27
 
 Deep Review Round 2: first execution on a real runtime (PHP 8.4.23). The previous
 V4.0 snapshot could not compile or render any template; see
 `docs/quality/DEEP-REVIEW-R2.md` for the full finding list.
+
+### Exceptions on kariricode/exception and the ecosystem toolchain (2026-11-27)
+
+**Breaking**
+
+- Each exception extends the kariricode/exception base of its family; `TemplateException` is an interface, so `catch` and `instanceof` work as before, and `$subject` is readonly (ADR-011).
+- `$e->errorCode` is a `TmCode` case (`getCode()` keeps the integer); messages keep the `[TM_70xx]` prefix.
+- The SPL parent follows the family: Configuration and Validation exceptions are `\LogicException`s, no longer `\RuntimeException`s.
+- `CompilationResult::create()` is removed; build the result with the constructor.
+- The AST node classes are `readonly` classes.
+
+**Added**
+
+- `Exception\TmCode`, checked against CODE-BLOCKS.md of kariricode/exception; `kariricode/exception` ^2.0.2 is a runtime dependency.
+- Complexity gate (`tools/complexity.php`, one accepted breach), cognitive-complexity rule, mutation testing (Infection), secret scan with self-test, audit of the toolchain lock (ADR-010).
+- Tests for every built-in filter and function on its edges, the compiler (dependencies, cycles, imports, formats), the lexer and parser errors, the expression language, the escaping contexts and strategies, and the engine's cache and streaming.
+
+**Fixed**
+
+- `CacheStrategy::Smart` serves a fresh render when a partial that was inlined at compile time changes. The partial's content hash was recorded on a copy and lost, so the stale compiled template stayed in the cache.
+
+**Changed**
+
+- KaririCode Devkit installs PHPUnit, PHPStan, Psalm, PHP-CS-Fixer and Infection from `devkit.php`; `require-dev` keeps `league/commonmark` only. `kariricode/contract` resolves from Packagist and `composer.lock` is committed; the `dev/` fixture is gone.
+- The lexer, parser, expression compiler, code generator, context adapter, compile command and core extension keep every method within the §13 budgets; behaviour is unchanged.
+- CI runs the gates on PHP 8.4 and the suites on PHP 8.5 with the lowest dependencies.
 
 ### Migration to Spec V4.3.3 and kariricode/contract 2.11.0 (2026-10-04)
 

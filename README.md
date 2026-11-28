@@ -25,15 +25,7 @@ Current limits: compiled templates are cached per process (no shared on-disk cac
 composer require kariricode/template
 ```
 
-Requirements: PHP 8.4+, `ext-mbstring`, `ext-ctype`, `kariricode/contract` ^2.11 and the PSR-3, PSR-14 and PSR-16 interface packages.
-
-`kariricode/contract` 2.11.0 is not on Packagist yet (2.8.6 is the latest published release). Until it is tagged, install from the bundled fixture:
-
-```bash
-COMPOSER=composer.dev.json composer install
-```
-
-`dev/kariricode-contract-2.11.0/` holds the 2.8.6 dist plus the 2.11.0 types this package uses; delete it once the tag exists.
+Requirements: PHP 8.4+, `ext-mbstring`, `ext-ctype`, `kariricode/contract` ^2.11, `kariricode/exception` ^2.0.2 (the exception bases, which build on the contract alone) and the PSR-3, PSR-14 and PSR-16 interface packages.
 
 ## Quick Start
 
@@ -254,7 +246,7 @@ $engine->addFilter('trans', static fn(?string $key): string => $translator->tran
 
 ## Error Handling
 
-Every exception extends `TemplateException` (a `Contract\Exception\ExceptionInterface`) and implements exactly one contract family, so an edge maps it without knowing this package:
+Every exception implements `TemplateException` (a `Contract\Exception\ExceptionInterface`) and extends the kariricode/exception base of exactly one contract family, so an edge maps it without knowing this package (ADR-011). `$e->errorCode` is its `TmCode` case and `getCode()` the integer:
 
 | Family | Exceptions | Typical HTTP mapping |
 |---|---|---|
@@ -291,28 +283,30 @@ TemplateEngine ─► Loader (File | Array | Chain | Cached[PSR-16]) ─► Temp
 | P5 Continuous Observability | Typed PSR-14 events, PSR-3 telemetry with cache hits, coded exceptions with positions |
 | P2, P3 | Not claimed: Level 1 (structural) component — the Spec reserves them for Level 2 runtimes (E-009) |
 
-Declared in `composer.json` as `extra.kariricode` = ARFA 1.3 level 1, ASVS 5.0 level 2, Spec 4.3.3. Compliance is measured by tools, not asserted: `composer check` runs the tests, the 27-rule conformance suite, PHPStan (max), Psalm (level 1), PER-CS and `composer audit` — see [QD-V433-COMPLIANCE](docs/quality/QD-V433-COMPLIANCE.md).
+Declared in `composer.json` as `extra.kariricode` = ARFA 1.3 level 1, ASVS 5.0 level 2, Spec 4.3.3. Compliance is measured by tools, not asserted: `composer check` runs, through KaririCode Devkit (ADR-010), PER-CS, PHPStan (max, with the cognitive-complexity rule), Psalm (level 1), the complexity budgets, the tests with the 27-rule conformance suite, and mutation testing; `composer security` audits both locks and scans for secrets — see [QD-V433-COMPLIANCE](docs/quality/QD-V433-COMPLIANCE.md).
 
 ## Metrics
 
 | Metric | Value |
 |---|---:|
-| Source files | 99 |
-| Source lines (physical / logical, excl. comments) | 10,046 / 5,492 |
-| Test files / lines | 20 / 3,140 |
-| Unit + integration tests | 309 tests, 697 assertions — OK |
-| Conformance rules (Spec V4.3.3) | 27/27 |
-| PHPStan level max | No errors |
-| Psalm error level 1 | No errors found (99.7861% types inferred) |
-| PER-CS | 0 of 125 files to fix |
+| Source files | 100 |
+| Source lines (physical / logical, excl. comments) | 10,279 / 5,624 |
+| Test files / lines | 27 / 4,545 |
+| Tests: unit / integration / conformance | 508 / 128 / 30 (666 tests, 1,503 assertions) — OK |
+| Conformance rules (Spec V4.3.3) | 27/27, and the CODE-BLOCKS.md registry check |
+| PHPStan level max, cognitive complexity ≤ 15 | No errors |
+| Psalm error level 1 | No errors found (99.8022% types inferred) |
+| PER-CS | 0 of 135 files to fix |
+| Complexity budgets (§13) | 452 methods within budget; 1 accepted breach |
+| Mutation score (MSI / covered MSI, gate 80) | 87.23 % / 87.23 % (2,882 mutants of covered code) |
 | Built-in filters / functions | 41 / 8 |
 | AST node types | 17 |
 | Output formats | 7 |
-| Exception classes / factories (codes) | 12 / 30 |
-| Runtime dependencies | kariricode/contract, psr/event-dispatcher, psr/log, psr/simple-cache |
-| ADRs / SPECs | 9 / 1 |
+| Exception classes / codes | 11, the `TemplateException` interface and `TmCode` / 30 |
+| Runtime dependencies | kariricode/contract, kariricode/exception, psr/event-dispatcher, psr/log, psr/simple-cache |
+| ADRs / SPECs | 11 / 1 |
 
-Measured on PHP 8.4.23 (2026-10-04); regenerate with `composer check`.
+Measured on PHP 8.4.28 with KaririCode Devkit 1.2.2 (2026-11-27); regenerate with `composer check`.
 
 ## Documentation
 
@@ -328,6 +322,8 @@ Measured on PHP 8.4.23 (2026-10-04); regenerate with `composer check`.
 | [ADR-007](docs/adr/ADR-007-compile-time-inheritance.md) | Compile-time inheritance, imports, visitor split |
 | [ADR-008](docs/adr/ADR-008-self-contained-front-end.md) | Self-contained front-end and closed expression language |
 | [ADR-009](docs/adr/ADR-009-contract-and-psr-coupling.md) | Ecosystem coupling through kariricode/contract and PSR interfaces |
+| [ADR-010](docs/adr/ADR-010-toolchain-through-kcode.md) | Quality gates through KaririCode Devkit, complexity and mutation gates |
+| [ADR-011](docs/adr/ADR-011-exceptions-on-the-family-bases.md) | Exceptions on the kariricode/exception bases, codes in TmCode |
 | [QD-V433](docs/quality/QD-V433-COMPLIANCE.md) | Generated compliance report |
 | [Deep Review R2](docs/quality/DEEP-REVIEW-R2.md) | Findings, fixes and regression tests |
 | [SECURITY](SECURITY.md) · [CONTRIBUTING](CONTRIBUTING.md) · [CHANGELOG](CHANGELOG.md) | Threat model · rules, gates, error codes · release notes |

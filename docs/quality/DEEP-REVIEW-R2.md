@@ -84,11 +84,20 @@ Measured with the current Spec, not V4.0, and against a fixture of contract 2.11
 | R2-47 | No CI, SBOM or vulnerability audit (§32) | CI with SHA-pinned actions, CycloneDX 1.5 SBOM, `composer audit`; lock pending the contract tag | conformance P04, P05 |
 | R2-48 | `composer.json` used the V4.0 metadata shape (`extra.arfa`) without ASVS level or spec key (§29.3 G4, E-044) | `extra.kariricode.{arfa, asvs, spec}` | conformance P01 |
 
+## Mutation testing (2026-11-27)
+
+Found while raising the mutation score to the §19.4 gate (ADR-010): a test that tells an
+inlined partial from a runtime include had no counterpart in the suite.
+
+| ID | Finding | Fix | Evidence |
+|---|---|---|---|
+| R2-49 | `CacheStrategy::Smart` kept a stale compiled template after a partial inlined at compile time changed: the include optimizer's loader was an arrow function, which captured the dependency map by value, so the partial's hash never reached `dependencyHashes` (R2-10 covered layouts only) | The loader closure takes the map by reference | `FormatsSandboxCacheTest::smartCacheInvalidatesWhenAnInlinedPartialChanges`, `TemplateCompilerTest` |
+
 ## Open items (V4.1 candidates, documented as limits)
 
 - Persistent compiled cache (on-disk + OPcache) and a real cache warm-up command.
 - Incremental streaming (`stream()` is buffered today).
 - Dynamic `extends`; smart attribute omission for `null`/boolean values (ADR-006).
 - The escaping detector does not analyse dynamic tag/attribute names or markup printed with `{!! !!}` (ADR-005).
-- Release is PENDING on external steps: the `kariricode/contract` 2.11.0 tag (then commit `composer.lock`), a first green CI run on GitHub and a signed release tag (§32).
+- Release: `kariricode/contract` resolves from Packagist and `composer.lock` is committed (ADR-010); the release tag follows a green CI run (§32).
 - Sandboxed rendering does not bound CPU or memory (SECURITY.md).
