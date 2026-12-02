@@ -13,6 +13,12 @@ dependencies, at `1285b4a`. The status turns FAIL if a gate fails. PASS
 covers the automated gates (G1, G4, G5, G6); G3 needs a second reviewer
 (§8). No score is assigned (E-006).
 
+Toolchain amended 2026-12-02: the complexity check, the secret scan and
+the SBOM run from KaririCode Devkit 1.3.1 (`kcode complexity`,
+`kcode secret:scan` with its self-test, `kcode sbom`), and CI pins kcode
+1.3.1 by version and SHA-256. The copies in `tools/` are gone; the tool
+versions pinned in `devkit.php` do not change.
+
 ## 1. Gates (Spec V4.3.3 §29.1)
 
 Measured locally on 2026-11-27 (§2). CI reported the same tests and the
@@ -112,7 +118,7 @@ exception extends the kariricode/exception base of one contract family
 | Sandbox allow-lists checked before execution, for render and stream | `FormatsSandboxCacheTest::sandboxRejectsDisallowedConstructsBeforeExecution`, `FormatsSandboxCacheTest::sandboxAlsoGuardsStreaming` |
 | No getter fallback in the sandbox | `FormatsSandboxCacheTest::sandboxNeverUsesGetterFallback` |
 | A compiled template is not served after a layout or an inlined partial changes (`Smart`) | `FormatsSandboxCacheTest::smartCacheInvalidatesWhenAParentChanges`, `FormatsSandboxCacheTest::smartCacheInvalidatesWhenAnInlinedPartialChanges` |
-| No secrets committed | `tools/secret-scan.php` and its self-test |
+| No secrets committed | `kcode secret:scan` and its self-test |
 
 SECURITY.md keeps the threat model and the residual risks.
 

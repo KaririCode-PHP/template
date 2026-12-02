@@ -1,6 +1,6 @@
 # ADR-010: Quality Gates through KaririCode Devkit, Complexity and Mutation Gates
 
-**Status:** Accepted  
+**Status:** Accepted; amended 2026-12-02 (KaririCode Devkit 1.3.1)  
 **Date:** 2026-11-27  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Component:** KaririCode\Template V4.0
@@ -20,7 +20,7 @@ the configs a component commits when `devkit.php` sets `'root_configs' =>
 true`, and installs the versions it pins into `.kcode/` with a lock of its
 own. kariricode/router, exception, circuit-breaker, dependency-injection,
 observability and dataflow run their gates this way, with one shared
-`tools/complexity.php`, `tools/sbom.php` and secret scan.
+`kcode complexity`, `kcode sbom` and secret scan.
 
 ## Decision
 
@@ -30,7 +30,7 @@ observability and dataflow run their gates this way, with one shared
 | `require-dev` | the tools and league/commonmark | league/commonmark only: the Markdown filter's tests need it |
 | `kariricode/contract` | the `dev/` fixture through `composer.dev.json` | Packagist, `^2.11`; the fixture is gone |
 | `composer.lock` | none | committed, resolved from Packagist with a clean Composer home; `export-ignore` |
-| Complexity | none | the ecosystem's `tools/complexity.php` over `src`; the cognitive rule in `phpstan.neon` over `src` and the shared tools |
+| Complexity | none | the ecosystem's `kcode complexity` over `src`; the cognitive rule in `phpstan.neon` over `src` and the shared tools |
 | Mutation testing | none | `composer mutation`, `infection.json5`, MSI ≥ 80 and covered MSI ≥ 80, every thread |
 | `composer security` | `composer audit` | `composer validate --strict`, audit of the runtime lock and of `.kcode/composer.lock`, the secret scan and its self-test |
 | `phpstan.neon.dist` | level max on `src` | `phpstan.neon`: level max on `src` and the shared tools, with the cognitive rule; the package's own scanners (`qd-audit`, `arfa-e002-scan`) stay out, as before |
@@ -51,6 +51,13 @@ through a get hook, which a readonly class cannot declare (E-040).
 The conformance rules follow: P02 allows kariricode/exception (ADR-011),
 P03 checks `devkit.php` instead of `require-dev`, and P04 expects
 `phpstan.neon`, `infection.json5`, `devkit.php` and `composer.lock`.
+
+Amended 2026-12-02: the complexity check, the secret scan and the SBOM
+run from KaririCode Devkit 1.3.1 (`kcode complexity`, `kcode secret:scan`,
+`kcode sbom`), which ships them since 1.3.0. The copies in `tools/` are
+gone, `tools/complexity-baseline.json` lists the accepted breaches, CI
+pins kcode 1.3.1 by version and SHA-256, and the tool versions pinned in
+`devkit.php` do not change.
 
 ## Alternatives Considered
 
@@ -81,4 +88,4 @@ Not affected: the decision concerns delivery.
 - KaririCode Spec V4.3.3 §13, §19, §24, §29, §31, §32; E-040.
 - ADR-009.
 - kariricode/circuit-breaker ADR-005 and kariricode/observability ADR-020 (the same move).
-- KaririCode Devkit 1.2.2: https://github.com/KaririCode-PHP/devkit/releases/tag/v1.2.2
+- KaririCode Devkit 1.3.1: https://github.com/KaririCode-PHP/devkit/releases/tag/v1.3.1

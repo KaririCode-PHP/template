@@ -7,7 +7,7 @@ mergeable only when `composer check` passes.
 ## Requirements
 
 - PHP 8.4+ with `ext-mbstring` and `ext-ctype`; Composer 2
-- [KaririCode Devkit](https://github.com/KaririCode-PHP/devkit) (`kcode`) 1.2.2, checked
+- [KaririCode Devkit](https://github.com/KaririCode-PHP/devkit) (`kcode`) 1.3.1, checked
   against its published SHA-256; pcov or Xdebug for mutation testing
 
 ```bash

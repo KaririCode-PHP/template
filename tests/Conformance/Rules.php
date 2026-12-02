@@ -497,7 +497,7 @@ final class Rules
             'phpunit.xml.dist', 'phpstan.neon', 'psalm.xml', '.php-cs-fixer.dist.php', 'infection.json5', 'devkit.php', 'composer.lock',
             'tests/Unit', 'tests/Integration',
             'tests/Conformance', 'README.md', 'CONTRIBUTING.md', 'CHANGELOG.md', 'LICENSE', 'SECURITY.md', 'docs/README.md',
-            'docs/adr', 'docs/spec', 'docs/quality/QD-V433-COMPLIANCE.md', '.github/workflows/ci.yml', 'tools/sbom.php',
+            'docs/adr', 'docs/spec', 'docs/quality/QD-V433-COMPLIANCE.md', '.github/workflows/ci.yml', 'tools/complexity-baseline.json',
         ];
 
         return array_values(array_filter($required, static fn(string $p): bool => !file_exists(self::ROOT . '/' . $p)));

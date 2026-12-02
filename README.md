@@ -308,6 +308,14 @@ Declared in `composer.json` as `extra.kariricode` = ARFA 1.3 level 1, ASVS 5.0 l
 
 Measured on PHP 8.4.28 with KaririCode Devkit 1.2.2 (2026-11-27); regenerate with `composer check`.
 
+```bash
+composer install     # the runtime dependencies, from composer.lock
+kcode init           # KaririCode Devkit 1.3.1: the toolchain pinned in devkit.php, into .kcode/
+composer check       # style, PHPStan, Psalm, complexity, the three suites, mutation
+composer security    # validate, audit of both locks, secret scan
+composer sbom        # CycloneDX 1.5 to sbom.cdx.json
+```
+
 ## Documentation
 
 | Document | Description |

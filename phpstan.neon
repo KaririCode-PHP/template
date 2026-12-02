@@ -7,12 +7,9 @@ parameters:
     level: max
     phpVersion: 80400
     # The package's own scanners in tools/ (qd-audit, arfa-e002-scan) stay
-    # out, as before; the shared tools are analysed (ADR-010).
+    # out, as before; the shared checks come from kcode (ADR-010).
     paths:
         - src
-        - tools/complexity.php
-        - tools/sbom.php
-        - tools/secret-scan.php
     tmpDir: .phpstan.cache
     bootstrapFiles:
         - tests/bootstrap.php
