@@ -20,7 +20,7 @@ the configs a component commits when `devkit.php` sets `'root_configs' =>
 true`, and installs the versions it pins into `.kcode/` with a lock of its
 own. kariricode/router, exception, circuit-breaker, dependency-injection,
 observability and dataflow run their gates this way, with one shared
-`kcode complexity`, `kcode sbom` and secret scan.
+`tools/complexity.php`, `tools/sbom.php` and secret scan.
 
 ## Decision
 
