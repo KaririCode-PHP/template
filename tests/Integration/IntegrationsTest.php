@@ -17,11 +17,8 @@ use KaririCode\Template\Event\TemplateCompiled;
 use KaririCode\Template\Event\TemplateRendered;
 use KaririCode\Template\Event\TemplateRenderStarted;
 use KaririCode\Template\Exception\ExtensionException;
-use KaririCode\Template\Integration\LifecycleEvents;
-use KaririCode\Template\Integration\RenderLog;
 use KaririCode\Template\Loader\ArrayLoader;
 use KaririCode\Template\Provider\TemplateServiceProvider;
-use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\EventDispatcher\EventDispatcherInterface;
@@ -93,10 +90,6 @@ final class ArrayContainer implements BindableContainer
     }
 }
 
-#[CoversClass(LifecycleEvents::class)]
-#[CoversClass(RenderLog::class)]
-#[CoversClass(TemplateServiceProvider::class)]
-#[CoversClass(TemplateEngine::class)]
 final class IntegrationsTest extends TestCase
 {
     #[Test]

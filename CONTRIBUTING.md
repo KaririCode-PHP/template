@@ -43,6 +43,7 @@ composer security    # validate, audit of both locks, secret scan
 - **Formatting (E-046)** — PER-CS; `fn(` without a space; no hard line limit.
 - **Exceptions (§8.4, E-047)** — named factories only; each class extends the kariricode/exception base of exactly one `KaririCode\Contract\Exception` family, implements `TemplateException` and passes a `TmCode` case (ADR-011); messages carry code, template and line but never the rejected value, which goes to `$subject`.
 - **Integration (§31)** — only `kariricode/contract` and PSR interfaces. No `object` parameters guarded by `method_exists()`, no dependency on sibling components (ADR-009).
+- **Coverage** — a unit test names the class it tests in `#[CoversClass]`; an integration test names none, so every line it runs through the engine counts as covered and Infection mutates it.
 
 ## Error-code allocation (7000–7099)
 

@@ -8,10 +8,8 @@ use KaririCode\Template\Compiler\TemplateCompiler;
 use KaririCode\Template\Exception\CompilationException;
 use KaririCode\Template\Exception\TemplateNotFoundException;
 use KaririCode\Template\ValueObject\TemplateSource;
-use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 
-#[CoversClass(TemplateCompiler::class)]
 final class InheritanceAndMacrosTest extends EngineTestCase
 {
     private const array LAYOUTS = [

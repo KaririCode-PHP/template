@@ -19,10 +19,16 @@ the SBOM run from KaririCode Devkit 1.3.1 (`kcode complexity`,
 1.3.1 by version and SHA-256. The copies in `tools/` are gone; the tool
 versions pinned in `devkit.php` do not change.
 
+Coverage amended 2026-12-07: the integration tests no longer name a
+`#[CoversClass]`, so every line they run counts as covered, and Infection
+mutates it (§1, §7). Lines covered went from 73.94 % to 92.97 %, mutants
+from 2,882 to 3,528, and the MSI from 87.23 % to 85.49 %, above the gate.
+
 ## 1. Gates (Spec V4.3.3 §29.1)
 
-Measured locally on 2026-11-27 (§2). CI reported the same tests and the
-same mutants (2,882: 2,363 killed, 49 timed out, 18 errored, 84 syntax
+Measured locally on 2026-11-27 (§2), the mutation row again on 2026-12-07
+after the coverage change. CI reported the same tests and, on 2026-11-27,
+the same mutants (2,882: 2,363 killed, 49 timed out, 18 errored, 84 syntax
 errors, 368 escaped).
 
 | Gate | Command | Budget | Measured | Result |
@@ -33,12 +39,15 @@ errors, 368 escaped).
 | Psalm | `composer psalm` | level 1 on `src`, no baseline | 0 errors; 99.8022 % of types inferred | pass |
 | Coding standard | `composer cs-check` | PER-CS (E-045, E-046) | 0 of 135 files to fix | pass |
 | Complexity | `composer complexity`, `composer phpstan` | cyclomatic ≤ 10, nesting ≤ 3, parameters ≤ 4 per method of `src`; cognitive ≤ 15 (§13) | 452 methods; 1 accepted breach (`RenderResult::__construct`, ADR-010); soft budget: `AbstractCodeGenerator` and `AbstractAstVisitor` 17 public methods each (10), reported only | pass |
-| Mutation | `composer mutation` | MSI ≥ 80 and covered-code MSI ≥ 80 | 2,882 mutants: 2,363 killed, 49 timed out, 18 errored, 84 syntax errors, 368 escaped; MSI 87.23 %, covered-code MSI 87.23 %; mutation code coverage 100 % (§7) | pass |
+| Mutation | `composer mutation` | MSI ≥ 80 and covered-code MSI ≥ 80 | 3,528 mutants over 92.97 % of the lines: 2,720 killed, 58 timed out, 28 errored, 210 syntax errors, 512 escaped; MSI 85.49 %, covered-code MSI 85.49 %; mutation code coverage 100 % (§7) | pass |
 | Security | `composer security` | valid manifest and lock, no advisory, no secret | manifest and lock valid; no advisories in the runtime lock or in `.kcode/composer.lock`; secret scan 0 findings (self-test ok) | pass |
 
-Coverage with PCOV, suites `unit` and `integration`, counted for the classes
-each test names in `#[CoversClass]`: lines 73.94 % (1841/2490), methods
-48.24 % (206/427), classes 7.23 % (6/83).
+Coverage with PCOV, suites `unit` and `integration`: lines 92.97 %
+(2315/2490), methods 78.69 % (336/427), classes 51.81 % (43/83). Unit tests
+count for the classes they name in `#[CoversClass]`; integration tests name
+none, because each renders through the whole pipeline, so every line they
+run counts (amended 2026-12-07; on 2026-11-27, with a `#[CoversClass]` on
+the integration tests too, lines were 73.94 %).
 
 The suites also pass against the lowest versions the constraints allow, in
 CI on PHP 8.5.13: kariricode/contract 2.11.0, kariricode/exception 2.0.2,
@@ -134,22 +143,27 @@ SECURITY.md keeps the threat model and the residual risks.
 
 ## 7. Mutation Testing
 
-| Measure | 2026-11-27, before the new tests | 2026-11-27 |
-|---------|-------|-------|
-| Mutants (covered code) | 2,779 | 2,882 |
-| Detected (killed, timed out, errored, syntax errors) | 2,013 | 2,514 |
-| Escaped | 766 | 368 |
-| MSI | 72.44 % | **87.23 %** (gate: 80 %) |
+| Measure | 2026-11-27, before the new tests | 2026-11-27 | 2026-12-07, integration coverage counted |
+|---------|-------|-------|-------|
+| Lines covered | 73.94 % | 73.94 % | 92.97 % |
+| Mutants (covered code) | 2,779 | 2,882 | 3,528 |
+| Detected (killed, timed out, errored, syntax errors) | 2,013 | 2,514 | 3,016 |
+| Escaped | 766 | 368 | 512 |
+| MSI | 72.44 % | 87.23 % | **85.49 %** (gate: 80 %) |
 
 The first measurement, with Infection 0.35.5 from the toolchain, stayed
 under the gate. Tests for the compiler, lexer, parser, expression language,
 core filters, escaping and the engine's cache and streaming raised it; one
 of them found R2-49 (DEEP-REVIEW-R2), fixed in this release.
 
-Infection 0.35 mutates only the code the tests cover, as PHPUnit attributes it
-through `#[CoversClass]` (§1: 73.94 % of the lines); `--with-uncovered` would
-count the rest as escaped. Most escaped mutants sit in `TemplateParser` (87),
-`CoreExtension` (34) and `ExpressionCompiler` (32). Surviving mutants include
+Infection 0.35 mutates only the code the tests cover, as PHPUnit attributes
+it. Until 2026-12-07 every test named a `#[CoversClass]`, so the lines the
+integration tests ran in other classes were not counted (73.94 % of the
+lines) and not mutated; with the integration tests counting everything they
+run, 92.97 % of the lines are mutated and the gate holds. `--with-uncovered`
+would count the remaining 7 % as escaped. Most escaped mutants sit in
+`TemplateParser` (81), `AbstractCodeGenerator` (47), `ExpressionCompiler`
+(38) and `CoreExtension` (33). Surviving mutants include
 equivalent ones: variants of the hidden namespace of `from` imports that stay
 unique, the `Never` arm of the cache check, which no cached entry reaches,
 and steps of the escaping detector that re-read a character it has already
@@ -160,5 +174,5 @@ classified.
 | # | Item | Closes when |
 |---|---|---|
 | 1 | G3: independent review for P0 findings | a second reviewer signs off |
-| 2 | 26 % of the lines lie outside the coverage the tests declare, so Infection does not mutate them | `#[CoversClass]` names every class a test exercises and the gate holds with the added mutants |
+| 2 | 7 % of the lines (175 of 2,490) run in no test, so Infection does not mutate them; resolved on 2026-12-07: the 19 % that ran only in integration tests are now counted and mutated | tests reach the remaining lines and the gate holds with the added mutants |
 | 3 | Known limits: per-process compiled cache, buffered streaming, literal `extends` only, no analysis of dynamic tag and attribute names, no CPU or memory bound in the sandbox | V4.1 (DEEP-REVIEW-R2, SECURITY.md) |

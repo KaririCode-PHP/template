@@ -5,15 +5,12 @@ declare(strict_types=1);
 namespace KaririCode\Template\Tests\Integration;
 
 use KaririCode\Template\Component\ComponentDefinition;
-use KaririCode\Template\Component\ComponentRegistry;
 use KaririCode\Template\Context\TemplateContext;
 use KaririCode\Template\Contract\Component;
 use KaririCode\Template\Exception\ComponentException;
 use KaririCode\Template\Exception\RenderException;
-use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 
-#[CoversClass(ComponentRegistry::class)]
 final class IncludeAndComponentTest extends EngineTestCase
 {
     #[Test]

@@ -11,15 +11,10 @@ use KaririCode\Template\Enum\FormatType;
 use KaririCode\Template\Enum\RenderMode;
 use KaririCode\Template\Exception\SecurityException;
 use KaririCode\Template\Loader\ArrayLoader;
-use KaririCode\Template\Renderer\SandboxRenderer;
 use KaririCode\Template\Security\DefaultSecurityPolicy;
-use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
-#[CoversClass(SandboxRenderer::class)]
-#[CoversClass(DefaultSecurityPolicy::class)]
-#[CoversClass(TemplateEngine::class)]
 final class FormatsSandboxCacheTest extends EngineTestCase
 {
     private static function sandbox(DefaultSecurityPolicy $policy = new DefaultSecurityPolicy()): EngineOptions

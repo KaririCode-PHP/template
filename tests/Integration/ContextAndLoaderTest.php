@@ -14,12 +14,8 @@ use KaririCode\Template\Exception\RenderException;
 use KaririCode\Template\Exception\TemplateNotFoundException;
 use KaririCode\Template\Loader\FileLoader;
 use KaririCode\Template\ValueObject\SafeString;
-use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 
-#[CoversClass(TemplateContext::class)]
-#[CoversClass(DpoContextAdapter::class)]
-#[CoversClass(FileLoader::class)]
 final class ContextAndLoaderTest extends EngineTestCase
 {
     private string $dir = '';

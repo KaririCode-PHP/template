@@ -5,14 +5,11 @@ declare(strict_types=1);
 namespace KaririCode\Template\Tests\Integration;
 
 use KaririCode\Template\Core\EngineOptions;
-use KaririCode\Template\Core\TemplateEngine;
 use KaririCode\Template\Enum\CacheStrategy;
 use KaririCode\Template\Enum\FormatType;
-use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
-#[CoversClass(TemplateEngine::class)]
 final class RenderingTest extends EngineTestCase
 {
     /** @return iterable<string, array{0: string, 1: string, 2?: array<string, mixed>}> */

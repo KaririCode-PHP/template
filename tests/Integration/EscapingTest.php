@@ -4,12 +4,9 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Tests\Integration;
 
-use KaririCode\Template\Compiler\CodeGenerator\HtmlCodeGenerator;
-use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
-#[CoversClass(HtmlCodeGenerator::class)]
 final class EscapingTest extends EngineTestCase
 {
     private const string PAYLOAD = '"><script>alert(1)</script>';

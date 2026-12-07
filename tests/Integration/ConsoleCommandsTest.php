@@ -8,11 +8,9 @@ use KaririCode\Template\Console\CompileCommand;
 use KaririCode\Template\Core\TemplateEngine;
 use KaririCode\Template\Enum\FormatType;
 use KaririCode\Template\Loader\FileLoader;
-use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-#[CoversClass(CompileCommand::class)]
 final class ConsoleCommandsTest extends TestCase
 {
     private string $dir = '';
