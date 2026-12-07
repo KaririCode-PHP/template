@@ -135,15 +135,17 @@ final class EscaperServiceTest extends TestCase
     /** @return iterable<string, array{0: HtmlContext, 1: string}> */
     public static function contexts(): iterable
     {
-        yield 'text'          => [HtmlContext::Text, 'a b&lt;&#039;'];
-        yield 'comment'       => [HtmlContext::HtmlComment, 'a b&lt;&#039;'];
-        yield 'attribute'     => [HtmlContext::Attribute, 'a b&lt;&apos;'];
-        yield 'url'           => [HtmlContext::Url, 'a b&lt;&apos;'];
-        yield 'unquoted'      => [HtmlContext::AttrUnquoted, 'a&#x20;b&#x3c;&#x27;'];
-        yield 'unquoted url'  => [HtmlContext::UrlUnquoted, 'a&#x20;b&#x3c;&#x27;'];
-        yield 'script'        => [HtmlContext::Script, '"a b\u003C\u0027"'];
-        yield 'event handler' => [HtmlContext::EventHandler, '"a b\u003C\u0027"'];
-        yield 'style'         => [HtmlContext::Style, 'a\000020b\00003C\000027'];
+        yield 'text'                   => [HtmlContext::Text, 'a b&lt;&#039;'];
+        yield 'comment'                => [HtmlContext::HtmlComment, 'a b&lt;&#039;'];
+        yield 'attribute'              => [HtmlContext::Attribute, 'a b&lt;&apos;'];
+        yield 'url'                    => [HtmlContext::Url, 'a b&lt;&apos;'];
+        yield 'unquoted'               => [HtmlContext::AttrUnquoted, 'a&#x20;b&#x3c;&#x27;'];
+        yield 'unquoted url'           => [HtmlContext::UrlUnquoted, 'a&#x20;b&#x3c;&#x27;'];
+        yield 'script'                 => [HtmlContext::Script, '"a b\u003C\u0027"'];
+        yield 'event handler'          => [HtmlContext::EventHandler, '&quot;a b\u003C\u0027&quot;'];
+        yield 'unquoted event handler' => [HtmlContext::EventHandlerUnquoted, '&#x22;a&#x20;b&#x5c;u003C&#x5c;u0027&#x22;'];
+        yield 'style'                  => [HtmlContext::Style, 'a\000020b\00003C\000027'];
+        yield 'srcdoc'                 => [HtmlContext::SrcDoc, 'a&#x20;b&#x26;lt&#x3b;&#x26;&#x23;039&#x3b;'];
     }
 
     #[Test]
@@ -153,24 +155,34 @@ final class EscaperServiceTest extends TestCase
         self::assertSame($expected, (new EscaperService())->escapeForContext("a b<'", $context));
     }
 
-    /** @return iterable<string, array{0: HtmlContext, 1: string}> */
-    public static function inlineContexts(): iterable
-    {
-        yield 'text'          => [HtmlContext::Text, 'a b&lt;&#039;'];
-        yield 'comment'       => [HtmlContext::HtmlComment, 'a b&lt;&#039;'];
-        yield 'attribute'     => [HtmlContext::Attribute, 'a b&lt;&apos;'];
-        yield 'url'           => [HtmlContext::Url, 'a b&lt;&apos;'];
-        yield 'unquoted'      => [HtmlContext::AttrUnquoted, 'a&#x20;b&#x3c;&#x27;'];
-        yield 'unquoted url'  => [HtmlContext::UrlUnquoted, 'a&#x20;b&#x3c;&#x27;'];
-        yield 'script'        => [HtmlContext::Script, '"a b\u003C\u0027"'];
-        yield 'event handler' => [HtmlContext::EventHandler, '"a b\u003C\u0027"'];
-        yield 'style'         => [HtmlContext::Style, 'a\000020b\00003C\000027'];
-    }
-
     #[Test]
-    #[DataProvider('inlineContexts')]
+    #[DataProvider('contexts')]
     public function compiledEscapingMatchesTheRuntimeOne(HtmlContext $context, string $expected): void
     {
         self::assertSame($expected, self::inline("a b<'", $context));
+    }
+
+    /** @return iterable<string, array{0: mixed, 1: HtmlContext, 2: string}> */
+    public static function values(): iterable
+    {
+        yield 'safe string in text'       => [new SafeString('<b>'), HtmlContext::Text, '<b>'];
+        yield 'safe string in srcdoc'     => [new SafeString('<b>'), HtmlContext::SrcDoc, '&#x3c;b&#x3e;'];
+        yield 'safe string in handler'    => [new SafeString('<b>'), HtmlContext::EventHandler, '&quot;\u003Cb\u003E&quot;'];
+        yield 'javascript url'            => ['javascript:alert(1)', HtmlContext::Url, ''];
+        yield 'javascript unquoted url'   => ['javascript:alert(1)', HtmlContext::UrlUnquoted, ''];
+        yield 'mixed-case scheme'         => ['JaVaScRiPt:alert(1)', HtmlContext::Url, ''];
+        yield 'colon after a path'        => ['/a?b=c:d', HtmlContext::Url, '/a?b=c:d'];
+        yield 'allowed scheme later'      => ["javascript:alert('https:')", HtmlContext::Url, ''];
+        yield 'list in script'            => [[1, 'a'], HtmlContext::Script, '[1,"a"]'];
+        yield 'handler breakout'          => ['" onmouseover="x', HtmlContext::EventHandler, '&quot;\u0022 onmouseover=\u0022x&quot;'];
+        yield 'unquoted handler breakout' => [' onmouseover=x', HtmlContext::EventHandlerUnquoted, '&#x22;&#x20;onmouseover&#x3d;x&#x22;'];
+    }
+
+    #[Test]
+    #[DataProvider('values')]
+    public function runtimeAndCompiledEscapingAgreeOnEveryValue(mixed $value, HtmlContext $context, string $expected): void
+    {
+        self::assertSame($expected, (new EscaperService())->escapeForContext($value, $context));
+        self::assertSame($expected, self::inline($value, $context));
     }
 }

@@ -26,20 +26,43 @@ template source ──► lexer/parser ──► closed expression compiler ─�
 
 | Threat | Control in this package | Residual risk | ASVS 5.0 |
 |---|---|---|---|
-| Cross-site scripting through template output | Context-aware escaping per markup position; URL scheme allow-list at value start; `SafeString` bypasses escaping only in HTML text context (ADR-005) | Dynamic tag or attribute names, markup printed with `{!! !!}`, markup that opens a context in one branch and closes it in another | V1.2 Injection Prevention, V3 Web Frontend Security |
+| Cross-site scripting through template output | Context-aware escaping per markup position; `on*` and `srcdoc` values escaped twice, because the parser decodes them before reading them again; URL scheme allow-list at value start, which leading whitespace and empty outputs do not end; outputs inside JavaScript strings, template literals and regular expressions, and runtime includes, components and slots outside HTML text, fail compilation (`TM_7070`, `TM_7071`); `SafeString` bypasses escaping only in HTML text and comment context (ADR-005) | Dynamic tag or attribute names, markup printed with `{!! !!}`, markup that opens a context in one branch and closes it in another, a JavaScript regular expression the scanner reads as a division (up to the end of that line) | V1.2 Injection Prevention, V3 Web Frontend Security |
 | Template injection reaching PHP (SSTI → RCE) | Closed expression language: generated PHP contains only validated names, `var_export`ed literals and a fixed operator table; unknown filters and functions fail at compile time (ADR-008) | Filters and functions registered by the application run with the application's privileges | V1.2 Injection Prevention, V15.3 Defensive Coding |
 | Escape from the sandbox (user-authored templates) | `SecurityPolicy::enforce()` checks tags, filters, functions and method calls before any code runs; restricted `MemberAccess`; no includes or imports by default | **CPU and memory are not bounded by the engine**: a template such as `range(1, 100000000)` exhausts memory. Run sandboxed rendering with PHP's `memory_limit` and `max_execution_time`, or in a separate worker | V15.3 Defensive Coding |
 | Path traversal through template names | `TemplateName` rejects empty, absolute, `.`/`..` and illegal names before any loader touches storage | None known | V5 File Handling |
 | Recursion and expansion | Include depth 64, inheritance depth 16, static inlining depth 8 | Large loops and long strings are not bounded (see sandbox row) | V15.3 Defensive Coding |
 | Information disclosure through errors | Exception messages never contain rejected values (E-047); the rejected identifier is kept in `$subject`; render logs record name, format and timings, never variables; events carry context keys, never values | `getPrevious()` keeps third-party exceptions, whose messages are outside this package's control | V16.5 Error Handling |
 | Poisoned source cache | `CachedLoader` stores scalar arrays (content, format, path), rebuilds and validates them on read, and discards an entry whose content hash differs from the inner loader's; this package never deserializes objects from the cache | Whoever can write to the PSR-16 backend can inject template sources, and the backend's own deserialization is outside this package's control. Treat the cache backend as trusted storage | V1.5 Safe Deserialization |
-| Compromised dependency or build | Only interfaces at runtime (`kariricode/contract`, PSR-3/14/16); `composer audit`; CycloneDX 1.5 SBOM (`composer sbom`); CI actions pinned by commit SHA | `composer.lock` is not committed until `kariricode/contract` 2.11.0 is tagged; release tags must be signed by the maintainer (Spec V4.3.3 §32) | V15.2 Security Architecture and Dependencies |
+| Compromised dependency or build | Runtime dependencies are interfaces (`kariricode/contract`, PSR-3/14/16) and `kariricode/exception`; `composer.lock` committed; `composer audit`; CycloneDX 1.5 SBOM (`composer sbom`); CI actions pinned by commit SHA | Release tags must be signed by the maintainer (Spec V4.3.3 §32) | V15.2 Security Architecture and Dependencies |
+
+## ASVS 5.0 requirement map
+
+The target is level 2 (`extra.kariricode.asvs`). ASVS verifies
+applications, so each row names what the engine does toward a requirement
+and what stays with the application; the threat model above gives the
+reasoning. Requirement texts:
+[OWASP ASVS 5.0.0](https://github.com/OWASP/ASVS/tree/v5.0.0).
+
+| Requirement | Level | What the engine does | Left to the application | Evidence |
+|---|---|---|---|---|
+| V1.2.1 context-aware output encoding | 1 | escapes every output for its markup position (HTML text and comment, quoted and unquoted attribute, URL, script, event handler, style, `srcdoc`); event handlers get the JavaScript literal and then attribute escaping, `srcdoc` gets text and then attribute escaping; runtime includes, components and slots outside text fail compilation (`TM_7071`); `SafeString` skips escaping only in HTML text and comments | keep `{!! !!}` and `raw` out of templates it does not trust | `EscapingTest`, `IncludeAndComponentTest`, `EscapeContextDetectorTest`, `EscaperServiceTest` |
+| V1.2.2 safe URLs | 1 | a value at the start of a URL attribute renders empty when its scheme is outside http, https, mailto, tel, ftp and sms (`javascript:` and `data:` included, also behind control characters); literal whitespace and earlier outputs do not end the start; the rest is encoded for the attribute | — | `EscapingTest`, `EscaperServiceTest` |
+| V1.2.3 JavaScript and JSON encoding | 1 | values in script and event-handler context become JSON literals with `<`, `>`, `&`, `'` and `"` hex-escaped; an output inside a JavaScript or JSON string, template literal or regular expression fails compilation (`TM_7070`), so a literal's quotes never meet the author's | write values in code position: `let n = {{ n }};` | `EscapingTest`, `JavaScriptScannerTest`, `EscapeContextDetectorTest` |
+| V1.3.2 no dynamic code from input | 1 | templates compile to PHP made only of validated names, `var_export`ed literals and a fixed operator table; data never becomes code | register only filters and functions it would let any template call | `ExpressionCompilerTest`, `TemplateCompilerTest` |
+| V1.3.7 template injection | 2 | the expression language is closed and unknown filters and functions fail at compile time; in `RenderMode::Sandbox` a `SecurityPolicy` is checked before the template runs, method calls and getters are off, and includes and imports are off by default | render user-authored templates in sandbox mode with the narrowest policy | `FormatsSandboxCacheTest`, `ExpressionLanguageEdgesTest` |
+| V1.5.2 safe deserialization | 2 | `CachedLoader` stores strings only (content, format, path), rebuilds and validates them on read, and never deserializes objects | treat the PSR-16 backend as trusted storage | `CachedLoaderTest` |
+| V5.3.2 trusted file paths | 1 | `TemplateName` rejects empty, absolute, `.` and `..` names before a loader touches storage | — | `ValueObjectsTest`, `ContextAndLoaderTest` |
+| V15.1.2 SBOM | 2 | `composer.lock` committed; `composer sbom` writes CycloneDX 1.5; `composer audit` in CI | keep the application's own inventory | CI, `composer sbom` |
+| V15.1.3, V15.2.2 resource-demanding functions | 2 | include depth 64, inheritance depth 16, static inlining depth 8; the documentation states that loops and strings are not bounded | set `memory_limit` and `max_execution_time`, or a separate worker, for untrusted templates | `IncludeAndComponentTest`, `InheritanceAndMacrosTest` |
+| V16.2.5 sensitive data in logs | 2 | render logs record template name, format, timing, memory and the cache flag; events carry context keys, never values | — | `IntegrationsTest` |
+| V16.5.1 generic error messages | 2 | messages name the failure, line and template, never the rejected identifier or render data (E-047); the identifier goes to `$subject` | answer clients without exception messages | `ErrorCodesTest` |
 
 ## Hardening checklist for applications
 
 - Render user-authored templates only with `RenderMode::Sandbox` and the narrowest `DefaultSecurityPolicy` that works.
 - Register only side-effect-free filters and functions in engines that render untrusted templates.
 - Keep `{!! !!}` and the `raw` filter out of templates whose authors you do not trust.
+- In `<script>` and `on*` attributes, write values in code position (`let n = {{ n }};`); the compiler refuses them inside quotes (`TM_7070`).
 - Set `memory_limit` and `max_execution_time` for processes that render untrusted templates.
 - Point `CachedLoader` only at a cache backend that untrusted parties cannot write.
 

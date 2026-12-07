@@ -79,8 +79,10 @@ composer security    # validate, audit of both locks, secret scan
 | 7051 | `ComponentException::invalidProps()` | Configuration |
 | 7052 | `ComponentException::alreadyRegistered()` | Configuration |
 | 7060 | `CacheException::writeFailed()` | Runtime |
+| 7070 | `CompilationException::unsafeOutputPosition()` | Configuration |
+| 7071 | `CompilationException::markupOutsideText()` | Configuration |
 
-Free: 7004–7009, 7024–7029, 7035–7039, 7044–7049, 7053–7059, 7061–7099.
+Free: 7004–7009, 7024–7029, 7035–7039, 7044–7049, 7053–7059, 7061–7069, 7072–7099.
 
 **Adding a code:** choose the contract family first (it decides the HTTP mapping), take the
 next free number in the matching range, add a named factory whose message names no rejected

@@ -34,7 +34,7 @@ final class XmlCodeGenerator extends AbstractCodeGenerator
     }
 
     #[\Override]
-    protected function emitOutput(string $value, EscapeStrategy $escape): void
+    protected function emitOutput(string $value, EscapeStrategy $escape, int $line): void
     {
         if ($escape === EscapeStrategy::None) {
             $this->line("echo {$value};");

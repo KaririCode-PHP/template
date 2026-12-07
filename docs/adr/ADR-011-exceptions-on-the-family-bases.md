@@ -2,6 +2,7 @@
 
 **Status:** Accepted  
 **Date:** 2026-11-27  
+**Amended:** 2026-12-07 (range 7070–7079, output escaping: `TM_7070`, `TM_7071`; ADR-005)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Component:** KaririCode\Template V4.0
 
@@ -32,7 +33,8 @@ has to be the family base.
   codes with the same numbers: prefix TM, block 7000–7099, in the ranges of
   before (7001–7009 loading, 7010–7019 compilation, 7020–7029 rendering,
   7030–7039 security, 7040–7049 extensions, 7050–7059 components,
-  7060–7069 cache).
+  7060–7069 cache). The 2026-12-07 amendment adds 7070–7079 (output
+  escaping) with two codes, both on `CompilationException`.
 - Each concrete exception extends the kariricode/exception base of its
   family: `TemplateNotFoundException` NotFound; `InvalidTemplateNameException`,
   `UnsupportedFormatException` and `SecurityException` Validation;

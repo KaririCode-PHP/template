@@ -15,15 +15,16 @@ namespace KaririCode\Template\Enum;
  * State machine transitions are managed by EscapeContextDetector.
  * HtmlCodeGenerator queries the detector before emitting each VariableNode.
  *
- * Context → EscaperService method mapping:
- *   Text         → escapeHtml()       — htmlspecialchars ENT_QUOTES
- *   Attribute    → escapeHtmlAttr()   — htmlspecialchars ENT_QUOTES|ENT_HTML5
- *   AttrUnquoted → escapeHtmlAttr()   — + space/newline encoding required
- *   Script       → escapeJs()         — JSON-safe hex encoding (OWASP)
- *   Style        → escapeCss()        — hex encoding
- *   EventHandler → escapeJs()         — inline JS context
- *   Url          → escapeUrl()        — rawurlencode for dynamic segments
- *   HtmlComment  → escapeHtml()       — safe but unusual
+ * Context → escaping (EscaperService):
+ *   Text, HtmlComment    → htmlspecialchars; SafeString passes through
+ *   Attribute            → htmlspecialchars(ENT_HTML5)
+ *   AttrUnquoted         → &#x..; for every code point outside [A-Za-z0-9,.-_]
+ *   Script               → JSON literal with JSON_HEX_* flags
+ *   EventHandler         → JSON literal, then attribute escaping
+ *   EventHandlerUnquoted → JSON literal, then unquoted-attribute escaping
+ *   Style                → CSS \XXXXXX per code point
+ *   Url, UrlUnquoted     → scheme allow-list, then (unquoted) attribute escaping
+ *   SrcDoc               → text escaping, then unquoted-attribute escaping
  *
  * Preconditions: none.
  *
@@ -53,7 +54,9 @@ enum HtmlContext
     case Style;         // inside <style>…</style>
 
     // ── Attribute sub-contexts ───────────────────────────────────────────
-    case EventHandler;  // onclick=, onmouseover=, onXxx= attributes
+    case EventHandler;  // onclick="…", onXxx="…" — quoted handler attributes
+    case EventHandlerUnquoted; // onclick={{here}} — JSON literal + unquoted escaping
+    case SrcDoc;        // srcdoc="…" — an HTML document inside an attribute
     case Url;           // href="…", src="…", action="…" — at the start of the value
     case UrlUnquoted;   // href={{here}} — scheme check + unquoted escaping
 

@@ -20,7 +20,8 @@ use KaririCode\Exception\ErrorCode;
  *   7040-7049  Extensions (filters, functions)
  *   7050-7059  Components
  *   7060-7069  Cache
- *   7000, 7070-7099  reserved
+ *   7070-7079  Output escaping (positions no escaper makes safe, found at compile time)
+ *   7000, 7080-7099  reserved
  *
  * Preconditions: a code is stable API (registry rule 4): a case is never
  * renumbered and a retired value is never reused.
@@ -73,6 +74,8 @@ enum TmCode: int implements ErrorCode
     case InvalidComponentProps = 7051;
     case ComponentAlreadyRegistered = 7052;
     case CacheWriteFailed = 7060;
+    case UnsafeOutputPosition = 7070;
+    case MarkupOutsideText = 7071;
 
     #[\Override]
     public static function prefix(): string

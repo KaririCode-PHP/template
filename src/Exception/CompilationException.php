@@ -8,7 +8,7 @@ use KaririCode\Exception\ConfigurationException;
 use KaririCode\Template\ValueObject\SourcePosition;
 
 /**
- * A template could not be compiled (codes 7010–7019).
+ * A template could not be compiled (codes 7010–7019, 7070–7071).
  *
  * Templates are application resources, so compile failures belong to the
  * Configuration family (an edge answers 500). Applications that compile
@@ -58,6 +58,34 @@ class CompilationException extends ConfigurationException implements TemplateExc
     public static function importFailed(string $template, string $reason): static
     {
         return static::located(TmCode::ImportFailed, "Cannot import macros ({$reason})", 0, $template);
+    }
+
+    /**
+     * An output inside a JavaScript string, template literal or regular expression: it is
+     * written as a JSON literal, whose quotes would close the author's literal (ADR-005).
+     * $enclosure is fixed text chosen by the compiler.
+     */
+    public static function unsafeOutputPosition(string $enclosure, int $line): static
+    {
+        return static::located(
+            TmCode::UnsafeOutputPosition,
+            "Output inside a JavaScript {$enclosure} (values are written as JSON literals; move the output out of it)",
+            $line,
+        );
+    }
+
+    /**
+     * A runtime include, component or slot outside HTML text: its markup is compiled and
+     * escaped for text, which does not protect script, style or attribute values (ADR-005).
+     * $construct is fixed text chosen by the compiler.
+     */
+    public static function markupOutsideText(string $construct, int $line): static
+    {
+        return static::located(
+            TmCode::MarkupOutsideText,
+            "{$construct} outside HTML text (its markup is escaped for text; place it between elements)",
+            $line,
+        );
     }
 
     /** Copy (same code and subject, original as previous) whose message and position name the failing template. */

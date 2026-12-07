@@ -11,7 +11,7 @@ Part of the KaririCode Framework — <https://github.com/kariricode>
 
 ## Why KaririCode\Template
 
-- **Context-aware escaping.** Output is escaped for its position (text, attribute, unquoted attribute, URL, `<script>`, `style`), the model Latte uses. Engines that apply `htmlspecialchars()` everywhere, which is Blade's default behaviour, are unsafe inside scripts, event handlers and unquoted attributes (OWASP XSS rules #1–#5).
+- **Context-aware escaping.** Output is escaped for its position (text, attribute, unquoted attribute, URL, `<script>`, event handler, `style`, `srcdoc`), the model Latte uses; values inside JavaScript strings fail compilation instead of breaking out. Engines that apply `htmlspecialchars()` everywhere, which is Blade's default behaviour, are unsafe inside scripts, event handlers and unquoted attributes (OWASP XSS rules #1–#5).
 - **No PHP in templates.** Expressions form a closed language compiled to PHP (like Twig). `{{ system('id') }}` is a compile-time error, not code execution.
 - **One syntax, seven formats.** HTML, e-mail HTML, JSON, text, Markdown, RSS and Atom share the grammar; each format has its own escaping.
 - **Components and directives.** Blade-style `<x-card>` components with typed props and slots, and Latte-style `t:if` / `t:foreach` / `t:class` attributes.
@@ -144,11 +144,22 @@ With `url = "javascript:alert(1)"` and `t = "\"><script>x</script>"`:
 | Text | `htmlspecialchars`; `SafeString` (from `raw`, `e`, `nl2br`, `markdown`, macros) passes through |
 | Attribute / unquoted attribute | HTML5 attribute escaping / `&#x..;` per code point |
 | URL at value start | scheme allow-list (`http(s)`, `mailto`, `tel`, `ftp`, `sms`, relative) + escaping |
-| `<script>`, `on*=` | JSON literal with `JSON_HEX_*` |
+| `<script>` | JSON literal with `JSON_HEX_*` |
+| `on*=` | JSON literal, then attribute escaping |
 | `<style>`, `style=` | CSS `\XXXXXX` escapes |
+| `srcdoc=` | text escaping, then attribute escaping |
 
-The detector analyses literal markup only. Dynamic tag or attribute names and markup
-printed with `{!! !!}` are not analysed (see ADR-005 *Limits*).
+Values in JavaScript are complete literals, so they go in code position:
+
+```twig
+<script>const name = {{ name }}; const greeting = `Hi, ${ {{ name }} }`;</script>
+```
+
+`"{{ name }}"`, a value inside a template literal's text or inside a regular expression
+fails compilation (`TM_7070`); so do runtime includes, components and `{% slot %}` inside a
+script, style or attribute value (`TM_7071`), whose markup is escaped for text. The
+detector analyses literal markup only. Dynamic tag or attribute names and markup printed
+with `{!! !!}` are not analysed (see ADR-005 *Limits*).
 
 ## Components
 
@@ -252,7 +263,7 @@ Every exception implements `TemplateException` (a `Contract\Exception\ExceptionI
 |---|---|---|
 | `NotFound` | `TemplateNotFoundException` (7001) | 404 |
 | `Validation` | `InvalidTemplateNameException` (7002), `UnsupportedFormatException` (7003), `SecurityException` (7030–7034) | 422 |
-| `Configuration` | compile errors (7010–7019), `ExtensionException` (7040–7043), `ComponentException` (7050–7052) | 500 |
+| `Configuration` | compile errors (7010–7019, 7070–7071), `ExtensionException` (7040–7043), `ComponentException` (7050–7052) | 500 |
 | `Runtime` | `RenderException` (7020–7023), `CacheException` (7060) | 500 / 503 |
 
 Messages carry the code, template name and line, but never the rejected value (E-047); the rejected identifier is available as `$e->subject`. Compile errors are `Configuration` because templates usually ship with the application; when templates are user input (sandbox), map `CompilationException` to 422 at your edge. The full table is in [CONTRIBUTING.md](CONTRIBUTING.md#error-code-allocation-70007099).

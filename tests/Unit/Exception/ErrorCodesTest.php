@@ -70,6 +70,8 @@ final class ErrorCodesTest extends TestCase
             'componentProps'    => [ComponentException::invalidProps('card', 'prop "count" expects int, got string'), null],
             'componentDup'      => [ComponentException::alreadyRegistered('card'), null],
             'cacheWrite'        => [CacheException::writeFailed('tpl_src_abc', $cause), 'secret detail'],
+            'unsafeOutput'      => [CompilationException::unsafeOutputPosition('string', 1), null],
+            'markupOutsideText' => [CompilationException::markupOutsideText('Component', 1), null],
         ];
     }
 

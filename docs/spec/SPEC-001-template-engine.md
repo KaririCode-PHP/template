@@ -1,7 +1,7 @@
 # SPEC-001: KaririCode\Template V4.0 Technical Specification
 
 **Status:** Accepted  
-**Version:** 4.0 (revised 2026-11-27: kariricode/exception bases, gates through KaririCode Devkit)  
+**Version:** 4.0 (revised 2026-11-27: kariricode/exception bases, gates through KaririCode Devkit; 2026-12-07: escaping review, codes 7070–7071)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Conformance:** ARFA 1.3 Level 1 (structural) · KaririCode Specification V4.3.3 · OWASP ASVS 5.0 target level 2
 
@@ -156,9 +156,12 @@ from CODE-BLOCKS.md of kariricode/exception.
 | 7051 | `ComponentException::invalidProps()` | Configuration |
 | 7052 | `ComponentException::alreadyRegistered()` | Configuration |
 | 7060 | `CacheException::writeFailed()` | Runtime |
+| 7070 | `CompilationException::unsafeOutputPosition()` | Configuration |
+| 7071 | `CompilationException::markupOutsideText()` | Configuration |
 
 Ranges: 7001–7009 loading & configuration, 7010–7019 compilation, 7020–7029 rendering,
-7030–7039 security, 7040–7049 extensions, 7050–7059 components, 7060–7069 cache. Coded
+7030–7039 security, 7040–7049 extensions, 7050–7059 components, 7060–7069 cache, 7070–7079
+output escaping (compile-time refusals of positions no escaper makes safe, ADR-005). Coded
 exceptions raised while rendering propagate unchanged; foreign throwables become 7020 with
 the original as `previous`. A context that violates its schema (7021) is `Runtime`: the
 context comes from application code, so the failure is a defect, not client input.
@@ -174,7 +177,7 @@ context comes from application code, so the failure is a defect, not client inpu
 ## 8. Security Model
 
 1. **Closed language.** Generated PHP is built only from validated names, `var_export`ed literals and a fixed operator table (ADR-008).
-2. **Context-aware escaping** at compile time (ADR-005), including URL scheme allow-listing.
+2. **Context-aware escaping** at compile time (ADR-005), including URL scheme allow-listing; outputs inside JavaScript strings, template literals and regular expressions (7070) and runtime markup outside HTML text (7071) fail compilation.
 3. **Sandbox.** `SecurityPolicy::enforce()` checks tags, filters, functions and method calls against compilation metadata before execution; `MemberAccess` restricts property and method access at runtime; no include resolver is wired.
 4. **Names.** `TemplateName` rejects traversal, absolute paths and illegal characters (7002).
 5. **Limits.** Include depth 64; inheritance depth 16; static inlining depth 8. CPU and memory are not bounded by the engine (see `SECURITY.md`).
@@ -259,29 +262,29 @@ The tools come from `devkit.php` through KaririCode Devkit (ADR-010).
 | `Parser/` | 1 | TemplateParser |
 | `Provider/` | 1 | TemplateServiceProvider |
 | `Renderer/` | 5 | MemberAccess, SandboxRenderer, StreamRenderer, SyncRenderer, TemplateRuntime |
-| `Security/` | 3 | DefaultSecurityPolicy, EscapeContextDetector, EscaperService |
+| `Security/` | 4 | DefaultSecurityPolicy, EscapeContextDetector, EscaperService, JavaScriptScanner |
 | `ValueObject/` | 6 | CompilationResult, RenderResult, SafeString, SourcePosition, TemplateName, TemplateSource |
 
-Total: **100 source files**. Generated from the source tree on 2026-11-27.
+Total: **101 source files**. Generated from the source tree on 2026-12-07.
 
 ## 14. Metrics
 
 | Metric | Value |
 |---|---:|
-| Source files | 100 |
-| Source lines (physical / logical, excl. comments) | 10,279 / 5,624 |
-| Test files / lines | 27 / 4,545 |
-| Tests: unit / integration / conformance | 508 / 128 / 30 (666 tests, 1,503 assertions) — OK |
+| Source files | 101 |
+| Source lines (physical / logical, excl. comments) | 10,896 / 6,011 |
+| Test files / lines | 28 / 4,924 |
+| Tests: unit / integration / conformance | 657 / 153 / 30 (840 tests, 1,730 assertions) — OK |
 | Conformance rules (Spec V4.3.3) | 27/27, and the CODE-BLOCKS.md registry check |
 | PHPStan level max, cognitive complexity ≤ 15 | No errors |
-| Psalm error level 1 | No errors found (99.8022% types inferred) |
-| PER-CS | 0 of 135 files to fix |
-| Complexity budgets (§13) | 452 methods within budget; 1 accepted breach |
-| Mutation score (MSI / covered MSI, gate 80) | 87.23 % / 87.23 % (2,882 mutants of covered code) |
+| Psalm error level 1 | No errors found (99.8159% types inferred) |
+| PER-CS | 0 of 134 files to fix |
+| Complexity budgets (§13) | 491 methods within budget; 1 accepted breach |
+| Mutation score (MSI / covered MSI, gate 80) | 86.93 % / 86.93 % (3,909 mutants, 93.58 % of the lines covered) |
 | Built-in filters / functions | 41 / 8 |
 | AST node types | 17 |
 | Output formats | 7 |
-| Exception classes / codes | 11, the `TemplateException` interface and `TmCode` / 30 |
+| Exception classes / codes | 11, the `TemplateException` interface and `TmCode` / 32 |
 | Runtime dependencies | kariricode/contract, kariricode/exception, psr/event-dispatcher, psr/log, psr/simple-cache |
 | ADRs / SPECs | 11 / 1 |
 

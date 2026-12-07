@@ -3,6 +3,7 @@
 **Status:** Accepted  
 **Date:** 2026-03-07  
 **Revised:** 2026-09-29 (Deep Review R2 — URL rules, SafeString, UTF-8, tokenizer states)  
+**Amended:** 2026-12-07 (event handlers, JavaScript literals, srcdoc, URL start, markup compiled elsewhere)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Component:** KaririCode\Template V4.0
 
@@ -37,13 +38,37 @@ text ─"<name"─► tag ─name─► attr-name ─"="─► before-value ─"
 | Text, comment | `htmlspecialchars(ENT_QUOTES)`; `SafeString` passes through |
 | Quoted attribute | `htmlspecialchars(ENT_QUOTES \| ENT_HTML5)` |
 | Unquoted attribute | `&#x..;` for every code point outside `[A-Za-z0-9,.-_]` |
-| `<script>`, `on*=` | `json_encode` with `JSON_HEX_*` flags (a JavaScript literal) |
+| `<script>` | `json_encode` with `JSON_HEX_*` flags (a JavaScript literal) |
+| `on*=` | the JavaScript literal, then quoted- or unquoted-attribute escaping |
 | `<style>`, `style=` | CSS `\XXXXXX` escape per code point |
 | URL at value start (`href`, `src`, `action`, …) | scheme allow-list (`http`, `https`, `mailto`, `tel`, `ftp`, `sms`, relative), then attribute escaping; quoted and unquoted variants |
+| `srcdoc=` | text escaping, then unquoted-attribute escaping |
+
+`EscaperService::escapeForContext()` applies the same rules at run time.
 
 Rules:
-- **URL checks apply only at the start of the value**, where a scheme can be injected;
-  later segments (`/users/{{ id }}`) are plain attribute text (Latte's rule).
+- **URL checks apply at the start of the value**, where a scheme can be injected; later
+  segments (`/users/{{ id }}`) are plain attribute text (Latte's rule). Literal text the
+  URL parser strips (spaces and C0 controls, written plainly or as references) does not
+  end the start, and neither does an output, which may print nothing: in
+  `href="{{ a }}{{ b }}"` both values are checked.
+- **An attribute value is decoded before it is read again.** The HTML parser decodes
+  `on*` values before the script engine runs them and `srcdoc` values before they are
+  parsed as a document, so a JavaScript literal or escaped text alone would come back
+  out: both get attribute escaping on top (the Latte order for `on*`).
+- **Values in JavaScript are JSON literals, so they belong in code position.** A
+  `JavaScriptScanner` follows `<script>` bodies (unless their `type` names a data block)
+  and decoded `on*` values; an escaped output inside a string, template literal or
+  regular expression fails compilation with `TM_7070`. Write `let name = {{ name }};`
+  or `` `Hi ${ {{ name }} }` ``, never `"{{ name }}"`. Latte documents the same rule
+  ("do not put variables in quotes"); this engine enforces it. Whether `/` starts a
+  regular expression follows Go's `html/template` heuristic, and a line end closes a
+  quoted string or regular expression, so a misread token cannot reach past its line.
+- **Markup compiled elsewhere lands in text only.** Runtime includes, components and
+  `{% slot %}` write markup that was escaped for HTML text; inside a script, style or
+  attribute value that escaping protects nothing, so there they fail compilation with
+  `TM_7071`. Static includes are inlined and follow the context. Macro bodies and slot
+  bodies are compiled from text and the surrounding markup continues where it was.
 - **`SafeString`** (returned by `raw`, `e`, `nl2br`, `markdown`, macros, `{% set %}`
   captures) bypasses escaping **only** in text context; attribute, script, style and URL
   contexts still escape it.
@@ -60,8 +85,11 @@ Rules:
 ## Consequences
 
 **Positive**
-- XSS payloads are neutralised per context; covered by `EscapingTest` (15 contexts) and
-  unit tests for the detector and escaper.
+- XSS payloads are neutralised per context; covered by `EscapingTest`, `IncludeAndComponentTest`
+  and unit tests for the detector, the scanner and the escaper. The eight payloads the
+  2026-12-07 amendment closed ran in Chromium against the previous engine and do not run
+  against this one (handler attribute, unquoted handler, script string, template literal,
+  `srcdoc`, URL after whitespace, URL after an empty output, runtime include in a script).
 - Multilingual text survives every context intact.
 
 **Limits (by design, documented)**
@@ -73,6 +101,12 @@ Rules:
   branch's markup balanced.
 - Inside CSS, values are escaped but `url(...)` schemes are not validated.
 - `srcset` is checked only at the start of the value.
+- The JavaScript scanner is a lexer, not a parser: a regular expression it reads as a
+  division (or the reverse) is misread up to the end of that line. Template literals and
+  block comments span lines, and `-->` and `<!--` follow ECMA-262 Annex B only as far as
+  the scanner tracks line starts.
+- Values in `href="{{ a }}{{ b }}"` are both scheme-checked, so a later value with a
+  scheme-like prefix (`item:5`) is dropped even when the first one is not empty.
 
 ## ARFA 1.3
 
@@ -86,6 +120,9 @@ Rules:
 ## References
 
 - OWASP XSS Prevention Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
+- Latte — tips ("In JavaScript, do not put variables in quotes"): https://latte.nette.org/en/recipes
+- Go `html/template`, `nextJSCtx` (regular expression or division): https://go.googlesource.com/go/+/HEAD/src/html/template/js.go
+- WHATWG HTML — `srcdoc`: https://html.spec.whatwg.org/multipage/iframe-embed-object.html#attr-iframe-srcdoc
 - WHATWG HTML — tokenization: https://html.spec.whatwg.org/multipage/parsing.html#tokenization
 - Latte — context-aware escaping: https://latte.nette.org/en/safety-first#toc-context-aware-escaping
 - Twig — escaping strategies: https://twig.symfony.com/doc/3.x/filters/escape.html

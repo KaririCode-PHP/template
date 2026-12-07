@@ -136,12 +136,18 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
 
     abstract protected function emitText(string $text): void;
 
-    abstract protected function emitOutput(string $value, EscapeStrategy $escape): void;
+    abstract protected function emitOutput(string $value, EscapeStrategy $escape, int $line): void;
 
     protected function beginDocument(): void {}
 
-    /** Called around markup rendered out of the main flow (macro bodies, component slots). */
-    protected function isolateMarkup(): void {}
+    /** Called before markup rendered out of the main flow (macro bodies, component slots). */
+    protected function enterIsolatedMarkup(): void {}
+
+    /** Called after it, so the surrounding markup continues where it was. */
+    protected function leaveIsolatedMarkup(): void {}
+
+    /** Called before markup compiled elsewhere is written here (runtime includes, components, slots). */
+    protected function placeMarkup(string $construct, int $line): void {}
 
     protected function line(string $php): void
     {
@@ -169,7 +175,7 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     #[\Override]
     public function visitVariable(VariableNode $node): ?Node
     {
-        $this->emitOutput($this->valueWithFilters($node->expression, $node->filters, $node->line), $node->escape);
+        $this->emitOutput($this->valueWithFilters($node->expression, $node->filters, $node->line), $node->escape, $node->line);
 
         return $node;
     }
@@ -187,7 +193,7 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
             $value = $this->expressions->compileFilter($filter->name, $value, $filter->arguments, $filter->line);
         }
 
-        $this->emitOutput($value, EscapeStrategy::Html);
+        $this->emitOutput($value, EscapeStrategy::Html, $node->line);
         $this->line('}');
 
         return $node;
@@ -298,6 +304,7 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
             default          => '$__ctx',
         };
 
+        $this->placeMarkup('Runtime include', $node->line);
         $this->line(
             'echo $__includer(' . $this->expressions->compile($node->template, $node->line) . ", {$context}, "
             . ($node->ignoreMissing ? 'true' : 'false') . ');',
@@ -326,14 +333,15 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     public function visitComponent(ComponentNode $node): ?Node
     {
         $this->markTag('component');
+        $this->placeMarkup('Component', $node->line);
         $slots = $this->tmp('slots');
         $this->line("{$slots} = [];");
 
         foreach ($node->slots as $name => $body) {
             $this->line('ob_start();');
-            $this->isolateMarkup();
+            $this->enterIsolatedMarkup();
             $this->visitAll($body);
-            $this->isolateMarkup();
+            $this->leaveIsolatedMarkup();
             $this->line("{$slots}[" . var_export($name, true) . '] = (string) ob_get_clean();');
         }
 
@@ -357,6 +365,7 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     public function visitSlot(SlotNode $node): ?Node
     {
         $this->markTag('slot');
+        $this->placeMarkup('Slot', $node->line);
         $slot = "\$__ctx['__slots'][" . var_export($node->name, true) . ']';
         $this->line("if (isset({$slot})) {");
         $this->line("echo {$slot};");
@@ -546,9 +555,9 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
         }
 
         $this->line('ob_start();');
-        $this->isolateMarkup();
+        $this->enterIsolatedMarkup();
         $this->visitAll($macro->body);
-        $this->isolateMarkup();
+        $this->leaveIsolatedMarkup();
         $this->expressions->enterNamespace('');
         $this->line("return new {$safe}((string) ob_get_clean());");
         $this->line('};');

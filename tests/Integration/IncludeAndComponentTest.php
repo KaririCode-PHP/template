@@ -7,8 +7,11 @@ namespace KaririCode\Template\Tests\Integration;
 use KaririCode\Template\Component\ComponentDefinition;
 use KaririCode\Template\Context\TemplateContext;
 use KaririCode\Template\Contract\Component;
+use KaririCode\Template\Exception\CompilationException;
 use KaririCode\Template\Exception\ComponentException;
+use KaririCode\Template\Exception\TmCode;
 use KaririCode\Template\Exception\RenderException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 final class IncludeAndComponentTest extends EngineTestCase
@@ -53,6 +56,53 @@ final class IncludeAndComponentTest extends EngineTestCase
         $this->expectExceptionCode(7022);
 
         $this->engine(['loop' => '{% include "loop" %}'])->render('loop');
+    }
+
+    /** @return iterable<string, array{0: array<string, string>, 1: string}> templates, the construct named */
+    public static function markupOutsideText(): iterable
+    {
+        yield 'runtime include in a script'  => [['page' => '<script>let x = {% include name %};</script>', 'part' => '{{ v }}'], 'Runtime include'];
+        yield 'runtime include in an attribute' => [['page' => '<p title="{% include name %}">', 'part' => '{{ v }}'], 'Runtime include'];
+        yield 'component in a script'        => [['page' => '<script><x-card/></script>', 'ui/card' => '<b>x</b>'], 'Component'];
+        yield 'component with a slot in a script' => [['page' => '<script><x-card>body</x-card></script>', 'ui/card' => '<b>{{ slot("default") }}</b>'], 'Component'];
+        yield 'slot in a script'             => [['page' => '<x-card/>', 'ui/card' => '<script>let s = {% slot footer %}x{% endslot %};</script>'], 'Slot'];
+    }
+
+    /** @param array<string, string> $templates */
+    #[Test]
+    #[DataProvider('markupOutsideText')]
+    public function markupCompiledElsewhereMustLandInText(array $templates, string $construct): void
+    {
+        $engine = $this->engine($templates);
+        $engine->addComponentTemplate('card', 'ui/card', new ComponentDefinition('card', []));
+
+        try {
+            $engine->render('page', ['name' => 'part', 'v' => 'x']);
+            self::fail('Compiled');
+        } catch (CompilationException $exception) {
+            self::assertSame(TmCode::MarkupOutsideText, $exception->errorCode);
+            self::assertStringStartsWith("[TM_7071] {$construct} outside HTML text", $exception->getMessage());
+        }
+    }
+
+    #[Test]
+    public function aSlotBodyStartsInTextWhereverTheComponentIs(): void
+    {
+        $engine = $this->engine([
+            'page'    => '<!-- <x-card><a href="{{ v }}">x</a></x-card> -->',
+            'ui/card' => '{{ slot("default") }}',
+        ]);
+        $engine->addComponentTemplate('card', 'ui/card', new ComponentDefinition('card', []));
+
+        self::assertSame('<!-- <a href="">x</a> -->', $engine->render('page', ['v' => 'javascript:x'])->output);
+    }
+
+    #[Test]
+    public function runtimeIncludesMayLandInTextOrAComment(): void
+    {
+        $engine = $this->engine(['page' => '<p>{% include name %}</p><!-- {% include name %} -->', 'part' => '{{ v }}']);
+
+        self::assertSame('<p>&lt;b&gt;</p><!-- &lt;b&gt; -->', $engine->render('page', ['name' => 'part', 'v' => '<b>'])->output);
     }
 
     #[Test]

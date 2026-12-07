@@ -33,7 +33,7 @@ final class TextCodeGenerator extends AbstractCodeGenerator
     }
 
     #[\Override]
-    protected function emitOutput(string $value, EscapeStrategy $escape): void
+    protected function emitOutput(string $value, EscapeStrategy $escape, int $line): void
     {
         $this->line("echo {$value};");
     }

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace KaririCode\Template\Compiler\CodeGenerator;
 
 use KaririCode\Template\Enum\EscapeStrategy;
+use KaririCode\Template\Enum\HtmlContext;
+use KaririCode\Template\Exception\CompilationException;
 use KaririCode\Template\Extension\ExtensionRegistry;
 use KaririCode\Template\Security\EscapeContextDetector;
 use KaririCode\Template\Security\EscaperService;
@@ -14,8 +16,13 @@ use KaririCode\Template\Security\EscaperService;
  *
  * Every literal fragment updates the EscapeContextDetector; every output
  * expression is wrapped with the escaper for the current context (text,
- * attribute, unquoted attribute, script, style, URL). SafeString values
- * bypass escaping in text context only.
+ * attribute, unquoted attribute, script, event handler, style, URL, srcdoc).
+ * SafeString values bypass escaping in text context only. An escaped output
+ * inside a JavaScript string, template literal or regular expression fails
+ * compilation (TM_7070); raw output (`{!! !!}`) is the author's choice.
+ * Markup compiled elsewhere (runtime includes, components, slots) is escaped
+ * for text, so outside text or a comment it fails compilation (TM_7071);
+ * static includes are inlined and follow the context.
  *
  * Preconditions: each branch of a conditional should keep its markup balanced, because
  * contexts are detected over literal text in document order (ADR-005).
@@ -34,8 +41,11 @@ use KaririCode\Template\Security\EscaperService;
  */
 final class HtmlCodeGenerator extends AbstractCodeGenerator
 {
-    private readonly EscapeContextDetector $detector;
+    private EscapeContextDetector $detector;
     private readonly EscaperService $escaper;
+
+    /** @var list<EscapeContextDetector> the markup around each isolated body being compiled */
+    private array $suspended = [];
 
     public function __construct(?ExtensionRegistry $extensions = null)
     {
@@ -51,9 +61,25 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
     }
 
     #[\Override]
-    protected function isolateMarkup(): void
+    protected function enterIsolatedMarkup(): void
     {
+        $this->suspended[] = clone $this->detector;
         $this->detector->reset();
+    }
+
+    #[\Override]
+    protected function leaveIsolatedMarkup(): void
+    {
+        $this->detector = array_pop($this->suspended) ?? $this->detector;
+    }
+
+    /** Markup compiled elsewhere is escaped for HTML text, so it may only land in text (or a comment). */
+    #[\Override]
+    protected function placeMarkup(string $construct, int $line): void
+    {
+        if (!in_array($this->detector->currentContext(), [HtmlContext::Text, HtmlContext::HtmlComment], true)) {
+            throw CompilationException::markupOutsideText($construct, $line);
+        }
     }
 
     #[\Override]
@@ -64,8 +90,14 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
     }
 
     #[\Override]
-    protected function emitOutput(string $value, EscapeStrategy $escape): void
+    protected function emitOutput(string $value, EscapeStrategy $escape, int $line): void
     {
+        $enclosure = $escape === EscapeStrategy::None ? null : $this->detector->javaScriptEnclosure();
+
+        if ($enclosure !== null) {
+            throw CompilationException::unsafeOutputPosition($enclosure, $line);
+        }
+
         $this->line($escape === EscapeStrategy::None
             ? "echo {$value};"
             : 'echo ' . $this->escaper->phpEscapeExpression($value, $this->detector->currentContext()) . ';');

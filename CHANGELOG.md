@@ -9,6 +9,31 @@ Deep Review Round 2: first execution on a real runtime (PHP 8.4.23). The previou
 V4.0 snapshot could not compile or render any template; see
 `docs/quality/DEEP-REVIEW-R2.md` for the full finding list.
 
+### Escaping review (2026-12-07)
+
+Writing the ASVS 5.0 map in `SECURITY.md` showed eight ways a value could run as script.
+Each payload ran in Chromium against the previous engine and does not run against this
+one (ADR-005, amended).
+
+**Security**
+
+- `on*` attributes: the JavaScript literal is also escaped for the attribute, quoted or unquoted. The parser decodes the attribute before the script engine reads it, so a value with a space could add attributes, such as a second event handler.
+- An output inside a JavaScript or JSON string, template literal or regular expression fails compilation with `TM_7070`. The JSON literal's quotes closed the author's string, and `${` ran inside template literals. `<script>` bodies whose `type` names a data block are not checked.
+- `srcdoc` values are escaped as text and then for the attribute; the iframe parsed the decoded value as a document.
+- URL attributes: literal whitespace (plain or as references) and earlier outputs no longer end the value start, so `href=" {{ u }}"` and `href="{{ a }}{{ u }}"` keep the scheme check.
+- Runtime includes, components and `{% slot %}` inside a script, style or attribute value fail compilation with `TM_7071`, because their markup is escaped for text. Static includes are inlined and follow the context; a macro or slot body no longer resets the context of the markup around it.
+- `EscaperService::escapeForContext()` applies the compiled rules: the URL scheme check, the JavaScript literal plus attribute escaping for `on*`, `SafeString` in text.
+
+**Breaking**
+
+- Templates with `"{{ v }}"` in a script or event handler, or with a runtime include, component or slot in a script, style or attribute value, no longer compile.
+- `HtmlContext` has `EventHandlerUnquoted` and `SrcDoc`; `TmCode` has `UnsafeOutputPosition` (7070) and `MarkupOutsideText` (7071), range 7070–7079.
+- `AbstractCodeGenerator::emitOutput()` takes the output's line; `isolateMarkup()` is split into `enterIsolatedMarkup()` and `leaveIsolatedMarkup()`, and `placeMarkup()` is new.
+
+**Added**
+
+- `Security\JavaScriptScanner`, which tells strings, template literals, comments and regular expressions apart (the `/` heuristic of Go's `html/template`), and tests for it, the new contexts and both compile errors.
+
 ### Exceptions on kariricode/exception and the ecosystem toolchain (2026-11-27)
 
 **Breaking**

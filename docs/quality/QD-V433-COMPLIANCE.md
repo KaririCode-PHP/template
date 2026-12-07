@@ -24,26 +24,33 @@ Coverage amended 2026-12-07: the integration tests no longer name a
 mutates it (§1, §7). Lines covered went from 73.94 % to 92.97 %, mutants
 from 2,882 to 3,528, and the MSI from 87.23 % to 85.49 %, above the gate.
 
+Escaping amended 2026-12-07: writing the ASVS 5.0 map in SECURITY.md showed
+eight ways a value could run as script (event handlers, JavaScript strings
+and template literals, `srcdoc`, the start of a URL, runtime includes
+inside a script). ADR-005 records the fix; each payload ran in Chromium
+against the previous engine and does not run against this one (§5). The
+gates were measured again: 840 tests, 3,909 mutants, MSI 86.93 % (§1, §7).
+
 ## 1. Gates (Spec V4.3.3 §29.1)
 
-Measured locally on 2026-11-27 (§2), the mutation row again on 2026-12-07
-after the coverage change. CI reported the same tests and, on 2026-11-27,
+Measured locally on 2026-11-27 (§2); every row but Security again on
+2026-12-07, after the escaping review. CI reported the same tests and, on 2026-11-27,
 the same mutants (2,882: 2,363 killed, 49 timed out, 18 errored, 84 syntax
 errors, 368 escaped).
 
 | Gate | Command | Budget | Measured | Result |
 |---|---|---|---|---|
-| Tests | `composer test` | all pass | 666 tests, 1,503 assertions: unit 508, integration 128, conformance 30 | pass |
+| Tests | `composer test` | all pass | 840 tests, 1,730 assertions: unit 657, integration 153, conformance 30 | pass |
 | Conformance | `composer test-conformance` | all pass | 30 tests: `ArfaConformanceTest` (27 rules, §3), `CodeBlockRegistryTest` 3 | pass |
 | PHPStan | `composer phpstan` | level max on `src` and the shared tools, with the cognitive rule | 0 errors | pass |
-| Psalm | `composer psalm` | level 1 on `src`, no baseline | 0 errors; 99.8022 % of types inferred | pass |
-| Coding standard | `composer cs-check` | PER-CS (E-045, E-046) | 0 of 135 files to fix | pass |
-| Complexity | `composer complexity`, `composer phpstan` | cyclomatic ≤ 10, nesting ≤ 3, parameters ≤ 4 per method of `src`; cognitive ≤ 15 (§13) | 452 methods; 1 accepted breach (`RenderResult::__construct`, ADR-010); soft budget: `AbstractCodeGenerator` and `AbstractAstVisitor` 17 public methods each (10), reported only | pass |
-| Mutation | `composer mutation` | MSI ≥ 80 and covered-code MSI ≥ 80 | 3,528 mutants over 92.97 % of the lines: 2,720 killed, 58 timed out, 28 errored, 210 syntax errors, 512 escaped; MSI 85.49 %, covered-code MSI 85.49 %; mutation code coverage 100 % (§7) | pass |
+| Psalm | `composer psalm` | level 1 on `src`, no baseline | 0 errors; 99.8159 % of types inferred | pass |
+| Coding standard | `composer cs-check` | PER-CS (E-045, E-046) | 0 of 134 files to fix | pass |
+| Complexity | `composer complexity`, `composer phpstan` | cyclomatic ≤ 10, nesting ≤ 3, parameters ≤ 4 per method of `src`; cognitive ≤ 15 (§13) | 491 methods; 1 accepted breach (`RenderResult::__construct`, ADR-010); soft budget: `AbstractCodeGenerator` and `AbstractAstVisitor` 17 public methods each (10), reported only | pass |
+| Mutation | `composer mutation` | MSI ≥ 80 and covered-code MSI ≥ 80 | 3,909 mutants over 93.58 % of the lines: 3,090 killed, 75 timed out, 28 errored, 205 syntax errors, 511 escaped; MSI 86.93 %, covered-code MSI 86.93 %; mutation code coverage 100 % (§7) | pass |
 | Security | `composer security` | valid manifest and lock, no advisory, no secret | manifest and lock valid; no advisories in the runtime lock or in `.kcode/composer.lock`; secret scan 0 findings (self-test ok) | pass |
 
-Coverage with PCOV, suites `unit` and `integration`: lines 92.97 %
-(2315/2490), methods 78.69 % (336/427), classes 51.81 % (43/83). Unit tests
+Coverage with PCOV, suites `unit` and `integration`: lines 93.58 %
+(2523/2696), methods 80.26 % (374/466), classes 52.38 % (44/84). Unit tests
 count for the classes they name in `#[CoversClass]`; integration tests name
 none, because each renders through the whole pipeline, so every line they
 run counts (amended 2026-12-07; on 2026-11-27, with a `#[CoversClass]` on
@@ -120,8 +127,11 @@ exception extends the kariricode/exception base of one contract family
 
 | Control | Test |
 |---------|------|
-| Output escaped for its HTML context (text, attribute, unquoted attribute, URL, script, event handler, style, comment) | `EscapingTest::outputIsEscapedForItsContext`, `EscapeContextDetectorTest`, `EscaperServiceTest::everyContextPicksItsStrategy` |
-| Compiled escaping matches the runtime escaping | `EscaperServiceTest::compiledEscapingMatchesTheRuntimeOne` |
+| Output escaped for its HTML context (text, attribute, unquoted attribute, URL, script, event handler, style, comment, `srcdoc`); event handlers and `srcdoc` escaped twice | `EscapingTest::outputIsEscapedForItsContext`, `EscapeContextDetectorTest`, `EscaperServiceTest::everyContextPicksItsStrategy` |
+| An output inside a JavaScript string, template literal or regular expression fails compilation (TM_7070) | `EscapingTest::anOutputInsideAJavaScriptLiteralFailsCompilation`, `JavaScriptScannerTest`, `EscapeContextDetectorTest::itTellsWhenAnOutputWouldSitInsideAJavaScriptLiteral` |
+| Runtime includes, components and slots land only in HTML text (TM_7071) | `IncludeAndComponentTest::markupCompiledElsewhereMustLandInText`, `aSlotBodyStartsInTextWhereverTheComponentIs` |
+| The URL start survives leading whitespace and empty outputs | `EscapeContextDetectorTest::urlContextLastsUntilLiteralTextTheUrlParserKeeps`, `EscapingTest` (`url after an output`, `url after whitespace`) |
+| Compiled escaping matches the runtime escaping | `EscaperServiceTest::compiledEscapingMatchesTheRuntimeOne`, `runtimeAndCompiledEscapingAgreeOnEveryValue` |
 | URL attributes refuse every scheme but http, https, mailto, tel, ftp and sms; relative URLs pass | `EscaperServiceTest::urlContextAllowsOnlySafeSchemes` |
 | Template and context values are never evaluated as code | `EscapingTest::templateCodeInjectionIsImpossible`, `EscapingTest::contextValuesAreNeverEvaluated` |
 | Sandbox allow-lists checked before execution, for render and stream | `FormatsSandboxCacheTest::sandboxRejectsDisallowedConstructsBeforeExecution`, `FormatsSandboxCacheTest::sandboxAlsoGuardsStreaming` |
@@ -143,13 +153,13 @@ SECURITY.md keeps the threat model and the residual risks.
 
 ## 7. Mutation Testing
 
-| Measure | 2026-11-27, before the new tests | 2026-11-27 | 2026-12-07, integration coverage counted |
-|---------|-------|-------|-------|
-| Lines covered | 73.94 % | 73.94 % | 92.97 % |
-| Mutants (covered code) | 2,779 | 2,882 | 3,528 |
-| Detected (killed, timed out, errored, syntax errors) | 2,013 | 2,514 | 3,016 |
-| Escaped | 766 | 368 | 512 |
-| MSI | 72.44 % | 87.23 % | **85.49 %** (gate: 80 %) |
+| Measure | 2026-11-27, before the new tests | 2026-11-27 | 2026-12-07, integration coverage counted | 2026-12-07, escaping review |
+|---------|-------|-------|-------|-------|
+| Lines covered | 73.94 % | 73.94 % | 92.97 % | 93.58 % |
+| Mutants (covered code) | 2,779 | 2,882 | 3,528 | 3,909 |
+| Detected (killed, timed out, errored, syntax errors) | 2,013 | 2,514 | 3,016 | 3,398 |
+| Escaped | 766 | 368 | 512 | 511 |
+| MSI | 72.44 % | 87.23 % | 85.49 % | **86.93 %** (gate: 80 %) |
 
 The first measurement, with Infection 0.35.5 from the toolchain, stayed
 under the gate. Tests for the compiler, lexer, parser, expression language,
@@ -160,19 +170,21 @@ Infection 0.35 mutates only the code the tests cover, as PHPUnit attributes
 it. Until 2026-12-07 every test named a `#[CoversClass]`, so the lines the
 integration tests ran in other classes were not counted (73.94 % of the
 lines) and not mutated; with the integration tests counting everything they
-run, 92.97 % of the lines are mutated and the gate holds. `--with-uncovered`
-would count the remaining 7 % as escaped. Most escaped mutants sit in
-`TemplateParser` (81), `AbstractCodeGenerator` (47), `ExpressionCompiler`
+run, 93.58 % of the lines are mutated and the gate holds. `--with-uncovered`
+would count the remaining 6 % as escaped. Most escaped mutants sit in
+`TemplateParser` (81), `AbstractCodeGenerator` (44), `ExpressionCompiler`
 (38) and `CoreExtension` (33). Surviving mutants include
 equivalent ones: variants of the hidden namespace of `from` imports that stay
 unique, the `Never` arm of the cache check, which no cached entry reaches,
-and steps of the escaping detector that re-read a character it has already
-classified.
+steps of the escaping detector that re-read a character it has already
+classified, and, in the escaping review's code, the 64-character bound of
+the JavaScript scanner's tail, which only a run of more than 64 `+` or `-`
+signs could observe.
 
 ## 8. Open Items
 
 | # | Item | Closes when |
 |---|---|---|
 | 1 | G3: independent review for P0 findings | a second reviewer signs off |
-| 2 | 7 % of the lines (175 of 2,490) run in no test, so Infection does not mutate them; resolved on 2026-12-07: the 19 % that ran only in integration tests are now counted and mutated | tests reach the remaining lines and the gate holds with the added mutants |
-| 3 | Known limits: per-process compiled cache, buffered streaming, literal `extends` only, no analysis of dynamic tag and attribute names, no CPU or memory bound in the sandbox | V4.1 (DEEP-REVIEW-R2, SECURITY.md) |
+| 2 | 6 % of the lines (173 of 2,696) run in no test, so Infection does not mutate them; resolved on 2026-12-07: the 19 % that ran only in integration tests are now counted and mutated | tests reach the remaining lines and the gate holds with the added mutants |
+| 3 | Known limits: per-process compiled cache, buffered streaming, literal `extends` only, no analysis of dynamic tag and attribute names, no CPU or memory bound in the sandbox, a JavaScript lexer rather than a parser (a regular expression read as a division misleads it up to the end of that line; ADR-005) | V4.1 (DEEP-REVIEW-R2, SECURITY.md) |

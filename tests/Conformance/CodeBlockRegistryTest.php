@@ -51,6 +51,7 @@ final class CodeBlockRegistryTest extends TestCase
             'extensions'                => [7040, 7049],
             'components'                => [7050, 7059],
             'cache'                     => [7060, 7069],
+            'output escaping'           => [7070, 7079],
         ];
 
         foreach (TmCode::cases() as $case) {
