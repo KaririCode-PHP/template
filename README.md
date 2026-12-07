@@ -1,15 +1,38 @@
-# KaririCode\Template
+# KaririCode Template
 
-**Multi-format, component-driven template engine for PHP 8.4+ with a closed expression language and context-aware escaping.**
-
-[![PHP Version](https://img.shields.io/badge/php-%5E8.4-blue)](https://www.php.net/)
+[![CI](https://github.com/KaririCode-PHP/template/actions/workflows/ci.yml/badge.svg)](https://github.com/KaririCode-PHP/template/actions/workflows/ci.yml)
+[![PHP](https://img.shields.io/badge/PHP-%5E8.4-777BB4)](composer.json)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![ARFA](https://img.shields.io/badge/ARFA-1.3%20L1-orange)](docs/quality/QD-V433-COMPLIANCE.md)
-[![Spec](https://img.shields.io/badge/Spec-V4.3.3-orange)](docs/quality/QD-V433-COMPLIANCE.md)
+[![ARFA](https://img.shields.io/badge/ARFA-1.3%20level%201-blue)](#conformance)
+[![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%202-blue)](SECURITY.md)
 
-Part of the KaririCode Framework — <https://github.com/kariricode>
+Component-driven template engine with a closed expression language and context-aware escaping.
 
-## Why KaririCode\Template
+## Contents
+
+- [Overview](#overview)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Usage](#usage)
+- [Template syntax](#template-syntax)
+- [Context-aware escaping (ADR-005)](#context-aware-escaping-adr-005)
+- [Components](#components)
+- [DPO integration](#dpo-integration)
+- [Multi-format output (ADR-004)](#multi-format-output-adr-004)
+- [Sandbox mode](#sandbox-mode)
+- [Caching](#caching)
+- [Architecture](#architecture)
+- [Ecosystem](#ecosystem)
+- [Errors](#errors)
+- [Conformance](#conformance)
+- [Development](#development)
+- [Documentation](#documentation)
+- [Security](#security)
+- [Contributing](#contributing)
+- [Changelog](#changelog)
+- [License](#license)
+
+## Overview
 
 - **Context-aware escaping.** Output is escaped for its position (text, attribute, unquoted attribute, URL, `<script>`, event handler, `style`, `srcdoc`), the model Latte uses; values inside JavaScript strings fail compilation instead of breaking out. Engines that apply `htmlspecialchars()` everywhere, which is Blade's default behaviour, are unsafe inside scripts, event handlers and unquoted attributes (OWASP XSS rules #1–#5).
 - **No PHP in templates.** Expressions form a closed language compiled to PHP (like Twig). `{{ system('id') }}` is a compile-time error, not code execution.
@@ -19,6 +42,18 @@ Part of the KaririCode Framework — <https://github.com/kariricode>
 
 Current limits: compiled templates are cached per process (no shared on-disk cache yet), `stream()` is buffered, `extends` must be a literal, and sandboxed rendering does not bound CPU or memory (see [SECURITY.md](SECURITY.md)).
 
+## Requirements
+
+- PHP ^8.4
+- `ext-ctype`
+- `ext-mbstring`
+- [kariricode/contract](https://github.com/KaririCode-PHP/contract) ^2.11
+- [kariricode/exception](https://github.com/KaririCode-PHP/exception) ^2.0.2
+- [psr/event-dispatcher](https://packagist.org/packages/psr/event-dispatcher)
+  ^1.0
+- [psr/log](https://packagist.org/packages/psr/log) ^3.0
+- [psr/simple-cache](https://packagist.org/packages/psr/simple-cache) ^3.0
+
 ## Installation
 
 ```bash
@@ -27,7 +62,7 @@ composer require kariricode/template
 
 Requirements: PHP 8.4+, `ext-mbstring`, `ext-ctype`, `kariricode/contract` ^2.11, `kariricode/exception` ^2.0.2 (the exception bases, which build on the contract alone) and the PSR-3, PSR-14 and PSR-16 interface packages.
 
-## Quick Start
+## Usage
 
 ```php
 use KaririCode\Template\Core\EngineOptions;
@@ -54,7 +89,7 @@ foreach ($engine->stream('reports/big', $data, 8192) as $chunk) {
 }
 ```
 
-## Template Syntax
+## Template syntax
 
 The outputs shown below were produced by running each snippet through the engine.
 
@@ -70,7 +105,7 @@ arguments `(length=20)`. `?|` skips the whole filter chain when the value is `nu
 Missing variables and `null` are tolerated by every built-in filter. There are 41 filters
 (string, naming, number, date, collection, `json`, `markdown`) and 8 functions (`date`,
 `range`, `random`, `max`, `min`, `cycle`, `attribute`, `dump`). Translation filters are
-composed by the application (see [Ecosystem Integration](#ecosystem-integration)).
+composed by the application (see [Ecosystem Integration](#ecosystem)).
 
 ### Expressions
 
@@ -129,7 +164,7 @@ at runtime, guarded by an include-depth limit of 64 (`TM_7022`).
 ```
 → `<p>Ana</p>{{ vue_binding }}`
 
-## Context-Aware Escaping (ADR-005)
+## Context-aware escaping (ADR-005)
 
 ```twig
 <a href="{{ url }}" title="{{ t }}">{{ t }}</a><script>const t = {{ t }};</script>
@@ -184,7 +219,7 @@ With `ui/alert` = `<div class="alert alert-{{ type }}">{{ slot("default") }} ({{
 ```
 → `<ul><li class="row first">a</li><li class="row">b</li></ul>`
 
-## DPO Integration
+## DPO integration
 
 ```php
 final class UserView
@@ -201,7 +236,7 @@ $context = DpoContextAdapter::merge(new UserView(), TemplateContext::of([]), pre
 `TemplateContext::of($vars, new ContextSchema(required: ['user'], types: ['page' => 'int'], defaults: ['page' => 1]))`
 applies defaults and validates the context (`TM_7021`). Derived contexts (`with()`, `merge()`) are re-validated.
 
-## Multi-Format Output (ADR-004)
+## Multi-format output (ADR-004)
 
 | `FormatType` | `{{ expr }}` produces | MIME type |
 |---|---|---|
@@ -218,7 +253,7 @@ In JSON templates, structural output such as separators uses raw output:
 
 Formats are `FormatType` cases in the API; strings from configuration are converted at the edge, and an unknown one raises `TM_7003`.
 
-## Sandbox Mode
+## Sandbox mode
 
 `new TemplateEngine($loader, new EngineOptions(mode: RenderMode::Sandbox))` renders user-authored templates:
 - **Allow-lists before execution.** `SecurityPolicy::enforce()` checks tags, filters, functions and method calls against `DefaultSecurityPolicy` before any code runs. `include`, `import`, `raw`, `dump` and method calls are denied by default (`TM_7031`–`TM_7034`).
@@ -235,38 +270,6 @@ Formats are `FormatType` cases in the API; strings from configuration are conver
 | `Never` | every render | debugging |
 
 Keys are content hashes (xxh128), never mtimes (ADR-003). The compiled cache is in-memory per process; `template:compile` validates every template (CI gate) but cannot warm web workers. `CachedLoader` caches *sources* in any PSR-16 pool (`new CachedLoader($loader, $psr16, ttlSeconds: 3600)`), validated against the inner loader's content hash on every read; it only helps loaders whose `cacheKey()` is cheaper than `load()`.
-
-## Ecosystem Integration
-
-Every coupling goes through `kariricode/contract` or a PSR interface (Spec V4.3.3 §31, ADR-009):
-
-| Concern | Interface | How to use it |
-|---|---|---|
-| Lifecycle events | PSR-14 `EventDispatcherInterface` | `new EngineOptions(events: $dispatcher)` dispatches `TemplateCompilationStarted`, `TemplateCompiled`, `TemplateRenderStarted`, `TemplateRendered` |
-| Render telemetry | PSR-3 `LoggerInterface` | `new EngineOptions(logger: $logger)` logs `template.render`: `debug` on cache hits, `warning` above the slow threshold, `info` otherwise |
-| Source cache | PSR-16 `CacheInterface` | `CachedLoader` |
-| Extra AST passes | `Contract\Processor\Processor` | `new EngineOptions(astProcessor: $pipeline)`; the result must be a `TemplateNode` (`TM_7043`) |
-| Container wiring | `Contract\DI\ServiceProvider` | `TemplateServiceProvider` binds `TemplateEngine`, `Contract\Engine` and `CompileCommand` in `register()` |
-| Error mapping | `Contract\Exception\*` families | see [Error Handling](#error-handling) |
-
-Translation, validation of domain objects and class discovery have no contract yet, so the application composes them at its edge instead of this package depending on sibling components:
-
-```php
-$engine->addFilter('trans', static fn(?string $key): string => $translator->translate((string) $key));
-```
-
-## Error Handling
-
-Every exception implements `TemplateException` (a `Contract\Exception\ExceptionInterface`) and extends the kariricode/exception base of exactly one contract family, so an edge maps it without knowing this package (ADR-011). `$e->errorCode` is its `TmCode` case and `getCode()` the integer:
-
-| Family | Exceptions | Typical HTTP mapping |
-|---|---|---|
-| `NotFound` | `TemplateNotFoundException` (7001) | 404 |
-| `Validation` | `InvalidTemplateNameException` (7002), `UnsupportedFormatException` (7003), `SecurityException` (7030–7034) | 422 |
-| `Configuration` | compile errors (7010–7019, 7070–7071), `ExtensionException` (7040–7043), `ComponentException` (7050–7052) | 500 |
-| `Runtime` | `RenderException` (7020–7023), `CacheException` (7060) | 500 / 503 |
-
-Messages carry the code, template name and line, but never the rejected value (E-047); the rejected identifier is available as `$e->subject`. Compile errors are `Configuration` because templates usually ship with the application; when templates are user input (sandbox), map `CompilationException` to 422 at your edge. The full table is in [CONTRIBUTING.md](CONTRIBUTING.md#error-code-allocation-70007099).
 
 ## Architecture
 
@@ -285,7 +288,41 @@ TemplateEngine ─► Loader (File | Array | Chain | Cached[PSR-16]) ─► Temp
       └─► LifecycleEvents (PSR-14) · RenderLog (PSR-3)
 ```
 
-## ARFA 1.3 and Spec V4.3.3 Compliance
+## Ecosystem
+
+Every coupling goes through `kariricode/contract` or a PSR interface (Spec V4.3.3 §31, ADR-009):
+
+| Concern | Interface | How to use it |
+|---|---|---|
+| Lifecycle events | PSR-14 `EventDispatcherInterface` | `new EngineOptions(events: $dispatcher)` dispatches `TemplateCompilationStarted`, `TemplateCompiled`, `TemplateRenderStarted`, `TemplateRendered` |
+| Render telemetry | PSR-3 `LoggerInterface` | `new EngineOptions(logger: $logger)` logs `template.render`: `debug` on cache hits, `warning` above the slow threshold, `info` otherwise |
+| Source cache | PSR-16 `CacheInterface` | `CachedLoader` |
+| Extra AST passes | `Contract\Processor\Processor` | `new EngineOptions(astProcessor: $pipeline)`; the result must be a `TemplateNode` (`TM_7043`) |
+| Container wiring | `Contract\DI\ServiceProvider` | `TemplateServiceProvider` binds `TemplateEngine`, `Contract\Engine` and `CompileCommand` in `register()` |
+| Error mapping | `Contract\Exception\*` families | see [Error Handling](#errors) |
+
+Translation, validation of domain objects and class discovery have no contract yet, so the application composes them at its edge instead of this package depending on sibling components:
+
+```php
+$engine->addFilter('trans', static fn(?string $key): string => $translator->translate((string) $key));
+```
+
+## Errors
+
+Every exception implements `TemplateException` (a `Contract\Exception\ExceptionInterface`) and extends the kariricode/exception base of exactly one contract family, so an edge maps it without knowing this package (ADR-011). `$e->errorCode` is its `TmCode` case and `getCode()` the integer:
+
+| Family | Exceptions | Typical HTTP mapping |
+|---|---|---|
+| `NotFound` | `TemplateNotFoundException` (7001) | 404 |
+| `Validation` | `InvalidTemplateNameException` (7002), `UnsupportedFormatException` (7003), `SecurityException` (7030–7034) | 422 |
+| `Configuration` | compile errors (7010–7019, 7070–7071), `ExtensionException` (7040–7043), `ComponentException` (7050–7052) | 500 |
+| `Runtime` | `RenderException` (7020–7023), `CacheException` (7060) | 500 / 503 |
+
+Messages carry the code, template name and line, but never the rejected value (E-047); the rejected identifier is available as `$e->subject`. Compile errors are `Configuration` because templates usually ship with the application; when templates are user input (sandbox), map `CompilationException` to 422 at your edge. The full table is in [CONTRIBUTING.md](CONTRIBUTING.md#error-code-allocation-70007099).
+
+## Conformance
+
+### ARFA 1.3 and Spec V4.3.3 compliance
 
 | Principle | Implementation |
 |---|---|
@@ -296,7 +333,7 @@ TemplateEngine ─► Loader (File | Array | Chain | Cached[PSR-16]) ─► Temp
 
 Declared in `composer.json` as `extra.kariricode` = ARFA 1.3 level 1, ASVS 5.0 level 2, Spec 4.3.3. Compliance is measured by tools, not asserted: `composer check` runs, through KaririCode Devkit (ADR-010), PER-CS, PHPStan (max, with the cognitive-complexity rule), Psalm (level 1), the complexity budgets, the tests with the 27-rule conformance suite, and mutation testing; `composer security` audits both locks and scans for secrets — see [QD-V433-COMPLIANCE](docs/quality/QD-V433-COMPLIANCE.md).
 
-## Metrics
+### Metrics
 
 | Metric | Value |
 |---|---:|
@@ -327,6 +364,25 @@ composer security    # validate, audit of both locks, secret scan
 composer sbom        # CycloneDX 1.5 to sbom.cdx.json
 ```
 
+The ASVS 5.0 requirements, one by one, with the tests behind them:
+[SECURITY.md](SECURITY.md#asvs-50-requirement-map).
+
+## Development
+
+The tools come from
+[KaririCode Devkit](https://github.com/KaririCode-PHP/devkit) (`kcode`); nothing
+is in `require-dev`.
+
+```bash
+composer install   # the runtime dependencies
+kcode init         # the toolchain pinned in devkit.php, into .kcode/
+composer check     # every gate: style, static analysis, complexity, tests, mutation
+composer test      # the test suites
+composer mutation  # mutation testing
+composer security  # Composer audit and the secret scan
+composer sbom      # CycloneDX SBOM
+```
+
 ## Documentation
 
 | Document | Description |
@@ -347,6 +403,22 @@ composer sbom        # CycloneDX 1.5 to sbom.cdx.json
 | [Deep Review R2](docs/quality/DEEP-REVIEW-R2.md) | Findings, fixes and regression tests |
 | [SECURITY](SECURITY.md) · [CONTRIBUTING](CONTRIBUTING.md) · [CHANGELOG](CHANGELOG.md) | Threat model · rules, gates, error codes · release notes |
 
+## Security
+
+Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes;
+please do not open a public issue.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the setup and the code rules.
+Questions and bug reports go to
+[GitHub issues](https://github.com/KaririCode-PHP/template/issues); pull
+requests must pass `composer check`.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
+
 ## License
 
-MIT — Copyright (c) 2026 GrowthCode. See [LICENSE](LICENSE).
+[MIT](LICENSE) © GrowthCode
