@@ -431,7 +431,7 @@ final class Rules
             $failures[] = 'extra.kariricode.asvs {version, level}';
         }
 
-        if (($k['spec'] ?? null) !== '4.3.3') {
+        if (($k['spec'] ?? null) !== '4.6.0') {
             $failures[] = 'extra.kariricode.spec = "4.3.3"';
         }
 
