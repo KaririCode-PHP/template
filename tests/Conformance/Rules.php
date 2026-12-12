@@ -524,8 +524,12 @@ final class Rules
         $readme = (string) @file_get_contents(self::ROOT . '/README.md');
         $contributing = (string) @file_get_contents(self::ROOT . '/CONTRIBUTING.md');
 
-        if (!str_contains($readme, 'Part of the KaririCode Framework')) {
-            $failures[] = 'README: "Part of the KaririCode Framework"';
+        // The KaririCode README standard: its fixed sections, in this order, around the package's own.
+        preg_match_all('/^## (.+)$/m', $readme, $headings);
+        $standard = ['Contents', 'Requirements', 'Installation', 'Usage', 'Conformance', 'Development', 'Documentation', 'Security', 'Contributing', 'Changelog', 'License'];
+
+        if (array_values(array_intersect($headings[1], $standard)) !== $standard) {
+            $failures[] = 'README: the sections of the KaririCode README standard, in order';
         }
 
         if (!str_contains($contributing, '7000') || !str_contains($contributing, '7099')) {
