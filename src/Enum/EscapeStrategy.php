@@ -22,6 +22,8 @@ namespace KaririCode\Template\Enum;
  * Spec V4.3.3 §10 (Enums, E-003): pure enum for an internal choice.
  *
  * @see https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
+ *
+ * @api
  */
 enum EscapeStrategy
 {

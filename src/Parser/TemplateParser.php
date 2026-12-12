@@ -57,6 +57,8 @@ use KaririCode\Template\Lexer\TokenType;
  * Spec V4.3.3 §28 #13 (Fail Fast): every failure is a coded, line-accurate exception.
  *
  * @see https://twig.symfony.com/doc/3.x/tags/index.html
+ *
+ * @api
  */
 final class TemplateParser
 {

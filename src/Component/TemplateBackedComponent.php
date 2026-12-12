@@ -32,6 +32,8 @@ use KaririCode\Template\Contract\Component;
  * Spec V4.3.3 §28 #12 (Composition over Inheritance, max 2 levels): the renderer closure is injected.
  *
  * @see https://laravel.com/docs/blade#anonymous-components
+ *
+ * @api
  */
 final class TemplateBackedComponent implements Component
 {

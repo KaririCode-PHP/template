@@ -41,6 +41,8 @@ use KaririCode\Template\ValueObject\TemplateSource;
  * Spec V4.3.3 §28 #13 (Fail Fast): exit code 1 when any template fails, each failure with its TM code.
  *
  * @see \KaririCode\Template\Compiler\TemplateCompiler
+ *
+ * @api
  */
 final class CompileCommand
 {

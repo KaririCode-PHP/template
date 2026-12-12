@@ -40,6 +40,8 @@ use KaririCode\Template\ValueObject\SafeString;
  * Spec V4.3.3 §9 (Serialization, E-001): reads public properties at the boundary; DPOs need no toArray().
  *
  * @see https://www.php.net/manual/en/class.reflectionproperty.php
+ *
+ * @api
  */
 final class DpoContextAdapter
 {

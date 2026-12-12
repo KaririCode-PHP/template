@@ -31,6 +31,8 @@ use KaririCode\Exception\NotFoundException;
  * Spec V4.3.3 §8.4 (Exception Families): NotFound family.
  *
  * @see \KaririCode\Template\Contract\Loader
+ *
+ * @api
  */
 final class TemplateNotFoundException extends NotFoundException implements TemplateException
 {

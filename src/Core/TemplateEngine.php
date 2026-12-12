@@ -55,6 +55,8 @@ use KaririCode\Template\ValueObject\TemplateSource;
  * Spec V4.3.3 §31 (Ecosystem): integrations typed against PSR-3, PSR-14 and kariricode/contract.
  *
  * @see \KaririCode\Template\Compiler\TemplateCompiler
+ *
+ * @api
  */
 final class TemplateEngine implements Engine
 {

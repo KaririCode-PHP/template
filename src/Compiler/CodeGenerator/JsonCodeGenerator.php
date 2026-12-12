@@ -26,6 +26,8 @@ use KaririCode\Template\Enum\EscapeStrategy;
  * Spec V4.3.3 §28 #1 (Single Responsibility): output hooks only; control flow lives in AbstractCodeGenerator.
  *
  * @see https://www.rfc-editor.org/rfc/rfc8259
+ *
+ * @api
  */
 final class JsonCodeGenerator extends AbstractCodeGenerator
 {

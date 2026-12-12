@@ -26,6 +26,8 @@ use KaririCode\Contract\SerializableData;
  * Spec V4.3.3 §9 (Serialization, E-001): SerializableData marker, no toArray().
  *
  * @see https://www.php-fig.org/psr/psr-14/
+ *
+ * @api
  */
 final readonly class TemplateRenderStarted implements SerializableData
 {

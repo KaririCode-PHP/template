@@ -39,6 +39,8 @@ namespace KaririCode\Template\Enum;
  * Spec V4.3.3 §10 (Enums, E-003): pure enum for an internal choice.
  *
  * @see https://html.spec.whatwg.org/multipage/parsing.html#tokenization
+ *
+ * @api
  */
 enum HtmlContext
 {

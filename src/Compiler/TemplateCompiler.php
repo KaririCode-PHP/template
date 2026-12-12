@@ -69,6 +69,8 @@ use KaririCode\Template\ValueObject\TemplateSource;
  * Spec V4.3.3 §28 #13 (Fail Fast): failures carry the template name and line.
  *
  * @see https://twig.symfony.com/doc/3.x/tags/extends.html
+ *
+ * @api
  */
 final class TemplateCompiler implements Compiler
 {

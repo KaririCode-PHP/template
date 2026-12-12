@@ -28,6 +28,8 @@ use KaririCode\Template\Enum\NodeKind;
  * Spec V4.3.3 §5.2 (Value Object, E-008): structural value type of the template AST.
  *
  * @see \KaririCode\Template\Parser\TemplateParser
+ *
+ * @api
  */
 final readonly class TemplateNode extends Node
 {

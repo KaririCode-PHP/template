@@ -25,6 +25,8 @@ namespace KaririCode\Template\Exception;
  * Spec V4.3.3 §28 #13 (Fail Fast): one named factory per failure mode.
  *
  * @see \KaririCode\Template\Lexer\TemplateLexer
+ *
+ * @api
  */
 final class TokenizationException extends CompilationException
 {

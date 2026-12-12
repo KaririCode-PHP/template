@@ -28,6 +28,8 @@ namespace KaririCode\Template\Enum;
  * Spec V4.3.3 §10 (Enums, E-003): backed: values arrive from loaders and configuration; unknown ones fail with TM_7003.
  *
  * @see \KaririCode\Template\Compiler\TemplateCompiler
+ *
+ * @api
  */
 enum FormatType: string
 {

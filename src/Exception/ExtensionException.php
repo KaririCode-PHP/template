@@ -28,6 +28,8 @@ use KaririCode\Exception\ConfigurationException;
  * Spec V4.3.3 §8.4 (Exception Families): Configuration family.
  *
  * @see \KaririCode\Template\Extension\ExtensionRegistry
+ *
+ * @api
  */
 final class ExtensionException extends ConfigurationException implements TemplateException
 {

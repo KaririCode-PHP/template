@@ -31,6 +31,8 @@ use KaririCode\Exception\RuntimeException;
  * Spec V4.3.3 §8.4 (Exception Families): Runtime family.
  *
  * @see \KaririCode\Template\Renderer\TemplateRuntime
+ *
+ * @api
  */
 final class RenderException extends RuntimeException implements TemplateException
 {

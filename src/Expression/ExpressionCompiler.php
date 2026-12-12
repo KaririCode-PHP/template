@@ -38,6 +38,8 @@ use KaririCode\Template\Lexer\TokenType;
  * Spec V4.3.3 §28 #13 (Fail Fast): invalid expressions fail at compile time with line info.
  *
  * @see https://twig.symfony.com/doc/3.x/templates.html#expressions
+ *
+ * @api
  */
 final class ExpressionCompiler
 {

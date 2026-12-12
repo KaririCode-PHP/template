@@ -34,6 +34,8 @@ use KaririCode\Template\ValueObject\RenderResult;
  * Spec V4.3.3 §28 #6 (Don't Repeat Yourself): delegates execution to TemplateRuntime.
  *
  * @see https://www.php.net/manual/en/language.generators.overview.php
+ *
+ * @api
  */
 final class StreamRenderer implements Renderer
 {

@@ -40,6 +40,8 @@ use Psr\SimpleCache\CacheInterface;
  * Spec V4.3.3 §31 (Ecosystem): cache between packages goes through PSR-16.
  *
  * @see https://www.php-fig.org/psr/psr-16/
+ *
+ * @api
  */
 final class CachedLoader implements Loader
 {

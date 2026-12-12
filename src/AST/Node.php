@@ -30,6 +30,8 @@ use KaririCode\Template\Enum\NodeKind;
  * Spec V4.3.3 §5.2 (Value Object, E-008): structural value type without identity or behaviour.
  *
  * @see \KaririCode\Template\AST\Visitor\AbstractAstVisitor
+ *
+ * @api
  */
 abstract readonly class Node
 {

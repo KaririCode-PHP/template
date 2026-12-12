@@ -45,6 +45,8 @@ use KaririCode\Template\AST\Node\TemplateNode;
  * Spec V4.3.3 §28 #12 (Composition over Inheritance, max 2 levels): one level below AbstractAstVisitor.
  *
  * @see \KaririCode\Template\AST\Visitor\AbstractAstVisitor
+ *
+ * @api
  */
 abstract class AbstractAstTransformer extends AbstractAstVisitor
 {

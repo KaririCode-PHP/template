@@ -38,6 +38,8 @@ use Psr\Log\LoggerInterface;
  * Spec V4.3.3 §13 (Complexity Budgets): Parameter Object replacing a ten-argument constructor.
  *
  * @see \KaririCode\Template\Core\TemplateEngine
+ *
+ * @api
  */
 final readonly class EngineOptions
 {

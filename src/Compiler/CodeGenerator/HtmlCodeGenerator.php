@@ -38,6 +38,8 @@ use KaririCode\Template\Security\EscaperService;
  * Spec V4.3.3 §28 #1 (Single Responsibility): output hooks only; control flow lives in AbstractCodeGenerator.
  *
  * @see https://latte.nette.org/en/safety-first#toc-context-aware-escaping
+ *
+ * @api
  */
 final class HtmlCodeGenerator extends AbstractCodeGenerator
 {

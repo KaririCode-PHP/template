@@ -41,6 +41,8 @@ use KaririCode\Exception\ErrorCode;
  * Spec V4.3.3 §8.4 (Exception Families): codes from the registry block of kariricode/exception (ADR-011).
  *
  * @see https://github.com/KaririCode-PHP/exception/blob/main/CODE-BLOCKS.md
+ *
+ * @api
  */
 enum TmCode: int implements ErrorCode
 {

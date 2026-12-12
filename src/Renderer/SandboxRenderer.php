@@ -37,6 +37,8 @@ use KaririCode\Template\ValueObject\RenderResult;
  * Spec V4.3.3 §28 #13 (Fail Fast): policy evaluated before execution — no partial output.
  *
  * @see https://twig.symfony.com/doc/3.x/sandbox.html
+ *
+ * @api
  */
 final class SandboxRenderer implements Renderer
 {

@@ -37,6 +37,8 @@ use KaririCode\Template\Exception\TokenizationException;
  * Spec V4.3.3 §28 #1 (Single Responsibility): tokenizing only.
  *
  * @see https://twig.symfony.com/doc/3.x/templates.html#whitespace-control
+ *
+ * @api
  */
 final class TemplateLexer
 {

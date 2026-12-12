@@ -33,6 +33,8 @@ use KaririCode\Template\ValueObject\TemplateSource;
  * Spec V4.3.3 §28 #2 (Open/Closed): new sources are added without touching the engine.
  *
  * @see \KaririCode\Template\Contract\Loader
+ *
+ * @api
  */
 final class ChainLoader implements Loader, TemplateCatalog
 {

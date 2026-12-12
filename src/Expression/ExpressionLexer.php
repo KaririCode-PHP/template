@@ -31,6 +31,8 @@ use KaririCode\Template\Lexer\TokenType;
  * Spec V4.3.3 §28 #1 (Single Responsibility): tokenizing only; no state survives between calls.
  *
  * @see https://twig.symfony.com/doc/3.x/templates.html#expressions
+ *
+ * @api
  */
 final class ExpressionLexer
 {

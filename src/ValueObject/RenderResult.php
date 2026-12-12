@@ -30,6 +30,8 @@ use KaririCode\Template\Enum\FormatType;
  * Spec V4.3.3 §11 (Property Hooks, E-007, E-040): `mimeType` is a computed get hook; class shape per the E-002 erratum.
  *
  * @see https://www.iana.org/assignments/media-types/media-types.xhtml
+ *
+ * @api
  */
 final class RenderResult implements \Stringable
 {

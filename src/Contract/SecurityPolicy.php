@@ -29,6 +29,8 @@ use KaririCode\Template\ValueObject\CompilationResult;
  * Spec V4.3.3 §18 (Prohibited Antipatterns): contract named by role, without an `Interface` suffix.
  *
  * @see https://twig.symfony.com/doc/3.x/sandbox.html
+ *
+ * @api
  */
 interface SecurityPolicy
 {

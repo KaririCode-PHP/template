@@ -32,6 +32,8 @@ use KaririCode\Template\AST\Visitor\AbstractAstTransformer;
  * Spec V4.3.3 §28 #7 (Keep It Simple): behaviour-preserving removals only.
  *
  * @see https://en.wikipedia.org/wiki/Dead-code_elimination
+ *
+ * @api
  */
 final class DeadCodeOptimizer extends AbstractAstTransformer
 {

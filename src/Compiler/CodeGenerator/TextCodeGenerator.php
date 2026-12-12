@@ -23,6 +23,8 @@ use KaririCode\Template\Enum\EscapeStrategy;
  * Spec V4.3.3 §28 #1 (Single Responsibility): output hooks only; control flow lives in AbstractCodeGenerator.
  *
  * @see https://www.rfc-editor.org/rfc/rfc2046#section-4.1
+ *
+ * @api
  */
 final class TextCodeGenerator extends AbstractCodeGenerator
 {

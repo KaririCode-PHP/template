@@ -42,6 +42,8 @@ use KaririCode\Contract\Exception\ExceptionInterface;
  * Spec V4.3.3 §8.4 (Exception Families): one family per exception; messages without rejected values (E-047).
  *
  * @see https://www.rfc-editor.org/rfc/rfc9110#name-status-codes
+ *
+ * @api
  */
 interface TemplateException extends ExceptionInterface
 {
