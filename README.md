@@ -66,6 +66,7 @@ Requirements: PHP 8.4+, `ext-mbstring`, `ext-ctype`, `kariricode/contract` ^2.11
 ## Usage
 
 ```php
+// illustrative — reads templates from your templates/ directory
 use KaririCode\Template\Core\EngineOptions;
 use KaririCode\Template\Core\TemplateEngine;
 use KaririCode\Template\Enum\CacheStrategy;
@@ -203,6 +204,7 @@ with `{!! !!}` are not analysed (see ADR-005 *Limits*).
 <x-alert type="warning" :count="errors|length">Check the form<x-slot name="footer">Contact support</x-slot></x-alert>
 ```
 ```php
+// illustrative — uses the engine of the quickstart
 $engine->addComponentTemplate('alert', 'ui/alert', new ComponentDefinition('alert', [
     'type'  => ['type' => 'string', 'required' => true],
     'count' => ['type' => 'int', 'default' => 0],
@@ -223,6 +225,7 @@ With `ui/alert` = `<div class="alert alert-{{ type }}">{{ slot("default") }} ({{
 ## DPO integration
 
 ```php
+// illustrative — a fragment of the DPO integration; needs the attribute and adapter imports of src/Integration
 final class UserView
 {
     #[TemplateVar(alias: 'displayName')] public string $name = 'Ana';
@@ -305,6 +308,7 @@ Every coupling goes through `kariricode/contract` or a PSR interface (Spec V4.3.
 Translation, validation of domain objects and class discovery have no contract yet, so the application composes them at its edge instead of this package depending on sibling components:
 
 ```php
+// illustrative — uses the engine of the quickstart
 $engine->addFilter('trans', static fn(?string $key): string => $translator->translate((string) $key));
 ```
 
