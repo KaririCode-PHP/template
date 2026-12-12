@@ -24,6 +24,8 @@ use KaririCode\Template\ValueObject\SafeString;
  * Spec V4.3.3 §28 #1 (Single Responsibility): output hooks only; control flow lives in AbstractCodeGenerator.
  *
  * @see https://www.w3.org/TR/xml/#syntax
+ *
+ * @api
  */
 final class XmlCodeGenerator extends AbstractCodeGenerator
 {

@@ -29,6 +29,8 @@ use KaririCode\Template\ValueObject\TemplateName;
  * Spec V4.3.3 §18 (Prohibited Antipatterns): contract named by role, without an `Interface` suffix.
  *
  * @see \KaririCode\Template\Core\TemplateEngine
+ *
+ * @api
  */
 interface Engine
 {

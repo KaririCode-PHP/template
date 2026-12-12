@@ -34,6 +34,8 @@ use KaririCode\Template\Exception\RenderException;
  * Spec V4.3.3 §5.2 (Value Object, E-004): named constructor `of()`; derived contexts re-validated.
  *
  * @see \KaririCode\Template\Context\ContextSchema
+ *
+ * @api
  */
 final readonly class TemplateContext
 {

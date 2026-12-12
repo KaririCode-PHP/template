@@ -28,6 +28,8 @@ namespace KaririCode\Template\Context;
  * Spec V4.3.3 §5.2 (Value Object, E-008): declarative validation; failures raise TM_7021.
  *
  * @see \KaririCode\Template\Context\TemplateContext
+ *
+ * @api
  */
 final readonly class ContextSchema
 {

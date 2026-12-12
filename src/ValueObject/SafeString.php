@@ -25,6 +25,8 @@ namespace KaririCode\Template\ValueObject;
  * Spec V4.3.3 §5.2 (Value Object, E-008): equality by value.
  *
  * @see https://twig.symfony.com/doc/3.x/api.html#markup
+ *
+ * @api
  */
 final readonly class SafeString implements \Stringable
 {

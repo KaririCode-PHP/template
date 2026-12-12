@@ -34,6 +34,8 @@ use KaririCode\Template\ValueObject\SourcePosition;
  * Spec V4.3.3 §8.4 (Exception Families): Configuration family; subclasses inherit it.
  *
  * @see \KaririCode\Template\Compiler\TemplateCompiler
+ *
+ * @api
  */
 class CompilationException extends ConfigurationException implements TemplateException
 {

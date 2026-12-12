@@ -48,6 +48,8 @@ use League\CommonMark\CommonMarkConverter;
  * Spec V4.3.3 §28 #11 (Immutability by Default): pure closures, no shared mutable state.
  *
  * @see https://twig.symfony.com/doc/3.x/filters/index.html
+ *
+ * @api
  */
 final class CoreExtension implements Extension
 {

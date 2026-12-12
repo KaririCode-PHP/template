@@ -29,6 +29,8 @@ use KaririCode\Template\Exception\ExtensionException;
  * Spec V4.3.3 §28 #13 (Fail Fast): names validated at compile time (TM_7017, TM_7018).
  *
  * @see \KaririCode\Template\Expression\ExpressionCompiler
+ *
+ * @api
  */
 final class ExtensionRegistry
 {

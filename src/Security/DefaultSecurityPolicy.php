@@ -35,6 +35,8 @@ use KaririCode\Template\ValueObject\CompilationResult;
  * Spec V4.3.3 §28 #13 (Fail Fast): deny by default; every rejection is a coded SecurityException.
  *
  * @see https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html#allow-list-vs-block-list
+ *
+ * @api
  */
 final class DefaultSecurityPolicy implements SecurityPolicy
 {

@@ -25,6 +25,8 @@ namespace KaririCode\Template\Enum;
  * Spec V4.3.3 §10 (Enums, E-003): pure enum for an internal choice.
  *
  * @see \KaririCode\Template\Renderer\SandboxRenderer
+ *
+ * @api
  */
 enum RenderMode
 {

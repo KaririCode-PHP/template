@@ -24,6 +24,8 @@ use KaririCode\Exception\ValidationException;
  * Spec V4.3.3 §8.4 (Exception Families): Validation family.
  *
  * @see https://owasp.org/www-community/attacks/Path_Traversal
+ *
+ * @api
  */
 final class InvalidTemplateNameException extends ValidationException implements TemplateException
 {

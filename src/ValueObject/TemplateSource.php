@@ -30,6 +30,8 @@ use KaririCode\Template\Exception\TemplateNotFoundException;
  * Spec V4.3.3 §11 (Property Hooks, E-007, E-040): computed get hook on a non-readonly class.
  *
  * @see https://www.php.net/manual/en/language.oop5.property-hooks.php
+ *
+ * @api
  */
 final class TemplateSource
 {

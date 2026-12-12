@@ -29,6 +29,8 @@ use KaririCode\Template\Exception\ComponentException;
  * Spec V4.3.3 §5.2 (Value Object, E-008): props validated before every render.
  *
  * @see \KaririCode\Template\Component\ComponentRegistry
+ *
+ * @api
  */
 final readonly class ComponentDefinition
 {

@@ -42,6 +42,8 @@ namespace KaririCode\Template\Attribute;
  * Spec V4.3.3 §5.1 (DPO): opt-in export; `raw` wraps strings in SafeString.
  *
  * @see \KaririCode\Template\Context\DpoContextAdapter
+ *
+ * @api
  */
 #[\Attribute(\Attribute::TARGET_PROPERTY)]
 final readonly class TemplateVar

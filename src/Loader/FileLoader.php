@@ -31,6 +31,8 @@ use KaririCode\Template\ValueObject\TemplateSource;
  * Spec V4.3.3 §28 #13 (Fail Fast): traversal rejected by TemplateName before any filesystem access.
  *
  * @see https://owasp.org/www-community/attacks/Path_Traversal
+ *
+ * @api
  */
 final class FileLoader implements Loader, TemplateCatalog
 {

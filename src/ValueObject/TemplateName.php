@@ -27,6 +27,8 @@ use KaririCode\Template\Exception\InvalidTemplateNameException;
  * Spec V4.3.3 §5.2 (Value Object, E-004): private constructor plus named constructor `of()`.
  *
  * @see https://owasp.org/www-community/attacks/Path_Traversal
+ *
+ * @api
  */
 final readonly class TemplateName implements \Stringable
 {

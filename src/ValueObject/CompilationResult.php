@@ -30,6 +30,8 @@ use KaririCode\Template\Enum\FormatType;
  * when it builds the result.
  *
  * @see \KaririCode\Template\Contract\SecurityPolicy
+ *
+ * @api
  */
 final readonly class CompilationResult
 {

@@ -29,6 +29,8 @@ namespace KaririCode\Template\Exception;
  * Spec V4.3.3 §28 #13 (Fail Fast): one named factory per failure mode.
  *
  * @see https://twig.symfony.com/doc/3.x/api.html#exceptions
+ *
+ * @api
  */
 final class SyntaxException extends CompilationException
 {

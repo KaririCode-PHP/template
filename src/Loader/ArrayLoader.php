@@ -30,6 +30,8 @@ use KaririCode\Template\ValueObject\TemplateSource;
  * Spec V4.3.3 §28 #7 (Keep It Simple): for tests and overrides.
  *
  * @see \KaririCode\Template\Contract\Loader
+ *
+ * @api
  */
 final class ArrayLoader implements Loader, TemplateCatalog
 {

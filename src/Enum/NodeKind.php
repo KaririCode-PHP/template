@@ -23,6 +23,8 @@ namespace KaririCode\Template\Enum;
  * Spec V4.3.3 §10 (Enums, E-003): pure enum: the kind never leaves the process.
  *
  * @see \KaririCode\Template\AST\Node
+ *
+ * @api
  */
 enum NodeKind
 {

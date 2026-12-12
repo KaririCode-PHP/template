@@ -54,6 +54,8 @@ use KaririCode\Template\AST\Node\VariableNode;
  * Spec V4.3.3 §28 #2 (Open/Closed): extended by overriding precisely typed visit methods.
  *
  * @see https://refactoring.guru/design-patterns/visitor
+ *
+ * @api
  */
 abstract class AbstractAstVisitor
 {

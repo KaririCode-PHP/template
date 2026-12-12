@@ -41,6 +41,8 @@ use KaririCode\Template\ValueObject\CompilationResult;
  * Spec V4.3.3 §28 #6 (Don't Repeat Yourself): single execution path shared by every Renderer.
  *
  * @see https://www.php.net/manual/en/function.ob-get-level.php
+ *
+ * @api
  */
 final class TemplateRuntime
 {

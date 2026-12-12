@@ -33,6 +33,8 @@ use KaririCode\Exception\ValidationException;
  * Spec V4.3.3 §8.4 (Exception Families): Validation family.
  *
  * @see https://twig.symfony.com/doc/3.x/sandbox.html
+ *
+ * @api
  */
 final class SecurityException extends ValidationException implements TemplateException
 {

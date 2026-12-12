@@ -54,6 +54,8 @@ use KaririCode\Template\ValueObject\SafeString;
  * Spec V4.3.3 §28 #12 (Composition over Inheritance, max 2 levels): template method; generators sit one level below.
  *
  * @see https://twig.symfony.com/doc/3.x/tags/for.html#the-loop-variable
+ *
+ * @api
  */
 abstract class AbstractCodeGenerator extends AbstractAstVisitor
 {

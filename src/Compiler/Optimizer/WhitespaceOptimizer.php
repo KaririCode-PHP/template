@@ -29,6 +29,8 @@ use KaririCode\Template\AST\Visitor\AbstractAstTransformer;
  * Spec V4.3.3 §28 #7 (Keep It Simple): collapses indentation only, never inside <pre>/<textarea>.
  *
  * @see https://html.spec.whatwg.org/multipage/dom.html#inter-element-whitespace
+ *
+ * @api
  */
 final class WhitespaceOptimizer extends AbstractAstTransformer
 {

@@ -30,6 +30,8 @@ use KaririCode\Template\Exception\ComponentException;
  * Spec V4.3.3 §28 #13 (Fail Fast): props validated before delegation; codes 7050–7059.
  *
  * @see https://laravel.com/docs/blade#components
+ *
+ * @api
  */
 final class ComponentRegistry
 {

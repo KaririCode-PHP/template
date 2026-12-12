@@ -31,6 +31,8 @@ use KaririCode\Template\AST\Visitor\AbstractAstTransformer;
  * Spec V4.3.3 §28 #7 (Keep It Simple): eval() confined to a whitelisted numeric grammar.
  *
  * @see https://en.wikipedia.org/wiki/Constant_folding
+ *
+ * @api
  */
 final class ConstantFoldingOptimizer extends AbstractAstTransformer
 {

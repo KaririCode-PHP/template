@@ -27,6 +27,8 @@ use KaririCode\Exception\RuntimeException;
  * Spec V4.3.3 §8.4 (Exception Families): Runtime family.
  *
  * @see \KaririCode\Template\Loader\CachedLoader
+ *
+ * @api
  */
 final class CacheException extends RuntimeException implements TemplateException
 {

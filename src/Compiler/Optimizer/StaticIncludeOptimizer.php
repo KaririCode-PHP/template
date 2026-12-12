@@ -36,6 +36,8 @@ use KaririCode\Template\Expression\ExpressionCompiler;
  * Spec V4.3.3 §28 #1 (Single Responsibility): inlining only; dependency hashing stays in TemplateCompiler.
  *
  * @see \KaririCode\Template\Compiler\TemplateCompiler
+ *
+ * @api
  */
 final class StaticIncludeOptimizer extends AbstractAstTransformer
 {

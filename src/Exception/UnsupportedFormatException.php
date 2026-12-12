@@ -24,6 +24,8 @@ use KaririCode\Exception\ValidationException;
  * Spec V4.3.3 §8.4 (Exception Families): Validation family.
  *
  * @see \KaririCode\Template\Enum\FormatType
+ *
+ * @api
  */
 final class UnsupportedFormatException extends ValidationException implements TemplateException
 {

@@ -26,6 +26,8 @@ namespace KaririCode\Template\Lexer;
  * Spec V4.3.3 §5.2 (Value Object, E-008): compared by value, not identity.
  *
  * @see \KaririCode\Template\Lexer\TemplateLexer
+ *
+ * @api
  */
 final readonly class Token
 {

@@ -25,6 +25,8 @@ namespace KaririCode\Template\ValueObject;
  * Spec V4.3.3 §5.2 (Value Object, E-008): immutable diagnostic location.
  *
  * @see \KaririCode\Template\Exception\CompilationException
+ *
+ * @api
  */
 final readonly class SourcePosition
 {

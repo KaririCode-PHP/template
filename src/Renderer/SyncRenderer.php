@@ -28,6 +28,8 @@ use KaririCode\Template\ValueObject\RenderResult;
  * Spec V4.3.3 §28 #6 (Don't Repeat Yourself): delegates execution to TemplateRuntime.
  *
  * @see \KaririCode\Template\Renderer\TemplateRuntime
+ *
+ * @api
  */
 final class SyncRenderer implements Renderer
 {

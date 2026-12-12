@@ -46,6 +46,8 @@ use KaririCode\Template\ValueObject\SafeString;
  * Spec V4.3.3 §28 #14 (Type Safety over Runtime Checks): code-point escaping, never byte-wise.
  *
  * @see https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
+ *
+ * @api
  */
 final class EscaperService
 {

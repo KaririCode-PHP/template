@@ -43,6 +43,8 @@ use Psr\SimpleCache\CacheInterface;
  * Spec V4.3.3 §31 (Ecosystem): implements kariricode/contract DI\ServiceProvider.
  *
  * @see \KaririCode\Contract\DI\ServiceProvider
+ *
+ * @api
  */
 final class TemplateServiceProvider implements ServiceProvider
 {

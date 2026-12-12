@@ -43,6 +43,8 @@ use KaririCode\Template\Enum\HtmlContext;
  * Spec V4.3.3 §28 #14 (Type Safety over Runtime Checks): contexts are resolved at compile time, not per render.
  *
  * @see https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
+ *
+ * @api
  */
 final class EscapeContextDetector
 {

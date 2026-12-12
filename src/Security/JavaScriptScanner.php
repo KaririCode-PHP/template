@@ -41,6 +41,8 @@ namespace KaririCode\Template\Security;
  * Spec V4.3.3 §28 #13 (Fail Fast): positions no escaper makes safe are found at compile time.
  *
  * @see https://go.googlesource.com/go/+/HEAD/src/html/template/js.go
+ *
+ * @api
  */
 final class JavaScriptScanner
 {
