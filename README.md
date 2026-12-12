@@ -24,6 +24,7 @@ Component-driven template engine with a closed expression language and context-a
 - [Caching](#caching)
 - [Architecture](#architecture)
 - [Ecosystem](#ecosystem)
+- [Limits](#limits)
 - [Errors](#errors)
 - [Conformance](#conformance)
 - [Compatibility](#compatibility)
@@ -312,6 +313,12 @@ Translation, validation of domain objects and class discovery have no contract y
 // illustrative — uses the engine of the quickstart
 $engine->addFilter('trans', static fn(?string $key): string => $translator->translate((string) $key));
 ```
+
+## Limits
+
+- Context-aware escaping sees only literal template text: dynamic tag or attribute names and markup emitted by `{!! !!}` are not analysed, and take the context of the surrounding text ([ADR-005](docs/adr/ADR-005-context-aware-escaping.md)).
+- Inside CSS, values are escaped but `url(...)` schemes are not validated ([ADR-005](docs/adr/ADR-005-context-aware-escaping.md)).
+- `CachedLoader` pays off only when `cacheKey()` is cheaper than `load()` ([ADR-003](docs/adr/ADR-003-content-hash-cache.md)).
 
 ## Errors
 
