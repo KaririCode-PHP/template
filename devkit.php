@@ -8,6 +8,7 @@ declare(strict_types=1);
 // league/commonmark is not a tool: the Markdown filter's tests need it, so it
 // stays in require-dev and resolves in the same tree as the runtime.
 return [
+    'quality_profile' => 'kariricode',
     'root_configs' => true,
     'tools' => [
         'phpunit' => '11.5.56',
