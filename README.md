@@ -22,9 +22,9 @@ Component-driven template engine with a closed expression language and context-a
 - [Multi-format output (ADR-004)](#multi-format-output-adr-004)
 - [Sandbox mode](#sandbox-mode)
 - [Caching](#caching)
+- [Limits](#limits)
 - [Architecture](#architecture)
 - [Ecosystem](#ecosystem)
-- [Limits](#limits)
 - [Errors](#errors)
 - [Conformance](#conformance)
 - [Compatibility](#compatibility)
@@ -277,6 +277,12 @@ Formats are `FormatType` cases in the API; strings from configuration are conver
 
 Keys are content hashes (xxh128), never mtimes (ADR-003). The compiled cache is in-memory per process; `template:compile` validates every template (CI gate) but cannot warm web workers. `CachedLoader` caches *sources* in any PSR-16 pool (`new CachedLoader($loader, $psr16, ttlSeconds: 3600)`), validated against the inner loader's content hash on every read; it only helps loaders whose `cacheKey()` is cheaper than `load()`.
 
+## Limits
+
+- Context-aware escaping sees only literal template text: dynamic tag or attribute names and markup emitted by `{!! !!}` are not analysed, and take the context of the surrounding text ([ADR-005](docs/adr/ADR-005-context-aware-escaping.md)).
+- Inside CSS, values are escaped but `url(...)` schemes are not validated ([ADR-005](docs/adr/ADR-005-context-aware-escaping.md)).
+- `CachedLoader` pays off only when `cacheKey()` is cheaper than `load()` ([ADR-003](docs/adr/ADR-003-content-hash-cache.md)).
+
 ## Architecture
 
 ```
@@ -314,12 +320,6 @@ Translation, validation of domain objects and class discovery have no contract y
 $engine->addFilter('trans', static fn(?string $key): string => $translator->translate((string) $key));
 ```
 
-## Limits
-
-- Context-aware escaping sees only literal template text: dynamic tag or attribute names and markup emitted by `{!! !!}` are not analysed, and take the context of the surrounding text ([ADR-005](docs/adr/ADR-005-context-aware-escaping.md)).
-- Inside CSS, values are escaped but `url(...)` schemes are not validated ([ADR-005](docs/adr/ADR-005-context-aware-escaping.md)).
-- `CachedLoader` pays off only when `cacheKey()` is cheaper than `load()` ([ADR-003](docs/adr/ADR-003-content-hash-cache.md)).
-
 ## Errors
 
 Every exception implements `TemplateException` (a `Contract\Exception\ExceptionInterface`) and extends the kariricode/exception base of exactly one contract family, so an edge maps it without knowing this package (ADR-011). `$e->errorCode` is its `TmCode` case and `getCode()` the integer:
@@ -337,7 +337,7 @@ Messages carry the code, template name and line, but never the rejected value (E
 
 This revision declares KaririCode Specification 4.6.0, ARFA 1.3 level 1 and ASVS 5.0 level 2 (`composer.json`, `extra.kariricode`). Its quality record, measured on the CI run of the revision, is [QD-V460-COMPLIANCE](docs/quality/QD-V460-COMPLIANCE.md); the records of earlier versions stay in [docs/quality](docs/quality).
 
-### ARFA 1.3 and Spec V4.3.3 compliance
+### ARFA 1.3 and Spec 4.6.0 compliance
 
 | Principle | Implementation |
 |---|---|
@@ -346,7 +346,7 @@ This revision declares KaririCode Specification 4.6.0, ARFA 1.3 level 1 and ASVS
 | P5 Continuous Observability | Typed PSR-14 events, PSR-3 telemetry with cache hits, coded exceptions with positions |
 | P2, P3 | Not claimed: Level 1 (structural) component — the Spec reserves them for Level 2 runtimes (E-009) |
 
-Declared in `composer.json` as `extra.kariricode` = ARFA 1.3 level 1, ASVS 5.0 level 2, Spec 4.3.3. Compliance is measured by tools, not asserted: `composer check` runs, through KaririCode Devkit (ADR-010), PER-CS, PHPStan (max, with the cognitive-complexity rule), Psalm (level 1), the complexity budgets, the tests with the 27-rule conformance suite, and mutation testing; `composer security` audits both locks and scans for secrets — see [QD-V433-COMPLIANCE](docs/quality/QD-V433-COMPLIANCE.md).
+Declared in `composer.json` as `extra.kariricode` = ARFA 1.3 level 1, ASVS 5.0 level 2, Spec 4.6.0. Compliance is measured by tools, not asserted: `composer check` runs, through KaririCode Devkit (ADR-010), PER-CS, PHPStan (max, with the cognitive-complexity rule), Psalm (level 1), the complexity budgets, the tests with the 27-rule conformance suite, and mutation testing; `composer security` audits both locks and scans for secrets — see [QD-V433-COMPLIANCE](docs/quality/QD-V433-COMPLIANCE.md).
 
 ### Metrics
 
@@ -373,7 +373,7 @@ Measured on PHP 8.4.28 with KaririCode Devkit 1.2.2 (2026-11-27); regenerate wit
 
 ```bash
 composer install     # the runtime dependencies, from composer.lock
-kcode init           # KaririCode Devkit 1.3.1: the toolchain pinned in devkit.php, into .kcode/
+kcode init           # KaririCode Devkit 1.8.0: the toolchain pinned in devkit.php, into .kcode/
 composer check       # style, PHPStan, Psalm, complexity, the three suites, mutation
 composer security    # validate, audit of both locks, secret scan
 composer sbom        # CycloneDX 1.5 to sbom.cdx.json
@@ -418,6 +418,7 @@ composer sbom      # CycloneDX SBOM
 | [ADR-009](docs/adr/ADR-009-contract-and-psr-coupling.md) | Ecosystem coupling through kariricode/contract and PSR interfaces |
 | [ADR-010](docs/adr/ADR-010-toolchain-through-kcode.md) | Quality gates through KaririCode Devkit, complexity and mutation gates |
 | [ADR-011](docs/adr/ADR-011-exceptions-on-the-family-bases.md) | Exceptions on the kariricode/exception bases, codes in TmCode |
+| [QD-V460-COMPLIANCE](docs/quality/QD-V460-COMPLIANCE.md) | the gates of Specification 4.6.0, measured |
 | [QD-V433](docs/quality/QD-V433-COMPLIANCE.md) | Generated compliance report |
 | [Deep Review R2](docs/quality/DEEP-REVIEW-R2.md) | Findings, fixes and regression tests |
 | [SECURITY](SECURITY.md) · [CONTRIBUTING](CONTRIBUTING.md) · [CHANGELOG](CHANGELOG.md) | Threat model · rules, gates, error codes · release notes |
