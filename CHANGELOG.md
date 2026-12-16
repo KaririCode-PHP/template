@@ -3,6 +3,24 @@
 All notable changes to this package are documented here. Format based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [4.0.1] — 2026-12-16
+
+Declares KaririCode Specification 4.6.0. Nothing in the public API is
+added, removed or renamed.
+
+### Changed
+
+- `composer.json` declares KaririCode Specification 4.6.0
+  (`extra.kariricode.spec`), and `docs/quality/QD-V460-COMPLIANCE.md`
+  records the gates it asks for.
+- Every public type carries one tier of Specification §32.3 (`@api` or
+  `@internal`); the README gains the Compatibility and Limits sections.
+- The PHP examples of the README run in CI (`kcode docs:examples:run`).
+- CI runs KaririCode Devkit 1.8.0 with the Specification 4.6 gates
+  (`spec:check`, `perf:audit`), installs kcode with a verified checksum
+  and pins every action by commit SHA.
+- The README follows the KaririCode layout, with one license line.
+
 ## [4.0.0] — 2026-11-27
 
 Deep Review Round 2: first execution on a real runtime (PHP 8.4.23). The previous
