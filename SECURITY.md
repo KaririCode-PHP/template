@@ -13,8 +13,8 @@ fix timeline is agreed per report.
 
 | Version | Status |
 |---|---|
-| 4.0.0 | Release pending (see `docs/quality/QD-V433-COMPLIANCE.md`); not yet supported for production |
-| < 4.0 | Not supported: the 4.0 review found the earlier snapshots could not compile templates |
+| 5.x | Supported |
+| < 5.0 | Not supported |
 
 ## Threat model
 
