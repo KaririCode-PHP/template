@@ -38,7 +38,7 @@ names and their code, and only their namespaces change.
   2.1.11.
 - **Breaking for implementations:** a class that implements an interface
   of the package keeps the parameter names the interface declares. The
-  package calls `Component::render()`, `Renderer::stream()` with named
+  package calls `Component::render()` and `Renderer::stream()` with named
   arguments (§30), and PHP binds a named argument by the name the
   implementation gives.
 
