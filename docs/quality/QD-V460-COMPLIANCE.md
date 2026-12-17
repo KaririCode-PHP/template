@@ -1,8 +1,8 @@
 # QD-V460-COMPLIANCE: kariricode/template
 
 Quality record against KaririCode Specification 4.6.0 (§29.4), written from
-measured runs: the CI run of `main` at `1234b580ddd37af207f661b51ee217b9d8787203`
-(2026-12-17), [run 49965224236](https://github.com/KaririCode-PHP/template/actions/runs/49965224236), on PHP 8.4.28 with KaririCode Devkit
+measured runs: the CI run of `main` at `fb5b90159c9b1dd86a844b0ce2c6c7fde7f23e4b`
+(2026-12-17), [run 49969187908](https://github.com/KaririCode-PHP/template/actions/runs/49969187908), on PHP 8.4.28 with KaririCode Devkit
 1.8.0 (`kcode.phar`, SHA-256
 `ceb1ad0875cf3ddeea85d073d5339d8b768903a0b3b40a8b9b3ce059338d025d`) and the
 tools locked in `devkit.lock`. The component version is 5.0.0, released
@@ -20,7 +20,7 @@ from this revision.
 | Static analysis | `composer phpstan` | level max, 0 errors, no baseline | no errors | pass |
 | Type coverage | `composer psalm` | error level 1, 0 errors, no baseline | no errors | pass |
 | Complexity | `composer complexity` | §13 budgets | 491 methods within the §13 budgets of the Specification 4.6.0; 1 accepted breaches | pass |
-| Algorithmic cost | `kcode perf:audit` | 0 findings outside the baseline | 101 file(s) in 178 ms, 0 finding(s), 0 accepted by the baseline | pass |
+| Algorithmic cost | `kcode perf:audit` | 0 findings outside the baseline | 101 file(s) in 140 ms, 0 finding(s), 0 accepted by the baseline | pass |
 | Unit tests | `composer test` | every suite passes; failOn* set | 843 tests, 1733 assertions | pass |
 | Mutation | `composer mutation` | MSI and covered MSI ≥ 80% | covered-code MSI 86%, mutation code coverage 100%, 511 escaped | pass |
 | Security | `composer security` | no advisory; secret scan clean | no advisory, secret-scan: 0 finding(s) | pass |
@@ -31,7 +31,7 @@ PHPStan and Psalm run without a baseline, and the `perf:audit` baseline is empty
 
 ## Reproduction
 
-CI repeats every row above on each push to `main` ([run 49965224236](https://github.com/KaririCode-PHP/template/actions/runs/49965224236)).
+CI repeats every row above on each push to `main` ([run 49969187908](https://github.com/KaririCode-PHP/template/actions/runs/49969187908)).
 
 ## Not automated
 
