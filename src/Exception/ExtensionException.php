@@ -27,7 +27,7 @@ use KaririCode\Exception\ConfigurationException;
  *
  * Spec V4.3.3 §8.4 (Exception Families): Configuration family.
  *
- * @see \KaririCode\Template\Extension\ExtensionRegistry
+ * @see \KaririCode\Template\Core\Extension\ExtensionRegistry
  *
  * @api
  */
@@ -40,17 +40,17 @@ final class ExtensionException extends ConfigurationException implements Templat
 
     public static function alreadyRegistered(string $name): self
     {
-        return new self(TmCode::ExtensionAlreadyRegistered, 'Extension already registered', $name);
+        return new self(code: TmCode::ExtensionAlreadyRegistered, message: 'Extension already registered', subject: $name);
     }
 
     public static function filterNotFound(string $name): self
     {
-        return new self(TmCode::FilterNotFound, 'Filter not found', $name);
+        return new self(code: TmCode::FilterNotFound, message: 'Filter not found', subject: $name);
     }
 
     public static function functionNotFound(string $name): self
     {
-        return new self(TmCode::FunctionNotFound, 'Function not found', $name);
+        return new self(code: TmCode::FunctionNotFound, message: 'Function not found', subject: $name);
     }
 
     public static function invalidAstProcessor(): self

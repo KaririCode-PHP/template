@@ -1,0 +1,945 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\Template\Core\Parser;
+
+use KaririCode\Template\Core\AST\Node;
+use KaririCode\Template\Core\AST\Node\BlockNode;
+use KaririCode\Template\Core\AST\Node\CommentNode;
+use KaririCode\Template\Core\AST\Node\ComponentNode;
+use KaririCode\Template\Core\AST\Node\DirectiveNode;
+use KaririCode\Template\Core\AST\Node\FilterNode;
+use KaririCode\Template\Core\AST\Node\ForNode;
+use KaririCode\Template\Core\AST\Node\IfNode;
+use KaririCode\Template\Core\AST\Node\ImportNode;
+use KaririCode\Template\Core\AST\Node\IncludeNode;
+use KaririCode\Template\Core\AST\Node\MacroNode;
+use KaririCode\Template\Core\AST\Node\NullsafeFilterNode;
+use KaririCode\Template\Core\AST\Node\SetNode;
+use KaririCode\Template\Core\AST\Node\SlotNode;
+use KaririCode\Template\Core\AST\Node\SpacelessNode;
+use KaririCode\Template\Core\AST\Node\TemplateNode;
+use KaririCode\Template\Core\AST\Node\TextNode;
+use KaririCode\Template\Core\AST\Node\VariableNode;
+use KaririCode\Template\Core\Expression\ExpressionLexer;
+use KaririCode\Template\Core\Lexer\TemplateLexer;
+use KaririCode\Template\Core\Lexer\Token;
+use KaririCode\Template\Core\Lexer\TokenType;
+use KaririCode\Template\Enum\EscapeStrategy;
+use KaririCode\Template\Exception\SyntaxException;
+
+/**
+ * Recursive-descent parser for the template grammar.
+ *
+ *   Template   → ExtendsTag? Statement* EOF
+ *   Statement  → Text | Output | RawOutput | Comment | Tag | Component | Directive
+ *   Tag        → if | for | set | block | include | macro | import | from
+ *              | spaceless | slot
+ *   Output     → Expression (("|" | "?|") Filter)*
+ *   Filter     → Name ( "(" Args ")" | ":" Args )?
+ *
+ * Tag headers and filter chains are tokenized with ExpressionLexer; the
+ * expression sources themselves are stored verbatim and compiled later by
+ * ExpressionCompiler. Unknown or misplaced tags raise SyntaxException —
+ * nothing is silently dropped.
+ *
+ * Preconditions: the input is a complete template source.
+ *
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     $ast = (new TemplateParser())->parse('{% if user %}Hi{% endif %}');
+ *
+ * ARFA 1.3 P1: Immutable State Transformation — tokens in, immutable AST out.
+ *
+ * Spec V4.3.3 §28 #13 (Fail Fast): every failure is a coded, line-accurate exception.
+ *
+ * @see https://twig.symfony.com/doc/3.x/tags/index.html
+ *
+ * @api
+ */
+final class TemplateParser
+{
+    /** @var list<Token> */
+    private array $tokens = [];
+    private int $pos = 0;
+
+    public function __construct(
+        private readonly TemplateLexer $lexer = new TemplateLexer(),
+        private readonly ExpressionLexer $expressionLexer = new ExpressionLexer(),
+    ) {}
+
+    /** @throws SyntaxException on grammar errors */
+    public function parse(string $source): TemplateNode
+    {
+        $this->tokens = $this->lexer->tokenize($source);
+        $this->pos    = 0;
+        $parent       = null;
+        $body         = [];
+
+        while (!$this->atEnd()) {
+            $token = $this->current();
+
+            if ($token->type === TokenType::Tag && $this->splitTag($token)[0] === 'extends') {
+                if ($parent !== null || !self::isInert($body)) {
+                    throw SyntaxException::unexpectedTag(tag: 'extends', line: $token->line, detail: 'extends must be the first tag, used once');
+                }
+
+                ++$this->pos;
+                $parent = $this->stringLiteral(source: $this->splitTag($token)[1], line: $token->line, tag: 'extends');
+
+                continue;
+            }
+
+            $body[] = $this->parseStatement();
+        }
+
+        return new TemplateNode(body: $body, parent: $parent, line: 1);
+    }
+
+    /** @param list<Node> $nodes */
+    public static function isInert(array $nodes): bool
+    {
+        foreach ($nodes as $node) {
+            $inert = $node instanceof CommentNode || ($node instanceof TextNode && trim($node->content) === '');
+
+            if (!$inert) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // ── Statements ───────────────────────────────────────────────────────
+
+    private function parseStatement(): Node
+    {
+        $token = $this->current();
+
+        switch ($token->type) {
+            case TokenType::Text:
+                ++$this->pos;
+
+                return new TextNode($token->value, $token->line);
+
+            case TokenType::Output:
+            case TokenType::RawOutput:
+                ++$this->pos;
+
+                return $this->parseOutput($token);
+
+            case TokenType::Comment:
+                ++$this->pos;
+
+                return new CommentNode($token->value, $token->line);
+
+            case TokenType::Tag:
+                return $this->parseTag();
+
+            case TokenType::ComponentOpen:
+                return $this->parseComponent();
+
+            case TokenType::DirectiveOpen:
+                return $this->parseDirective();
+
+            default:
+                throw SyntaxException::unexpectedTag($this->describe($token), $token->line);
+        }
+    }
+
+    private function parseOutput(Token $token): Node
+    {
+        if ($token->value === '') {
+            throw SyntaxException::invalidExpression(expression: '', line: $token->line, detail: 'empty output tag');
+        }
+
+        if (preg_match('/^slot\(\s*(["\'])([a-zA-Z0-9_.:-]+)\1\s*\)$/', $token->value, $m) === 1) {
+            return new SlotNode(name: $m[2], defaultBody: null, line: $token->line);
+        }
+
+        $escape = $token->type === TokenType::RawOutput ? EscapeStrategy::None : EscapeStrategy::Html;
+
+        return $this->outputNode(source: $token->value, escape: $escape, line: $token->line);
+    }
+
+    private function outputNode(string $source, EscapeStrategy $escape, int $line): VariableNode|NullsafeFilterNode
+    {
+        $tokens = $this->expressionLexer->tokenize($source, $line);
+        $depth  = 0;
+
+        foreach ($tokens as $index => $token) {
+            $depth += self::depthDelta($token);
+
+            $isPipe     = $depth === 0 && $token->is(TokenType::Punctuation, '|');
+            $isNullsafe = $depth === 0 && $token->is(TokenType::Operator, '?|');
+
+            if (!$isPipe && !$isNullsafe) {
+                continue;
+            }
+
+            $expression = trim(substr($source, 0, $token->offset));
+
+            if ($expression === '') {
+                throw SyntaxException::invalidExpression(expression: $source, line: $line, detail: 'missing expression before filter');
+            }
+
+            $filters = $this->parseFilterChain(tokens: $tokens, index: $index, source: $source, line: $line);
+
+            return $isNullsafe
+                ? new NullsafeFilterNode(expression: $expression, filters: $filters, line: $line)
+                : new VariableNode(expression: $expression, filters: $filters, escape: $escape, line: $line);
+        }
+
+        return new VariableNode(expression: $source, filters: [], escape: $escape, line: $line);
+    }
+
+    /**
+     * @param list<Token> $tokens
+     *
+     * @return list<FilterNode>
+     */
+    private function parseFilterChain(array $tokens, int $index, string $source, int $line): array
+    {
+        $filters = [];
+
+        while ($tokens[$index]->type !== TokenType::End) {
+            $pipe = $tokens[$index];
+            $name = $tokens[$index + 1] ?? null;
+
+            if (!($pipe->is(TokenType::Punctuation, '|') || ($filters === [] && $pipe->is(TokenType::Operator, '?|')))
+                || $name === null || $name->type !== TokenType::Name
+            ) {
+                throw SyntaxException::invalidExpression(expression: $source, line: $line, detail: 'malformed filter chain');
+            }
+
+            $index    += 2;
+            $arguments = [];
+            $opener    = $tokens[$index];
+
+            if ($opener->is(TokenType::Punctuation, '(')) {
+                $close     = $this->matchingClose(tokens: $tokens, open: $index, source: $source, line: $line);
+                $arguments = $this->splitArguments(
+                    substr($source, $opener->offset + 1, $tokens[$close]->offset - $opener->offset - 1),
+                    $line,
+                );
+                $index = $close + 1;
+            } elseif ($opener->is(TokenType::Punctuation, ':')) {
+                $end       = $this->nextTopLevelPipe($tokens, $index + 1);
+                $arguments = $this->splitArguments(
+                    substr($source, $opener->offset + 1, $tokens[$end]->offset - $opener->offset - 1),
+                    $line,
+                );
+                $index = $end;
+            }
+
+            $filters[] = new FilterNode(name: $name->value, arguments: $arguments, line: $line);
+        }
+
+        return $filters;
+    }
+
+    // ── Tags ─────────────────────────────────────────────────────────────
+
+    private function parseTag(): Node
+    {
+        $token          = $this->current();
+        [$word, $rest]  = $this->splitTag($token);
+        $line           = $token->line;
+        ++$this->pos;
+
+        return match ($word) {
+            'if'        => $this->parseIf($rest, $line),
+            'for'       => $this->parseFor($rest, $line),
+            'set'       => $this->parseSet($rest, $line),
+            'block'     => $this->parseBlock($rest, $line),
+            'include'   => $this->parseInclude($rest, $line),
+            'macro'     => $this->parseMacro($rest, $line),
+            'import'    => $this->parseImport($rest, $line),
+            'from'      => $this->parseFrom($rest, $line),
+            'spaceless' => $this->parseSpaceless($rest, $line),
+            'slot'      => $this->parseSlot($rest, $line),
+            default     => throw SyntaxException::unexpectedTag(
+                tag: $word,
+                line: $line,
+                detail: 'expected if, for, set, block, include, macro, import, from, spaceless, slot or verbatim',
+            ),
+        };
+    }
+
+    private function parseIf(string $condition, int $line): IfNode
+    {
+        $this->requireExpression(expression: $condition, tag: 'if', line: $line);
+        $branches = [['condition' => $condition, 'body' => $this->parseBody(until: ['elseif', 'else', 'endif'], opener: 'if', line: $line)]];
+        $else     = null;
+
+        while (true) {
+            [$word, $rest] = $this->splitTag($this->current());
+            ++$this->pos;
+
+            if ($word === 'elseif') {
+                $this->requireExpression(expression: $rest, tag: 'elseif', line: $line);
+                $branches[] = ['condition' => $rest, 'body' => $this->parseBody(until: ['elseif', 'else', 'endif'], opener: 'if', line: $line)];
+
+                continue;
+            }
+
+            if ($word === 'else') {
+                $else = $this->parseBody(until: ['endif'], opener: 'if', line: $line);
+                $this->expectEnd(word: 'endif', opener: 'if', line: $line);
+            }
+
+            return new IfNode(branches: $branches, elseBranch: $else, line: $line);
+        }
+    }
+
+    private function parseFor(string $header, int $line): ForNode
+    {
+        [$collection, $key, $value] = $this->parseLoopHeader(header: $header, line: $line, allowAs: false);
+        $body                       = $this->parseBody(until: ['else', 'endfor'], opener: 'for', line: $line);
+        $word                       = $this->splitTag($this->current())[0];
+        ++$this->pos;
+        $else = null;
+
+        if ($word === 'else') {
+            $else = $this->parseBody(until: ['endfor'], opener: 'for', line: $line);
+            $this->expectEnd(word: 'endfor', opener: 'for', line: $line);
+        }
+
+        return new ForNode(valueVar: $value, keyVar: $key, collection: $collection, body: $body, elseBody: $else, line: $line);
+    }
+
+    private function parseSet(string $header, int $line): SetNode
+    {
+        $tokens = $this->expressionLexer->tokenize($header, $line);
+
+        if ($tokens[0]->type !== TokenType::Name) {
+            throw SyntaxException::invalidExpression(expression: $header, line: $line, detail: 'set expects a variable name');
+        }
+
+        $name = $tokens[0]->value;
+
+        if ($tokens[1]->is(TokenType::Operator, '=')) {
+            $expression = trim(substr($header, $tokens[1]->offset + 1));
+            $this->requireExpression(expression: $expression, tag: 'set', line: $line);
+
+            return new SetNode(name: $name, expression: $expression, body: null, line: $line);
+        }
+
+        if ($tokens[1]->type !== TokenType::End) {
+            throw SyntaxException::invalidExpression(expression: $header, line: $line, detail: 'expected "=" or end of set tag');
+        }
+
+        $body = $this->parseBody(until: ['endset'], opener: 'set', line: $line);
+        $this->expectEnd(word: 'endset', opener: 'set', line: $line);
+
+        return new SetNode(name: $name, expression: null, body: $body, line: $line);
+    }
+
+    private function parseBlock(string $header, int $line): BlockNode
+    {
+        $tokens = $this->expressionLexer->tokenize($header, $line);
+
+        if ($tokens[0]->type !== TokenType::Name) {
+            throw SyntaxException::invalidExpression(expression: $header, line: $line, detail: 'block expects a name');
+        }
+
+        if ($tokens[1]->type !== TokenType::End) {
+            $shorthand = trim(substr($header, $tokens[1]->offset));
+
+            return new BlockNode(name: $tokens[0]->value, body: [$this->outputNode(source: $shorthand, escape: EscapeStrategy::Html, line: $line)], line: $line);
+        }
+
+        $body = $this->parseBody(until: ['endblock'], opener: 'block', line: $line);
+        $this->expectEnd(word: 'endblock', opener: 'block', line: $line);
+
+        return new BlockNode(name: $tokens[0]->value, body: $body, line: $line);
+    }
+
+    private function parseInclude(string $header, int $line): IncludeNode
+    {
+        $tokens   = $this->expressionLexer->tokenize($header, $line);
+        $keywords = $this->topLevelKeywords($tokens, ['ignore', 'with', 'only']);
+        $first    = $keywords === [] ? null : min(array_keys($keywords));
+        $template = trim($first === null ? $header : substr($header, 0, $tokens[$first]->offset));
+        $with     = null;
+        $only     = false;
+        $ignore   = false;
+
+        $this->requireExpression(expression: $template, tag: 'include', line: $line);
+
+        foreach ($keywords as $index => $keyword) {
+            if ($keyword === 'ignore') {
+                if (!($tokens[$index + 1] ?? null)?->is(TokenType::Name, 'missing')) {
+                    throw SyntaxException::invalidExpression(expression: $header, line: $line, detail: 'expected "ignore missing"');
+                }
+
+                $ignore = true;
+            } elseif ($keyword === 'with') {
+                $end  = array_search('only', $keywords, true);
+                $stop = $end === false ? strlen($header) : $tokens[$end]->offset;
+                $with = trim(substr($header, $tokens[$index]->offset + 4, $stop - $tokens[$index]->offset - 4));
+                $this->requireExpression(expression: $with, tag: 'include … with', line: $line);
+            } else {
+                $only = true;
+            }
+        }
+
+        return new IncludeNode(template: $template, with: $with, only: $only, ignoreMissing: $ignore, inlined: null, line: $line);
+    }
+
+    private function parseMacro(string $header, int $line): MacroNode
+    {
+        $tokens = $this->expressionLexer->tokenize($header, $line);
+
+        if ($tokens[0]->type !== TokenType::Name || !$tokens[1]->is(TokenType::Punctuation, '(')) {
+            throw SyntaxException::invalidExpression(expression: $header, line: $line, detail: 'macro expects name(parameters)');
+        }
+
+        $close      = $this->matchingClose(tokens: $tokens, open: 1, source: $header, line: $line);
+        $parameters = [];
+
+        foreach ($this->splitArguments(substr($header, $tokens[1]->offset + 1, $tokens[$close]->offset - $tokens[1]->offset - 1), $line) as $parameter) {
+            if (preg_match('/^([a-zA-Z_][a-zA-Z0-9_]*)\s*(?:=\s*(.+))?$/s', $parameter, $m) !== 1) {
+                throw SyntaxException::invalidExpression(expression: $parameter, line: $line, detail: 'invalid macro parameter');
+            }
+
+            $parameters[$m[1]] = isset($m[2]) ? trim($m[2]) : null;
+        }
+
+        $body = $this->parseBody(until: ['endmacro'], opener: 'macro', line: $line);
+        $this->expectEnd(word: 'endmacro', opener: 'macro', line: $line);
+
+        return new MacroNode(name: $tokens[0]->value, parameters: $parameters, body: $body, line: $line);
+    }
+
+    private function parseImport(string $header, int $line): ImportNode
+    {
+        $tokens   = $this->expressionLexer->tokenize($header, $line);
+        $keywords = $this->topLevelKeywords($tokens, ['as']);
+        $as       = array_key_first($keywords);
+
+        if ($as === null || ($tokens[$as + 1] ?? null)?->type !== TokenType::Name) {
+            throw SyntaxException::invalidExpression(expression: $header, line: $line, detail: 'expected import "template" as alias');
+        }
+
+        $template = $this->stringLiteral(source: substr($header, 0, $tokens[$as]->offset), line: $line, tag: 'import');
+
+        return new ImportNode(template: $template, alias: $tokens[$as + 1]->value, names: [], line: $line);
+    }
+
+    private function parseFrom(string $header, int $line): ImportNode
+    {
+        $tokens   = $this->expressionLexer->tokenize($header, $line);
+        $keywords = $this->topLevelKeywords($tokens, ['import']);
+        $import   = array_key_first($keywords);
+
+        if ($import === null) {
+            throw SyntaxException::invalidExpression(expression: $header, line: $line, detail: 'expected from "template" import names');
+        }
+
+        $template = $this->stringLiteral(source: substr($header, 0, $tokens[$import]->offset), line: $line, tag: 'from');
+        $names    = [];
+
+        foreach ($this->splitArguments(substr($header, $tokens[$import]->offset + 6), $line) as $entry) {
+            if (preg_match('/^([a-zA-Z_]\w*)(?:\s+as\s+([a-zA-Z_]\w*))?$/', $entry, $m) !== 1) {
+                throw SyntaxException::invalidExpression(expression: $entry, line: $line, detail: 'invalid imported macro name');
+            }
+
+            $names[$m[1]] = $m[2] ?? $m[1];
+        }
+
+        return new ImportNode(template: $template, alias: '', names: $names, line: $line);
+    }
+
+    private function parseSpaceless(string $header, int $line): SpacelessNode
+    {
+        if ($header !== '') {
+            throw SyntaxException::invalidExpression(expression: $header, line: $line, detail: 'spaceless takes no arguments');
+        }
+
+        $body = $this->parseBody(until: ['endspaceless'], opener: 'spaceless', line: $line);
+        $this->expectEnd(word: 'endspaceless', opener: 'spaceless', line: $line);
+
+        return new SpacelessNode($body, $line);
+    }
+
+    private function parseSlot(string $header, int $line): SlotNode
+    {
+        $name = preg_match('/^[a-zA-Z_][\w.:-]*$/', $header) === 1
+            ? $header
+            : $this->stringLiteral(source: $header, line: $line, tag: 'slot');
+
+        $body = $this->parseBody(until: ['endslot'], opener: 'slot', line: $line);
+        $this->expectEnd(word: 'endslot', opener: 'slot', line: $line);
+
+        return new SlotNode(name: $name, defaultBody: $body, line: $line);
+    }
+
+    // ── Components & directives ──────────────────────────────────────────
+
+    private function parseComponent(): ComponentNode
+    {
+        $open  = $this->current();
+        $props = $this->componentProps($open);
+        ++$this->pos;
+
+        if (($open->meta['selfClosing'] ?? false) === true) {
+            return new ComponentNode(componentName: $open->value, props: $props, slots: [], line: $open->line);
+        }
+
+        $slots = ['default' => []];
+
+        while (true) {
+            $token = $this->current();
+
+            if ($token->type === TokenType::Eof) {
+                throw SyntaxException::unclosedBlock('<x-' . $open->value . '>', $open->line);
+            }
+
+            if ($token->type === TokenType::ComponentClose) {
+                if ($token->value !== $open->value) {
+                    throw SyntaxException::unexpectedTag('</x-' . $token->value . '>', $token->line);
+                }
+
+                ++$this->pos;
+
+                break;
+            }
+
+            if ($token->type === TokenType::SlotOpen) {
+                [$name, $body]  = $this->parseSlotContent($token);
+                $slots[$name]   = $body;
+
+                continue;
+            }
+
+            $slots['default'][] = $this->parseStatement();
+        }
+
+        if (self::isInert($slots['default'])) {
+            unset($slots['default']);
+        }
+
+        return new ComponentNode(componentName: $open->value, props: $props, slots: $slots, line: $open->line);
+    }
+
+    /** @return array{0: string, 1: list<Node>} */
+    private function parseSlotContent(Token $open): array
+    {
+        $name = $open->meta['attributes']['name'] ?? null;
+
+        if (!is_string($name) || $name === '') {
+            throw SyntaxException::invalidExpression(expression: '<x-slot>', line: $open->line, detail: 'slot requires a name attribute');
+        }
+
+        ++$this->pos;
+        $body = [];
+
+        while ($this->current()->type !== TokenType::SlotClose) {
+            if ($this->atEnd()) {
+                throw SyntaxException::unclosedBlock('<x-slot name="' . $name . '">', $open->line);
+            }
+
+            $body[] = $this->parseStatement();
+        }
+
+        ++$this->pos;
+
+        return [$name, $body];
+    }
+
+    /** @return array<string, string> */
+    private function componentProps(Token $open): array
+    {
+        $props = [];
+
+        foreach ($open->meta['attributes'] ?? [] as $name => $value) {
+
+            if (str_starts_with($name, ':') || $value === null) {
+                $props[str_starts_with($name, ':') ? $name : ':' . $name] = $value ?? 'true';
+
+                continue;
+            }
+
+            if (str_contains($value, '{{') || str_contains($value, '{%')) {
+                throw SyntaxException::invalidExpression(
+                    expression: $value,
+                    line: $open->line,
+                    detail: 'use :prop="expression" for dynamic component props',
+                );
+            }
+
+            $props[$name] = $value;
+        }
+
+        return $props;
+    }
+
+    private function parseDirective(): DirectiveNode
+    {
+        $open = $this->current();
+        $line = $open->line;
+        ++$this->pos;
+
+        $directives = $this->directiveExpressions($open, $line);
+        [$markup, $class] = isset($directives['class'])
+            ? $this->extractClassAttribute($open->meta['markup'] ?? '')
+            : [$open->meta['markup'] ?? '', []];
+        $selfClosing = ($open->meta['selfClosing'] ?? false) === true;
+        $body        = $selfClosing || ($open->meta['void'] ?? false) === true ? [] : $this->directiveBody($open, $line);
+
+        return new DirectiveNode(
+            tag: $open->value,
+            directives: $directives,
+            attributes: $this->parseFragment($markup),
+            body: $body,
+            classAttribute: $class,
+            selfClosing: $selfClosing,
+            line: $line,
+        );
+    }
+
+    /**
+     * The t:* expressions of a directive element, each checked; t:foreach is
+     * expanded into its collection, key and value.
+     *
+     * @return array<string, string>
+     */
+    private function directiveExpressions(Token $open, int $line): array
+    {
+        $directives = [];
+
+        foreach ($open->meta['directives'] ?? [] as $name => $expression) {
+            $this->requireExpression(expression: $expression, tag: 't:' . $name, line: $line);
+            $directives[$name] = $expression;
+        }
+
+        if (isset($directives['foreach'])) {
+            [$collection, $key, $value]  = $this->parseLoopHeader(header: $directives['foreach'], line: $line, allowAs: true);
+            $directives['foreach']       = $collection;
+            $directives['foreach.key']   = $key ?? '';
+            $directives['foreach.value'] = $value;
+        }
+
+        return $directives;
+    }
+
+    /**
+     * Removes the first static class="…" attribute from the markup and parses
+     * its value, which t:class merges with.
+     *
+     * @return array{0: string, 1: list<Node>} markup without it, parsed value
+     */
+    private function extractClassAttribute(string $markup): array
+    {
+        $class  = [];
+        $markup = (string) preg_replace_callback(
+            '/\s+class\s*=\s*(?:"([^"]*)"|\'([^\']*)\')/i',
+            function (array $m) use (&$class): string {
+                $class = $this->parseFragment($m[1] ?? $m[2] ?? '');
+
+                return '';
+            },
+            $markup,
+            1,
+            flags: PREG_UNMATCHED_AS_NULL,
+        );
+
+        return [$markup, $class];
+    }
+
+    /** @return list<Node> the statements up to the element's closing tag, which is consumed */
+    private function directiveBody(Token $open, int $line): array
+    {
+        $body = [];
+
+        while ($this->current()->type !== TokenType::DirectiveClose) {
+            if ($this->atEnd()) {
+                throw SyntaxException::unclosedBlock('<' . $open->value . '>', $line);
+            }
+
+            $body[] = $this->parseStatement();
+        }
+
+        ++$this->pos;
+
+        return $body;
+    }
+
+    /** @return list<Node> */
+    private function parseFragment(string $markup): array
+    {
+        if ($markup === '') {
+            return [];
+        }
+
+        return (new self($this->lexer, $this->expressionLexer))->parse($markup)->body;
+    }
+
+    /**
+     * Parse `k, v in items` (for tag) or `items as k => v` / `$items as $v` (t:foreach).
+     *
+     * @return array{0: string, 1: ?string, 2: string} collection, key, value
+     */
+    private function parseLoopHeader(string $header, int $line, bool $allowAs): array
+    {
+        $tokens = $this->expressionLexer->tokenize($header, $line);
+        $as     = $allowAs ? array_key_first($this->topLevelKeywords($tokens, ['as'])) : null;
+
+        [$collection, $key, $value] = $as !== null
+            ? $this->asLoopHeader(tokens: $tokens, as: $as, header: $header, line: $line)
+            : $this->inLoopHeader(tokens: $tokens, header: $header, line: $line);
+
+        if ($collection === '') {
+            throw SyntaxException::invalidExpression(expression: $header, line: $line, detail: 'missing loop collection');
+        }
+
+        return [$collection, $key, $value];
+    }
+
+    /**
+     * `items as item` or `items as key => item`, `as` at token index $as.
+     *
+     * @param list<Token> $tokens
+     *
+     * @return array{0: string, 1: ?string, 2: string}
+     */
+    private function asLoopHeader(array $tokens, int $as, string $header, int $line): array
+    {
+        $collection = trim(substr($header, 0, $tokens[$as]->offset));
+        $first      = $tokens[$as + 1] ?? null;
+        $arrow      = $tokens[$as + 2] ?? null;
+
+        if ($first?->type === TokenType::Name && $arrow?->is(TokenType::Operator, '=>')
+            && ($tokens[$as + 3] ?? null)?->type === TokenType::Name && $tokens[$as + 4]->type === TokenType::End
+        ) {
+            return [$collection, $first->value, $tokens[$as + 3]->value];
+        }
+
+        if ($first?->type === TokenType::Name && $arrow?->type === TokenType::End) {
+            return [$collection, null, $first->value];
+        }
+
+        throw SyntaxException::invalidExpression(expression: $header, line: $line, detail: 'expected "items as item" or "items as key => item"');
+    }
+
+    /**
+     * `item in items` or `key, item in items`.
+     *
+     * @param list<Token> $tokens
+     *
+     * @return array{0: string, 1: ?string, 2: string}
+     */
+    private function inLoopHeader(array $tokens, string $header, int $line): array
+    {
+        $names = [];
+        $index = 0;
+
+        while ($tokens[$index]->type === TokenType::Name && $tokens[$index]->value !== 'in') {
+            $names[] = $tokens[$index]->value;
+            $index  += $tokens[$index + 1]->is(TokenType::Punctuation, ',') ? 2 : 1;
+        }
+
+        if (!$tokens[$index]->is(TokenType::Name, 'in') || $names === [] || count($names) > 2) {
+            throw SyntaxException::invalidExpression(expression: $header, line: $line, detail: 'expected "item in items" or "key, item in items"');
+        }
+
+        return [
+            trim(substr($header, $tokens[$index]->offset + 2)),
+            count($names) === 2 ? $names[0] : null,
+            $names[count($names) - 1],
+        ];
+    }
+
+    // ── Helpers ──────────────────────────────────────────────────────────
+
+    /**
+     * @param list<string> $until
+     *
+     * @return list<Node>
+     */
+    private function parseBody(array $until, string $opener, int $line): array
+    {
+        $body = [];
+
+        while (true) {
+            $token = $this->current();
+
+            if ($token->type === TokenType::Eof) {
+                throw SyntaxException::unclosedBlock($opener, $line);
+            }
+
+            if ($token->type === TokenType::Tag && in_array($this->splitTag($token)[0], $until, true)) {
+                return $body;
+            }
+
+            $body[] = $this->parseStatement();
+        }
+    }
+
+    private function expectEnd(string $word, string $opener, int $line): void
+    {
+        $token = $this->current();
+
+        if ($token->type !== TokenType::Tag || $this->splitTag($token)[0] !== $word) {
+            throw SyntaxException::unclosedBlock($opener, $line);
+        }
+
+        ++$this->pos;
+    }
+
+    /** @return array{0: string, 1: string} lower-cased tag word and the remaining header */
+    private function splitTag(Token $token): array
+    {
+        if (preg_match('/^([a-zA-Z_][a-zA-Z0-9_]*)\s*(.*)$/s', $token->value, $m) !== 1) {
+            throw SyntaxException::unexpectedTag($token->value, $token->line);
+        }
+
+        return [strtolower($m[1]), trim($m[2])];
+    }
+
+    private function stringLiteral(string $source, int $line, string $tag): string
+    {
+        $source = trim($source);
+
+        if ($source === '_self') {
+            return '_self';
+        }
+
+        $tokens = $this->expressionLexer->tokenize($source, $line);
+
+        if (count($tokens) !== 2 || $tokens[0]->type !== TokenType::String) {
+            throw SyntaxException::invalidExpression(expression: $source, line: $line, detail: 'a string literal is required');
+        }
+
+        return $tokens[0]->value;
+    }
+
+    private function requireExpression(string $expression, string $tag, int $line): void
+    {
+        if (trim($expression) === '') {
+            throw SyntaxException::invalidExpression(expression: '', line: $line, detail: 'an expression is required');
+        }
+    }
+
+    /**
+     * @param list<Token>  $tokens
+     * @param list<string> $keywords
+     *
+     * @return array<int, string> token index → keyword, top level only
+     */
+    private function topLevelKeywords(array $tokens, array $keywords): array
+    {
+        $found = [];
+        $depth = 0;
+
+        foreach ($tokens as $index => $token) {
+            $depth += self::depthDelta($token);
+
+            if ($depth === 0 && $token->type === TokenType::Name && in_array($token->value, $keywords, true)) {
+                $found[$index] = $token->value;
+            }
+        }
+
+        return $found;
+    }
+
+    /** @return list<string> top-level comma-separated sources */
+    private function splitArguments(string $source, int $line): array
+    {
+        if (trim($source) === '') {
+            return [];
+        }
+
+        $tokens    = $this->expressionLexer->tokenize($source, $line);
+        $arguments = [];
+        $depth     = 0;
+        $start     = 0;
+
+        foreach ($tokens as $token) {
+            $depth += self::depthDelta($token);
+
+            if (($depth === 0 && $token->is(TokenType::Punctuation, ',')) || $token->type === TokenType::End) {
+                $argument = trim(substr($source, $start, $token->offset - $start));
+
+                if ($argument === '') {
+                    throw SyntaxException::invalidExpression(expression: $source, line: $line, detail: 'empty argument');
+                }
+
+                $arguments[] = $argument;
+                $start       = $token->offset + 1;
+            }
+        }
+
+        return $arguments;
+    }
+
+    /** @param list<Token> $tokens */
+    private function matchingClose(array $tokens, int $open, string $source, int $line): int
+    {
+        $depth = 0;
+
+        for ($i = $open, $count = count($tokens); $i < $count; ++$i) {
+            $depth += self::depthDelta($tokens[$i]);
+
+            if ($depth === 0) {
+                return $i;
+            }
+        }
+
+        throw SyntaxException::invalidExpression(expression: $source, line: $line, detail: 'unbalanced parentheses');
+    }
+
+    /** @param list<Token> $tokens */
+    private function nextTopLevelPipe(array $tokens, int $from): int
+    {
+        $depth = 0;
+
+        for ($i = $from, $count = count($tokens); $i < $count; ++$i) {
+            $depth += self::depthDelta($tokens[$i]);
+
+            if ($tokens[$i]->type === TokenType::End || ($depth === 0 && $tokens[$i]->is(TokenType::Punctuation, '|'))) {
+                return $i;
+            }
+        }
+
+        return $count - 1;
+    }
+
+    private static function depthDelta(Token $token): int
+    {
+        if ($token->type !== TokenType::Punctuation) {
+            return 0;
+        }
+
+        return match ($token->value) {
+            '(', '[', '{' => 1,
+            ')', ']', '}' => -1,
+            default       => 0,
+        };
+    }
+
+    private function describe(Token $token): string
+    {
+        return match ($token->type) {
+            TokenType::ComponentClose => '</x-' . $token->value . '>',
+            TokenType::SlotOpen       => '<x-slot>',
+            TokenType::SlotClose      => '</x-slot>',
+            TokenType::DirectiveClose => '</' . $token->value . '>',
+            default                   => $token->value,
+        };
+    }
+
+    private function current(): Token
+    {
+        return $this->tokens[$this->pos] ?? new Token(type: TokenType::Eof, value: '', line: 0, offset: 0);
+    }
+
+    private function atEnd(): bool
+    {
+        return $this->current()->type === TokenType::Eof;
+    }
+}

@@ -6,15 +6,15 @@ namespace KaririCode\Template\Provider;
 
 use KaririCode\Contract\DI\BindableContainer;
 use KaririCode\Contract\DI\ServiceProvider;
-use KaririCode\Template\Console\CompileCommand;
 use KaririCode\Template\Contract\Engine;
 use KaririCode\Template\Contract\Loader;
+use KaririCode\Template\Core\Console\CompileCommand;
 use KaririCode\Template\Core\EngineOptions;
+use KaririCode\Template\Core\Loader\CachedLoader;
+use KaririCode\Template\Core\Loader\ChainLoader;
+use KaririCode\Template\Core\Loader\FileLoader;
 use KaririCode\Template\Core\TemplateEngine;
 use KaririCode\Template\Enum\FormatType;
-use KaririCode\Template\Loader\CachedLoader;
-use KaririCode\Template\Loader\ChainLoader;
-use KaririCode\Template\Loader\FileLoader;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\Log\LoggerInterface;
 use Psr\SimpleCache\CacheInterface;
@@ -59,9 +59,9 @@ final class TemplateServiceProvider implements ServiceProvider
     #[\Override]
     public function register(BindableContainer $container): void
     {
-        $container->bind(TemplateEngine::class, fn(): TemplateEngine => $this->engine($container), singleton: true);
-        $container->bind(Engine::class, static fn(): mixed => $container->get(TemplateEngine::class), singleton: true);
-        $container->bind(CompileCommand::class, static function () use ($container): CompileCommand {
+        $container->bind(abstract: TemplateEngine::class, concrete: fn(): TemplateEngine => $this->engine($container), singleton: true);
+        $container->bind(abstract: Engine::class, concrete: static fn(): mixed => $container->get(TemplateEngine::class), singleton: true);
+        $container->bind(abstract: CompileCommand::class, concrete: static function () use ($container): CompileCommand {
             $engine = $container->get(TemplateEngine::class);
             assert($engine instanceof TemplateEngine);
 
@@ -75,7 +75,7 @@ final class TemplateServiceProvider implements ServiceProvider
     private function engine(BindableContainer $container): TemplateEngine
     {
         $loaders = array_map(
-            fn(string $path): Loader => new FileLoader([$path], $this->extension, $this->format),
+            fn(string $path): Loader => new FileLoader(paths: [$path], extension: $this->extension, format: $this->format),
             $this->paths,
         );
         $loader  = count($loaders) === 1 ? $loaders[0] : new ChainLoader($loaders);

@@ -26,7 +26,7 @@ use KaririCode\Exception\RuntimeException;
  *
  * Spec V4.3.3 §8.4 (Exception Families): Runtime family.
  *
- * @see \KaririCode\Template\Loader\CachedLoader
+ * @see \KaririCode\Template\Core\Loader\CachedLoader
  *
  * @api
  */
@@ -39,6 +39,6 @@ final class CacheException extends RuntimeException implements TemplateException
 
     public static function writeFailed(string $key, ?\Throwable $cause = null): self
     {
-        return new self(TmCode::CacheWriteFailed, 'Source cache write failed', $key, $cause);
+        return new self(code: TmCode::CacheWriteFailed, message: 'Source cache write failed', subject: $key, previous: $cause);
     }
 }

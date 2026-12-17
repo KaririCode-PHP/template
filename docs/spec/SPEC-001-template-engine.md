@@ -239,30 +239,30 @@ The tools come from `devkit.php` through KaririCode Devkit (ADR-010).
 
 | Directory | Files | Types |
 |---|---:|---|
-| `AST/` | 1 | Node |
-| `AST/Node/` | 17 | BlockNode, CommentNode, ComponentNode, DirectiveNode, FilterNode, ForNode, IfNode, ImportNode, IncludeNode, MacroNode, NullsafeFilterNode, SetNode, SlotNode, SpacelessNode, TemplateNode, TextNode, VariableNode |
-| `AST/Visitor/` | 2 | AbstractAstTransformer, AbstractAstVisitor |
 | `Attribute/` | 1 | TemplateVar |
-| `Compiler/` | 1 | TemplateCompiler |
-| `Compiler/CodeGenerator/` | 5 | AbstractCodeGenerator, HtmlCodeGenerator, JsonCodeGenerator, TextCodeGenerator, XmlCodeGenerator |
-| `Compiler/Optimizer/` | 4 | ConstantFoldingOptimizer, DeadCodeOptimizer, StaticIncludeOptimizer, WhitespaceOptimizer |
-| `Component/` | 3 | ComponentDefinition, ComponentRegistry, TemplateBackedComponent |
-| `Console/` | 1 | CompileCommand |
-| `Context/` | 3 | ContextSchema, DpoContextAdapter, TemplateContext |
 | `Contract/` | 8 | Compiler, Component, Engine, Extension, Loader, Renderer, SecurityPolicy, TemplateCatalog |
 | `Core/` | 2 | EngineOptions, TemplateEngine |
+| `Core/AST/` | 1 | Node |
+| `Core/AST/Node/` | 17 | BlockNode, CommentNode, ComponentNode, DirectiveNode, FilterNode, ForNode, IfNode, ImportNode, IncludeNode, MacroNode, NullsafeFilterNode, SetNode, SlotNode, SpacelessNode, TemplateNode, TextNode, VariableNode |
+| `Core/AST/Visitor/` | 2 | AbstractAstTransformer, AbstractAstVisitor |
+| `Core/Compiler/` | 1 | TemplateCompiler |
+| `Core/Compiler/CodeGenerator/` | 5 | AbstractCodeGenerator, HtmlCodeGenerator, JsonCodeGenerator, TextCodeGenerator, XmlCodeGenerator |
+| `Core/Compiler/Optimizer/` | 4 | ConstantFoldingOptimizer, DeadCodeOptimizer, StaticIncludeOptimizer, WhitespaceOptimizer |
+| `Core/Component/` | 3 | ComponentDefinition, ComponentRegistry, TemplateBackedComponent |
+| `Core/Console/` | 1 | CompileCommand |
+| `Core/Context/` | 3 | ContextSchema, DpoContextAdapter, TemplateContext |
+| `Core/Expression/` | 2 | ExpressionCompiler, ExpressionLexer |
+| `Core/Extension/` | 2 | CoreExtension, ExtensionRegistry |
+| `Core/Lexer/` | 3 | TemplateLexer, Token, TokenType |
+| `Core/Loader/` | 4 | ArrayLoader, CachedLoader, ChainLoader, FileLoader |
+| `Core/Parser/` | 1 | TemplateParser |
+| `Core/Renderer/` | 5 | MemberAccess, SandboxRenderer, StreamRenderer, SyncRenderer, TemplateRuntime |
+| `Core/Security/` | 4 | DefaultSecurityPolicy, EscapeContextDetector, EscaperService, JavaScriptScanner |
 | `Enum/` | 6 | CacheStrategy, EscapeStrategy, FormatType, HtmlContext, NodeKind, RenderMode |
 | `Event/` | 4 | TemplateCompilationStarted, TemplateCompiled, TemplateRenderStarted, TemplateRendered |
 | `Exception/` | 13 | CacheException, CompilationException, ComponentException, ExtensionException, InvalidTemplateNameException, RenderException, SecurityException, SyntaxException, TemplateException, TemplateNotFoundException, TmCode, TokenizationException, UnsupportedFormatException |
-| `Expression/` | 2 | ExpressionCompiler, ExpressionLexer |
-| `Extension/` | 2 | CoreExtension, ExtensionRegistry |
 | `Integration/` | 2 | LifecycleEvents, RenderLog |
-| `Lexer/` | 3 | TemplateLexer, Token, TokenType |
-| `Loader/` | 4 | ArrayLoader, CachedLoader, ChainLoader, FileLoader |
-| `Parser/` | 1 | TemplateParser |
 | `Provider/` | 1 | TemplateServiceProvider |
-| `Renderer/` | 5 | MemberAccess, SandboxRenderer, StreamRenderer, SyncRenderer, TemplateRuntime |
-| `Security/` | 4 | DefaultSecurityPolicy, EscapeContextDetector, EscaperService, JavaScriptScanner |
 | `ValueObject/` | 6 | CompilationResult, RenderResult, SafeString, SourcePosition, TemplateName, TemplateSource |
 
 Total: **101 source files**. Generated from the source tree on 2026-12-07.

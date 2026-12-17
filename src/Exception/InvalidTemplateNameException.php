@@ -36,6 +36,6 @@ final class InvalidTemplateNameException extends ValidationException implements 
 
     public static function forName(string $name): self
     {
-        return new self(TmCode::InvalidTemplateName, 'Invalid template name (empty, absolute, traversing or illegal characters)', $name);
+        return new self(code: TmCode::InvalidTemplateName, message: 'Invalid template name (empty, absolute, traversing or illegal characters)', subject: $name);
     }
 }

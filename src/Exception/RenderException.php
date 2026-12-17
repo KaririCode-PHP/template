@@ -30,7 +30,7 @@ use KaririCode\Exception\RuntimeException;
  *
  * Spec V4.3.3 §8.4 (Exception Families): Runtime family.
  *
- * @see \KaririCode\Template\Renderer\TemplateRuntime
+ * @see \KaririCode\Template\Core\Renderer\TemplateRuntime
  *
  * @api
  */
@@ -43,22 +43,22 @@ final class RenderException extends RuntimeException implements TemplateExceptio
 
     public static function executionFailed(string $template, \Throwable $cause): self
     {
-        return new self(TmCode::RenderFailed, "Rendering \"{$template}\" failed", $template, $cause);
+        return new self(code: TmCode::RenderFailed, message: "Rendering \"{$template}\" failed", subject: $template, previous: $cause);
     }
 
     /** @param string $detail names the schema key and the expected type, never the value */
     public static function contextValidationFailed(string $template, string $detail): self
     {
-        return new self(TmCode::ContextValidationFailed, "Context validation failed: {$detail}", $template);
+        return new self(code: TmCode::ContextValidationFailed, message: "Context validation failed: {$detail}", subject: $template);
     }
 
     public static function includeUnavailable(string $template): self
     {
-        return new self(TmCode::IncludeUnavailable, 'Includes are not available in this renderer (render through TemplateEngine)', $template);
+        return new self(code: TmCode::IncludeUnavailable, message: 'Includes are not available in this renderer (render through TemplateEngine)', subject: $template);
     }
 
     public static function includeDepthExceeded(string $template, int $maxDepth): self
     {
-        return new self(TmCode::IncludeDepthExceeded, "Include depth {$maxDepth} exceeded (recursive include?)", $template);
+        return new self(code: TmCode::IncludeDepthExceeded, message: "Include depth {$maxDepth} exceeded (recursive include?)", subject: $template);
     }
 }

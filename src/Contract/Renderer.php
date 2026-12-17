@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Contract;
 
-use KaririCode\Template\Context\TemplateContext;
+use KaririCode\Template\Core\Context\TemplateContext;
 use KaririCode\Template\ValueObject\CompilationResult;
 use KaririCode\Template\ValueObject\RenderResult;
 
@@ -27,7 +27,7 @@ use KaririCode\Template\ValueObject\RenderResult;
  *
  * Spec V4.3.3 §18 (Prohibited Antipatterns): contract named by role, without an `Interface` suffix.
  *
- * @see \KaririCode\Template\Renderer\SyncRenderer
+ * @see \KaririCode\Template\Core\Renderer\SyncRenderer
  *
  * @api
  */

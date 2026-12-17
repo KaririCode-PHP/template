@@ -68,7 +68,7 @@ final class RenderResult implements \Stringable
     /** Copy flagged as rendered from a cached compilation (compile step skipped). */
     public function withFromCache(bool $fromCache): self
     {
-        return new self($this->output, $this->format, $this->renderTimeMs, $this->peakMemoryBytes, $fromCache);
+        return new self(output: $this->output, format: $this->format, renderTimeMs: $this->renderTimeMs, peakMemoryBytes: $this->peakMemoryBytes, fromCache: $fromCache);
     }
 
     #[\Override]

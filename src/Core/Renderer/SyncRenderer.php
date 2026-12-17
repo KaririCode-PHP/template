@@ -1,0 +1,71 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\Template\Core\Renderer;
+
+use KaririCode\Template\Contract\Renderer;
+use KaririCode\Template\Core\Component\ComponentRegistry;
+use KaririCode\Template\Core\Context\TemplateContext;
+use KaririCode\Template\Core\Extension\ExtensionRegistry;
+use KaririCode\Template\ValueObject\CompilationResult;
+use KaririCode\Template\ValueObject\RenderResult;
+
+/**
+ * Default renderer: executes the compiled template once and returns the
+ * complete output with render-time and memory telemetry.
+ *
+ * Preconditions: none.
+ *
+ * Side effects: executes compiled template code.
+ *
+ * Example:
+ *
+ *     $result = (new SyncRenderer($extensions, $components))->render($compiled, $context);
+ *
+ * ARFA 1.3 P5: Continuous Observability — every render is measured (time, peak memory).
+ *
+ * Spec V4.3.3 §28 #6 (Don't Repeat Yourself): delegates execution to TemplateRuntime.
+ *
+ * @see \KaririCode\Template\Core\Renderer\TemplateRuntime
+ *
+ * @api
+ */
+final class SyncRenderer implements Renderer
+{
+    private readonly TemplateRuntime $runtime;
+
+    /** @param (\Closure(string, array<string, mixed>, bool): string)|null $includeResolver */
+    public function __construct(
+        ExtensionRegistry $extensions,
+        ComponentRegistry $components,
+        MemberAccess $access = MemberAccess::Full,
+        ?\Closure $includeResolver = null,
+    ) {
+        $this->runtime = new TemplateRuntime(extensions: $extensions, components: $components, access: $access, includeResolver: $includeResolver);
+    }
+
+    #[\Override]
+    public function render(CompilationResult $compiled, TemplateContext $context): RenderResult
+    {
+        $start = microtime(true);
+
+        return RenderResult::create(output: $this->runtime->execute($compiled, $context), format: $compiled->format, startTime: $start);
+    }
+
+    /**
+     * @param positive-int $chunkSize
+     *
+     * @return \Generator<int, string, void, void>
+     */
+    #[\Override]
+    public function stream(CompilationResult $compiled, TemplateContext $context, int $chunkSize): \Generator
+    {
+        $output = $this->runtime->execute($compiled, $context);
+        $length = strlen($output);
+
+        for ($offset = 0; $offset < $length; $offset += $chunkSize) {
+            yield substr($output, $offset, $chunkSize);
+        }
+    }
+}

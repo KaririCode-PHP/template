@@ -4,28 +4,28 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Core;
 
-use KaririCode\Template\Compiler\TemplateCompiler;
-use KaririCode\Template\Component\ComponentDefinition;
-use KaririCode\Template\Component\ComponentRegistry;
-use KaririCode\Template\Component\TemplateBackedComponent;
-use KaririCode\Template\Context\TemplateContext;
 use KaririCode\Template\Contract\Component;
 use KaririCode\Template\Contract\Engine;
 use KaririCode\Template\Contract\Extension;
 use KaririCode\Template\Contract\Loader;
 use KaririCode\Template\Contract\Renderer;
+use KaririCode\Template\Core\Compiler\TemplateCompiler;
+use KaririCode\Template\Core\Component\ComponentDefinition;
+use KaririCode\Template\Core\Component\ComponentRegistry;
+use KaririCode\Template\Core\Component\TemplateBackedComponent;
+use KaririCode\Template\Core\Context\TemplateContext;
+use KaririCode\Template\Core\Extension\CoreExtension;
+use KaririCode\Template\Core\Extension\ExtensionRegistry;
+use KaririCode\Template\Core\Renderer\SandboxRenderer;
+use KaririCode\Template\Core\Renderer\StreamRenderer;
+use KaririCode\Template\Core\Renderer\SyncRenderer;
 use KaririCode\Template\Enum\CacheStrategy;
 use KaririCode\Template\Enum\FormatType;
 use KaririCode\Template\Enum\RenderMode;
 use KaririCode\Template\Exception\InvalidTemplateNameException;
 use KaririCode\Template\Exception\RenderException;
-use KaririCode\Template\Extension\CoreExtension;
-use KaririCode\Template\Extension\ExtensionRegistry;
 use KaririCode\Template\Integration\LifecycleEvents;
 use KaririCode\Template\Integration\RenderLog;
-use KaririCode\Template\Renderer\SandboxRenderer;
-use KaririCode\Template\Renderer\StreamRenderer;
-use KaririCode\Template\Renderer\SyncRenderer;
 use KaririCode\Template\ValueObject\CompilationResult;
 use KaririCode\Template\ValueObject\RenderResult;
 use KaririCode\Template\ValueObject\TemplateName;
@@ -54,7 +54,7 @@ use KaririCode\Template\ValueObject\TemplateSource;
  *
  * Spec V4.3.3 §31 (Ecosystem): integrations typed against PSR-3, PSR-14 and kariricode/contract.
  *
- * @see \KaririCode\Template\Compiler\TemplateCompiler
+ * @see \KaririCode\Template\Core\Compiler\TemplateCompiler
  *
  * @api
  */
@@ -90,9 +90,9 @@ final class TemplateEngine implements Engine
         );
 
         $includer              = $this->includeResolver(...);
-        $this->syncRenderer    = new SyncRenderer($this->extensions, $this->components, includeResolver: $includer);
-        $this->streamRenderer  = new StreamRenderer($this->extensions, $this->components, $includer);
-        $this->sandboxRenderer = new SandboxRenderer($this->extensions, $this->components, $options->securityPolicy);
+        $this->syncRenderer    = new SyncRenderer(extensions: $this->extensions, components: $this->components, includeResolver: $includer);
+        $this->streamRenderer  = new StreamRenderer(extensions: $this->extensions, components: $this->components, includeResolver: $includer);
+        $this->sandboxRenderer = new SandboxRenderer(extensions: $this->extensions, components: $this->components, policy: $options->securityPolicy);
         $this->events          = new LifecycleEvents($options->events);
         $this->log             = new RenderLog($options->logger, $options->slowRenderThresholdMs);
 
@@ -135,7 +135,7 @@ final class TemplateEngine implements Engine
 
         $renderer = $this->options->mode === RenderMode::Sandbox ? $this->sandboxRenderer : $this->streamRenderer;
 
-        return $renderer->stream($compiled, $variables, max(1, $chunkSize));
+        return $renderer->stream(compiled: $compiled, context: $variables, chunkSize: max(1, $chunkSize));
     }
 
     #[\Override]
@@ -254,7 +254,7 @@ final class TemplateEngine implements Engine
         $this->events->compilationStarted($name, $format);
 
         $compiled = $this->compiler->compile(
-            $source->format === $format ? $source : new TemplateSource($source->name, $source->content, $format, $source->path),
+            $source->format === $format ? $source : new TemplateSource(name: $source->name, content: $source->content, format: $format, path: $source->path),
         );
 
         $this->events->compiled($name, $compiled);

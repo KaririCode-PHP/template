@@ -59,7 +59,7 @@ final readonly class SourcePosition
             ? mb_substr($lineStr, max(0, $column - 40), 80) . '…'
             : $lineStr;
 
-        return new self($file, $line, $column, $excerpt);
+        return new self(file: $file, line: $line, column: $column, excerpt: $excerpt);
     }
 
     public function toString(): string

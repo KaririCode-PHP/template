@@ -41,7 +41,7 @@ namespace KaririCode\Template\Attribute;
  *
  * Spec V4.3.3 §5.1 (DPO): opt-in export; `raw` wraps strings in SafeString.
  *
- * @see \KaririCode\Template\Context\DpoContextAdapter
+ * @see \KaririCode\Template\Core\Context\DpoContextAdapter
  *
  * @api
  */

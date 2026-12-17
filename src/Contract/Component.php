@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Contract;
 
-use KaririCode\Template\Component\ComponentDefinition;
-use KaririCode\Template\Context\TemplateContext;
+use KaririCode\Template\Core\Component\ComponentDefinition;
+use KaririCode\Template\Core\Context\TemplateContext;
 
 /**
  * A reusable piece of markup rendered from `<x-name …>` tags.
@@ -34,7 +34,7 @@ use KaririCode\Template\Context\TemplateContext;
  *
  * Spec V4.3.3 §18 (Prohibited Antipatterns): contract named by role, without an `Interface` suffix.
  *
- * @see \KaririCode\Template\Component\TemplateBackedComponent
+ * @see \KaririCode\Template\Core\Component\TemplateBackedComponent
  *
  * @api
  */

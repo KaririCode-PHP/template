@@ -10,8 +10,8 @@ use KaririCode\Template\Enum\CacheStrategy;
 use KaririCode\Template\Enum\FormatType;
 use KaririCode\Template\Enum\RenderMode;
 use KaririCode\Template\Exception\SecurityException;
-use KaririCode\Template\Loader\ArrayLoader;
-use KaririCode\Template\Security\DefaultSecurityPolicy;
+use KaririCode\Template\Core\Loader\ArrayLoader;
+use KaririCode\Template\Core\Security\DefaultSecurityPolicy;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 

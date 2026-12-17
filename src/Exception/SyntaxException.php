@@ -36,26 +36,26 @@ final class SyntaxException extends CompilationException
 {
     public static function unexpectedTag(string $tag, int $line, string $detail = ''): self
     {
-        return self::located(TmCode::UnexpectedTag, 'Unexpected tag' . ($detail !== '' ? " ({$detail})" : ''), $line, $tag);
+        return self::located(code: TmCode::UnexpectedTag, message: 'Unexpected tag' . ($detail !== '' ? " ({$detail})" : ''), line: $line, subject: $tag);
     }
 
     public static function unclosedBlock(string $block, int $line): self
     {
-        return self::located(TmCode::UnclosedBlock, 'Unclosed block or element', $line, $block);
+        return self::located(code: TmCode::UnclosedBlock, message: 'Unclosed block or element', line: $line, subject: $block);
     }
 
     public static function invalidExpression(string $expression, int $line, string $detail = ''): self
     {
-        return self::located(TmCode::InvalidExpression, 'Invalid expression' . ($detail !== '' ? " ({$detail})" : ''), $line, $expression);
+        return self::located(code: TmCode::InvalidExpression, message: 'Invalid expression' . ($detail !== '' ? " ({$detail})" : ''), line: $line, subject: $expression);
     }
 
     public static function unknownFilter(string $name, int $line): self
     {
-        return self::located(TmCode::UnknownFilter, 'Unknown filter', $line, $name);
+        return self::located(code: TmCode::UnknownFilter, message: 'Unknown filter', line: $line, subject: $name);
     }
 
     public static function unknownFunction(string $name, int $line): self
     {
-        return self::located(TmCode::UnknownFunction, 'Unknown function or macro', $line, $name);
+        return self::located(code: TmCode::UnknownFunction, message: 'Unknown function or macro', line: $line, subject: $name);
     }
 }

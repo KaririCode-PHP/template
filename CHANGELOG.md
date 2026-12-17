@@ -3,6 +3,51 @@
 All notable changes to this package are documented here. Format based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.0.0] — 2026-12-16
+
+The folders of `src/` follow the project structure of the KaririCode
+Specification (§31). No behaviour changes: the moved classes keep their
+names and their code, and only their namespaces change.
+
+### Changed
+
+- **Breaking:** only the roles of §31 stay at the top of `src/`
+  (`Contract`, `ValueObject`, `Core`, `Configuration`, `Exception`,
+  `Event`, `Integration`, `Provider`, plus `Enum` and `Attribute`); the
+  folders of the domain move under `Core/`. Update the imports:
+
+  | 4.x | 5.0 |
+  |---|---|
+  | `KaririCode\Template\AST\` | `KaririCode\Template\Core\AST\` |
+  | `KaririCode\Template\Compiler\` | `KaririCode\Template\Core\Compiler\` |
+  | `KaririCode\Template\Component\` | `KaririCode\Template\Core\Component\` |
+  | `KaririCode\Template\Console\` | `KaririCode\Template\Core\Console\` |
+  | `KaririCode\Template\Context\` | `KaririCode\Template\Core\Context\` |
+  | `KaririCode\Template\Expression\` | `KaririCode\Template\Core\Expression\` |
+  | `KaririCode\Template\Extension\` | `KaririCode\Template\Core\Extension\` |
+  | `KaririCode\Template\Lexer\` | `KaririCode\Template\Core\Lexer\` |
+  | `KaririCode\Template\Loader\` | `KaririCode\Template\Core\Loader\` |
+  | `KaririCode\Template\Parser\` | `KaririCode\Template\Core\Parser\` |
+  | `KaririCode\Template\Renderer\` | `KaririCode\Template\Core\Renderer\` |
+  | `KaririCode\Template\Security\` | `KaririCode\Template\Core\Security\` |
+
+- The tests mirror the new folders.
+- Every method call, static call and `new` with three or more arguments
+  in `src/` names them (§30): 206 calls.
+- The lock moves to kariricode/contract 2.16.0 and kariricode/exception
+  2.1.11.
+- **Breaking for implementations:** a class that implements an interface
+  of the package keeps the parameter names the interface declares. The
+  package calls `Component::render()` and `Renderer::stream()` with named
+  arguments (§30), and PHP binds a named argument by the name the
+  implementation gives.
+
+### Added
+
+- `tests/Conformance/ProjectStructureTest.php` keeps the folders of
+  `src/` and `tests/` to §31, and `NamedArgumentsTest.php` keeps the calls
+  to §30, on every run.
+
 ## [4.0.1] — 2026-12-16
 
 Declares KaririCode Specification 4.6.0. Nothing in the public API is

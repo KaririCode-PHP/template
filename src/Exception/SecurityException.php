@@ -50,21 +50,21 @@ final class SecurityException extends ValidationException implements TemplateExc
 
     public static function disallowedFunction(string $name): self
     {
-        return new self(TmCode::DisallowedFunction, 'Function not allowed by the security policy', $name);
+        return new self(code: TmCode::DisallowedFunction, message: 'Function not allowed by the security policy', subject: $name);
     }
 
     public static function disallowedFilter(string $name): self
     {
-        return new self(TmCode::DisallowedFilter, 'Filter not allowed by the security policy', $name);
+        return new self(code: TmCode::DisallowedFilter, message: 'Filter not allowed by the security policy', subject: $name);
     }
 
     public static function disallowedTag(string $name): self
     {
-        return new self(TmCode::DisallowedTag, 'Tag not allowed by the security policy', $name);
+        return new self(code: TmCode::DisallowedTag, message: 'Tag not allowed by the security policy', subject: $name);
     }
 
     public static function disallowedMethod(string $name): self
     {
-        return new self(TmCode::DisallowedMethod, 'Method call not allowed by the security policy', $name);
+        return new self(code: TmCode::DisallowedMethod, message: 'Method call not allowed by the security policy', subject: $name);
     }
 }

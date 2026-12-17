@@ -36,6 +36,6 @@ final class UnsupportedFormatException extends ValidationException implements Te
 
     public static function forFormat(string $format): self
     {
-        return new self(TmCode::UnsupportedFormat, 'Unsupported output format (expected html, email, json, text, markdown, rss or atom)', $format);
+        return new self(code: TmCode::UnsupportedFormat, message: 'Unsupported output format (expected html, email, json, text, markdown, rss or atom)', subject: $format);
     }
 }

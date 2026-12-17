@@ -6,9 +6,9 @@ namespace KaririCode\Template\Core;
 
 use KaririCode\Contract\Processor\Processor;
 use KaririCode\Template\Contract\SecurityPolicy;
+use KaririCode\Template\Core\Security\DefaultSecurityPolicy;
 use KaririCode\Template\Enum\CacheStrategy;
 use KaririCode\Template\Enum\RenderMode;
-use KaririCode\Template\Security\DefaultSecurityPolicy;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\Log\LoggerInterface;
 

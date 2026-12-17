@@ -48,7 +48,7 @@ final class TemplateSource
 
     public static function fromString(string $name, string $content, FormatType $format = FormatType::Html): self
     {
-        return new self(TemplateName::of($name), $content, $format);
+        return new self(name: TemplateName::of($name), content: $content, format: $format);
     }
 
     /**
@@ -65,6 +65,6 @@ final class TemplateSource
             throw TemplateNotFoundException::forName($logical);
         }
 
-        return new self(TemplateName::of($logical), $content, $format, $path);
+        return new self(name: TemplateName::of($logical), content: $content, format: $format, path: $path);
     }
 }

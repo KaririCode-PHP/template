@@ -43,6 +43,6 @@ final class TemplateNotFoundException extends NotFoundException implements Templ
 
     public static function forName(string $name): self
     {
-        return new self(TmCode::TemplateNotFound, 'Template not found', $name);
+        return new self(code: TmCode::TemplateNotFound, message: 'Template not found', subject: $name);
     }
 }
