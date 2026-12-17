@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Tests\Integration;
 
-use KaririCode\Template\Console\CompileCommand;
+use KaririCode\Template\Core\Console\CompileCommand;
 use KaririCode\Template\Core\TemplateEngine;
 use KaririCode\Template\Enum\FormatType;
-use KaririCode\Template\Loader\FileLoader;
+use KaririCode\Template\Core\Loader\FileLoader;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 

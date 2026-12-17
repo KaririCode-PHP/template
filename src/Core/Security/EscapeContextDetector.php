@@ -1,0 +1,413 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\Template\Core\Security;
+
+use KaririCode\Template\Enum\HtmlContext;
+
+/**
+ * Tracks the HTML context of the template stream at compile time (ADR-005).
+ *
+ * HtmlCodeGenerator feeds every literal text fragment through process() and
+ * asks currentContext() before emitting an output expression. States:
+ *
+ *   text ──"<!--"──▶ comment ──"-->"──▶ text
+ *   text ──"<name"──▶ tag ──name="──▶ value ──quote──▶ tag ──">"──▶ text
+ *   tag(script|style) ──">"──▶ script|style ──"</script|</style"──▶ text
+ *
+ * URL attributes (href, src, action, …) report HtmlContext::Url (or
+ * UrlUnquoted) only while the output is at the start of the attribute value
+ * — the position where a `javascript:` scheme could be injected; later
+ * segments of the same value are plain attribute text (same rule as Latte's
+ * checkUrl). Attribute names may span several literal fragments.
+ *
+ * `<script>` bodies (unless their type names a data block) and `on*` values,
+ * with character references decoded, also go through a JavaScriptScanner:
+ * javaScriptEnclosure() reports an output that would sit inside a JavaScript
+ * string, template literal or regular expression.
+ *
+ * Preconditions: literal text is fed in document order, and markValueEmitted() is called
+ * after each output.
+ *
+ * Side effects: mutates only its own state.
+ *
+ * Example:
+ *
+ *     $detector = new EscapeContextDetector();
+ *     $detector->process('<a href="');
+ *     $detector->currentContext(); // HtmlContext::Url
+ *
+ * ARFA 1.3 P4: Protocol Agnosticism — HTML encoding decisions confined to the HTML adapter.
+ *
+ * Spec V4.3.3 §28 #14 (Type Safety over Runtime Checks): contexts are resolved at compile time, not per render.
+ *
+ * @see https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
+ *
+ * @api
+ */
+final class EscapeContextDetector
+{
+    private const array URL_ATTRIBUTES = [
+        'href', 'src', 'action', 'formaction', 'data', 'poster', 'manifest', 'cite',
+        'background', 'longdesc', 'profile', 'codebase', 'classid', 'usemap', 'icon',
+        'srcset', 'ping', 'xlink:href',
+    ];
+
+    private HtmlContext $context = HtmlContext::Text;
+    private string $state = 'text';
+    private string $quote = '';
+    private string $attribute = '';
+    private string $rawTextTag = '';
+    private bool $valueStart = false;
+
+    /** The `type` of the `<script>` tag being read; null once an output wrote part of it. */
+    private ?string $scriptType = '';
+
+    /** Whether the current `<script>` body is JavaScript or JSON, so its literals are tracked. */
+    private bool $scriptIsCode = false;
+
+    private readonly JavaScriptScanner $javaScript;
+
+    public function __construct()
+    {
+        $this->javaScript = new JavaScriptScanner();
+    }
+
+    public function __clone()
+    {
+        $this->javaScript = clone $this->javaScript;
+    }
+
+    public function currentContext(): HtmlContext
+    {
+        return match (true) {
+            $this->context === HtmlContext::Url && !$this->valueStart         => HtmlContext::Attribute,
+            $this->context === HtmlContext::UrlUnquoted && !$this->valueStart => HtmlContext::AttrUnquoted,
+            default                                                           => $this->context,
+        };
+    }
+
+    /**
+     * What an output here would sit inside, in JavaScript: 'string', 'template literal' or
+     * 'regular expression'; null outside JavaScript or in code position.
+     */
+    public function javaScriptEnclosure(): ?string
+    {
+        $tracked = match ($this->context) {
+            HtmlContext::Script                                          => $this->scriptIsCode,
+            HtmlContext::EventHandler, HtmlContext::EventHandlerUnquoted => true,
+            default                                                      => false,
+        };
+
+        return $tracked ? $this->javaScript->enclosure() : null;
+    }
+
+    /**
+     * An output expression was emitted. It may print nothing, so a following output with no
+     * literal text between them still counts as the value start.
+     */
+    public function markValueEmitted(): void
+    {
+        if ($this->state === 'beforeValue') {
+            $this->state = 'unquoted';
+        }
+
+        if ($this->readsScriptType()) {
+            $this->scriptType = null;
+        }
+
+        $this->javaScript->valueEmitted();
+    }
+
+    public function reset(): void
+    {
+        $this->context    = HtmlContext::Text;
+        $this->state      = 'text';
+        $this->quote      = '';
+        $this->attribute  = '';
+        $this->rawTextTag = '';
+    }
+
+    public function process(string $text): void
+    {
+        $length = strlen($text);
+        $i      = 0;
+
+        while ($i < $length) {
+            $i = match ($this->state) {
+                'text'        => $this->inText($text, $i),
+                'comment'     => $this->inComment($text, $i),
+                'tag'         => $this->inTag($text, $i),
+                'name'        => $this->inAttributeName($text, $i),
+                'afterName'   => $this->afterAttributeName($text, $i),
+                'beforeValue' => $this->beforeValue($text, $i),
+                'value'       => $this->inValue($text, $i),
+                'unquoted'    => $this->inUnquoted($text, $i),
+                default       => $this->inRawText($text, $i),
+            };
+        }
+    }
+
+    // ── States (WHATWG tokenizer, reduced) ───────────────────────────────
+
+    private function inText(string $text, int $i): int
+    {
+        if (substr_compare($text, '<!--', $i, 4) === 0) {
+            $this->enter('comment', HtmlContext::HtmlComment);
+
+            return $i + 4;
+        }
+
+        if (preg_match('/\G<(\/?)([a-zA-Z][a-zA-Z0-9:-]*)/', $text, $m, 0, $i) === 1) {
+            $tag              = strtolower($m[2]);
+            $this->rawTextTag = $m[1] === '' && in_array($tag, ['script', 'style'], true) ? $tag : '';
+            $this->scriptType = '';
+            $this->enter('tag', HtmlContext::Text);
+
+            return $i + strlen($m[0]);
+        }
+
+        return $i + 1;
+    }
+
+    private function inComment(string $text, int $i): int
+    {
+        if (substr_compare($text, '-->', $i, 3) === 0) {
+            $this->enter('text', HtmlContext::Text);
+
+            return $i + 3;
+        }
+
+        return $i + 1;
+    }
+
+    /** Before attribute name. */
+    private function inTag(string $text, int $i): int
+    {
+        $char = $text[$i];
+
+        if ($char === '>') {
+            $this->closeTag();
+        } elseif (!ctype_space($char) && $char !== '/') {
+            $this->attribute = $char;
+            $this->state     = 'name';
+        }
+
+        return $i + 1;
+    }
+
+    private function inAttributeName(string $text, int $i): int
+    {
+        $char = $text[$i];
+
+        match (true) {
+            $char === '='      => $this->enterValue(),
+            $char === '>'      => $this->closeTag(),
+            ctype_space($char) => $this->state = 'afterName',
+            $char === '/'      => $this->state = 'tag',
+            default            => $this->attribute .= $char,
+        };
+
+        return $i + 1;
+    }
+
+    private function afterAttributeName(string $text, int $i): int
+    {
+        $char = $text[$i];
+
+        if ($char === '=') {
+            $this->enterValue();
+        } elseif ($char === '>') {
+            $this->closeTag();
+        } elseif ($char === '/') {
+            $this->state = 'tag';
+        } elseif (!ctype_space($char)) {
+            $this->attribute = $char;
+            $this->state     = 'name';
+        }
+
+        return $i + 1;
+    }
+
+    private function beforeValue(string $text, int $i): int
+    {
+        $char = $text[$i];
+
+        if (ctype_space($char)) {
+            return $i + 1;
+        }
+
+        if ($char === '"' || $char === "'") {
+            $this->quote      = $char;
+            $this->valueStart = true;
+            $this->enter('value', $this->attributeContext(strtolower($this->attribute), $char));
+
+            return $i + 1;
+        }
+
+        if ($char === '>') {
+            $this->closeTag();
+
+            return $i + 1;
+        }
+
+        $this->state = 'unquoted';
+
+        return $i;
+    }
+
+    private function inValue(string $text, int $i): int
+    {
+        $end  = strpos($text, $this->quote, $i);
+        $stop = $end === false ? strlen($text) : $end;
+
+        $this->consumeValue(substr($text, $i, $stop - $i));
+
+        if ($end === false) {
+            return $stop;
+        }
+
+        $this->enter('tag', HtmlContext::Text);
+
+        return $end + 1;
+    }
+
+    private function inUnquoted(string $text, int $i): int
+    {
+        $length = strcspn($text, " \t\n\r\v\f>", $i);
+
+        if ($length > 0) {
+            $this->consumeValue(substr($text, $i, $length));
+
+            return $i + $length;
+        }
+
+        if ($text[$i] === '>') {
+            $this->closeTag();
+        } else {
+            $this->enter('tag', HtmlContext::Text);
+        }
+
+        return $i + 1;
+    }
+
+    private function inRawText(string $text, int $i): int
+    {
+        $found = preg_match('/<\/' . $this->state . '(?=[\s>\/])/i', $text, $m, PREG_OFFSET_CAPTURE, $i);
+        $end   = $found === 1 ? $m[0][1] : strlen($text);
+
+        if ($this->state === 'script') {
+            $this->javaScript->feed(substr($text, $i, $end - $i));
+        }
+
+        if ($found !== 1) {
+            return $end;
+        }
+
+        $this->enter('tag', HtmlContext::Text);
+
+        return $end + strlen($m[0][0]);
+    }
+
+    // ── Helpers ──────────────────────────────────────────────────────────
+
+    /** Enter "before attribute value": an output here is an unquoted value start. */
+    private function enterValue(): void
+    {
+        $this->valueStart = true;
+        $this->javaScript->reset();
+        $this->enter('beforeValue', $this->attributeContext(strtolower($this->attribute), ''));
+    }
+
+    /**
+     * Literal text of an attribute value. Only text the URL parser keeps ends the value start:
+     * it strips leading C0 controls and spaces, written plainly or as references.
+     */
+    private function consumeValue(string $value): void
+    {
+        if (trim(self::decoded($value), "\x00..\x20") !== '') {
+            $this->valueStart = false;
+        }
+
+        if ($this->context === HtmlContext::EventHandler || $this->context === HtmlContext::EventHandlerUnquoted) {
+            $this->javaScript->feed(self::decoded($value));
+        } elseif ($this->scriptType !== null && $this->readsScriptType()) {
+            $this->scriptType .= $value;
+        }
+    }
+
+    private function readsScriptType(): bool
+    {
+        return $this->rawTextTag === 'script' && strtolower($this->attribute) === 'type'
+            && in_array($this->state, ['beforeValue', 'value', 'unquoted'], true);
+    }
+
+    private function closeTag(): void
+    {
+        $this->attribute = '';
+
+        if ($this->rawTextTag === '') {
+            $this->enter('text', HtmlContext::Text);
+
+            return;
+        }
+
+        $this->scriptIsCode = $this->rawTextTag === 'script' && self::runsAsCode($this->scriptType);
+        $this->javaScript->reset();
+        $this->enter($this->rawTextTag, $this->rawTextTag === 'script' ? HtmlContext::Script : HtmlContext::Style);
+        $this->rawTextTag = '';
+    }
+
+    private function enter(string $state, HtmlContext $context): void
+    {
+        $this->state   = $state;
+        $this->context = $context;
+    }
+
+    private function attributeContext(string $name, string $quote): HtmlContext
+    {
+        $isUrl = in_array($name, self::URL_ATTRIBUTES, true);
+
+        return match (true) {
+            str_starts_with($name, 'on') => $quote === '' ? HtmlContext::EventHandlerUnquoted : HtmlContext::EventHandler,
+            $name === 'style'            => HtmlContext::Style,
+            $name === 'srcdoc'           => HtmlContext::SrcDoc,
+            $isUrl && $quote === ''      => HtmlContext::UrlUnquoted,
+            $isUrl                       => HtmlContext::Url,
+            $quote === ''                => HtmlContext::AttrUnquoted,
+            default                      => HtmlContext::Attribute,
+        };
+    }
+
+    /**
+     * Whether a `<script>` body runs as JavaScript or is read as JSON: any type but a data
+     * block's (WHATWG HTML §4.12.1); a type an output wrote counts as code.
+     */
+    private static function runsAsCode(?string $type): bool
+    {
+        if ($type === null) {
+            return true;
+        }
+
+        $type = strtolower(trim($type));
+
+        return $type === '' || in_array($type, ['module', 'importmap', 'speculationrules'], true)
+            || preg_match('/javascript|ecmascript|jscript|livescript|json/', $type) === 1;
+    }
+
+    /**
+     * Attribute text as the parser hands it on: character references decoded, including numeric
+     * ones and `&quot` without the semicolon, which the HTML parser also decodes.
+     */
+    private static function decoded(string $value): string
+    {
+        $value = (string) preg_replace(
+            ['/&(#[0-9]++|#[xX][0-9a-fA-F]++)(?!;)/', '/&(quot|QUOT)(?![0-9a-zA-Z=;])/'],
+            '&$1;',
+            $value,
+        );
+
+        return html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    }
+}

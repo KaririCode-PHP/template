@@ -27,7 +27,7 @@ use KaririCode\Exception\ConfigurationException;
  *
  * Spec V4.3.3 §8.4 (Exception Families): Configuration family.
  *
- * @see \KaririCode\Template\Component\ComponentRegistry
+ * @see \KaririCode\Template\Core\Component\ComponentRegistry
  *
  * @api
  */
@@ -40,17 +40,17 @@ final class ComponentException extends ConfigurationException implements Templat
 
     public static function notFound(string $name): self
     {
-        return new self(TmCode::ComponentNotFound, 'Component not found', $name);
+        return new self(code: TmCode::ComponentNotFound, message: 'Component not found', subject: $name);
     }
 
     /** @param string $detail names the prop and the expected type, never the value */
     public static function invalidProps(string $name, string $detail): self
     {
-        return new self(TmCode::InvalidComponentProps, "Invalid component props: {$detail}", $name);
+        return new self(code: TmCode::InvalidComponentProps, message: "Invalid component props: {$detail}", subject: $name);
     }
 
     public static function alreadyRegistered(string $name): self
     {
-        return new self(TmCode::ComponentAlreadyRegistered, 'Component already registered', $name);
+        return new self(code: TmCode::ComponentAlreadyRegistered, message: 'Component already registered', subject: $name);
     }
 }

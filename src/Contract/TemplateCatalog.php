@@ -25,7 +25,7 @@ namespace KaririCode\Template\Contract;
  *
  * Spec V4.3.3 §18 (Prohibited Antipatterns): contract named by role, without an `Interface` suffix.
  *
- * @see \KaririCode\Template\Console\CompileCommand
+ * @see \KaririCode\Template\Core\Console\CompileCommand
  *
  * @api
  */

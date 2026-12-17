@@ -24,7 +24,7 @@ namespace KaririCode\Template\Exception;
  *
  * Spec V4.3.3 §28 #13 (Fail Fast): one named factory per failure mode.
  *
- * @see \KaririCode\Template\Lexer\TemplateLexer
+ * @see \KaririCode\Template\Core\Lexer\TemplateLexer
  *
  * @api
  */
@@ -32,11 +32,11 @@ final class TokenizationException extends CompilationException
 {
     public static function unclosedDelimiter(string $delimiter, int $line): self
     {
-        return self::located(TmCode::UnclosedDelimiter, 'Unclosed delimiter', $line, $delimiter);
+        return self::located(code: TmCode::UnclosedDelimiter, message: 'Unclosed delimiter', line: $line, subject: $delimiter);
     }
 
     public static function malformedTag(string $excerpt, int $line): self
     {
-        return self::located(TmCode::MalformedTag, 'Malformed component tag', $line, $excerpt);
+        return self::located(code: TmCode::MalformedTag, message: 'Malformed component tag', line: $line, subject: $excerpt);
     }
 }

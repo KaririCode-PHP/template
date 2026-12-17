@@ -70,10 +70,10 @@ Requirements: PHP 8.4+, `ext-mbstring`, `ext-ctype`, `kariricode/contract` ^2.11
 ```php
 // illustrative — reads templates from your templates/ directory
 use KaririCode\Template\Core\EngineOptions;
+use KaririCode\Template\Core\Loader\FileLoader;
 use KaririCode\Template\Core\TemplateEngine;
 use KaririCode\Template\Enum\CacheStrategy;
 use KaririCode\Template\Enum\FormatType;
-use KaririCode\Template\Loader\FileLoader;
 
 $engine = new TemplateEngine(
     new FileLoader([__DIR__ . '/templates']),            // templates/emails/welcome.html → "emails/welcome"
@@ -384,7 +384,7 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 98 public types tagged `@api` are covered: within 4.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.6 §32.3). The 3 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+The 98 public types tagged `@api` are covered: within 5.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.6 §32.3). The 3 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
 
 ## Development
 

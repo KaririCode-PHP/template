@@ -33,7 +33,7 @@ use KaririCode\Template\ValueObject\SourcePosition;
  *
  * Spec V4.3.3 §8.4 (Exception Families): Configuration family; subclasses inherit it.
  *
- * @see \KaririCode\Template\Compiler\TemplateCompiler
+ * @see \KaririCode\Template\Core\Compiler\TemplateCompiler
  *
  * @api
  */
@@ -49,17 +49,17 @@ class CompilationException extends ConfigurationException implements TemplateExc
 
     public static function inheritanceRequiresLoader(string $parent): static
     {
-        return static::located(TmCode::InheritanceRequiresLoader, 'Template inheritance requires a Loader', 0, $parent);
+        return static::located(code: TmCode::InheritanceRequiresLoader, message: 'Template inheritance requires a Loader', line: 0, subject: $parent);
     }
 
     public static function circularInheritance(string $chain): static
     {
-        return static::located(TmCode::CircularInheritance, 'Circular template reference detected', 0, $chain);
+        return static::located(code: TmCode::CircularInheritance, message: 'Circular template reference detected', line: 0, subject: $chain);
     }
 
     public static function importFailed(string $template, string $reason): static
     {
-        return static::located(TmCode::ImportFailed, "Cannot import macros ({$reason})", 0, $template);
+        return static::located(code: TmCode::ImportFailed, message: "Cannot import macros ({$reason})", line: 0, subject: $template);
     }
 
     /**
@@ -70,9 +70,9 @@ class CompilationException extends ConfigurationException implements TemplateExc
     public static function unsafeOutputPosition(string $enclosure, int $line): static
     {
         return static::located(
-            TmCode::UnsafeOutputPosition,
-            "Output inside a JavaScript {$enclosure} (values are written as JSON literals; move the output out of it)",
-            $line,
+            code: TmCode::UnsafeOutputPosition,
+            message: "Output inside a JavaScript {$enclosure} (values are written as JSON literals; move the output out of it)",
+            line: $line,
         );
     }
 
@@ -84,9 +84,9 @@ class CompilationException extends ConfigurationException implements TemplateExc
     public static function markupOutsideText(string $construct, int $line): static
     {
         return static::located(
-            TmCode::MarkupOutsideText,
-            "{$construct} outside HTML text (its markup is escaped for text; place it between elements)",
-            $line,
+            code: TmCode::MarkupOutsideText,
+            message: "{$construct} outside HTML text (its markup is escaped for text; place it between elements)",
+            line: $line,
         );
     }
 
@@ -100,16 +100,16 @@ class CompilationException extends ConfigurationException implements TemplateExc
         $code = TmCode::from($this->getCode());
         $text = substr($this->getMessage(), strlen(sprintf('[%s_%d] ', TmCode::prefix(), $code->value)));
 
-        $copy           = new static($code, "{$text} in \"{$template}\"", $this->subject, $this);
-        $copy->position = new SourcePosition($template, $this->position->line ?? 0, $this->position->column ?? 0);
+        $copy           = new static(code: $code, message: "{$text} in \"{$template}\"", subject: $this->subject, previous: $this);
+        $copy->position = new SourcePosition(file: $template, line: $this->position->line ?? 0, column: $this->position->column ?? 0);
 
         return $copy;
     }
 
     protected static function located(TmCode $code, string $message, int $line, ?string $subject = null): static
     {
-        $exception           = new static($code, $line > 0 ? "{$message} at line {$line}" : $message, $subject);
-        $exception->position = new SourcePosition('<template>', $line, 0);
+        $exception           = new static(code: $code, message: $line > 0 ? "{$message} at line {$line}" : $message, subject: $subject);
+        $exception->position = new SourcePosition(file: '<template>', line: $line, column: 0);
 
         return $exception;
     }

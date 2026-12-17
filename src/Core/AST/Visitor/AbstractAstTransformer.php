@@ -1,0 +1,145 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\Template\Core\AST\Visitor;
+
+use KaririCode\Template\Core\AST\Node;
+use KaririCode\Template\Core\AST\Node\BlockNode;
+use KaririCode\Template\Core\AST\Node\ComponentNode;
+use KaririCode\Template\Core\AST\Node\DirectiveNode;
+use KaririCode\Template\Core\AST\Node\ForNode;
+use KaririCode\Template\Core\AST\Node\IfNode;
+use KaririCode\Template\Core\AST\Node\IncludeNode;
+use KaririCode\Template\Core\AST\Node\MacroNode;
+use KaririCode\Template\Core\AST\Node\SetNode;
+use KaririCode\Template\Core\AST\Node\SlotNode;
+use KaririCode\Template\Core\AST\Node\SpacelessNode;
+use KaririCode\Template\Core\AST\Node\TemplateNode;
+
+/**
+ * Depth-first AST rewriter: rebuilds every container with visited children,
+ * then applies the node-level transform from the inherited dispatch.
+ *
+ * Children mapped to null are removed. Containers are always rebuilt as new
+ * instances, so a transform never mutates the tree it received. Optimizers,
+ * the inheritance merger and the import resolver all build on this class.
+ *
+ * Preconditions: subclasses override visit*() only for the nodes they rewrite; returning
+ * null deletes the node.
+ *
+ * Side effects: none: containers are rebuilt and the input tree is never mutated.
+ *
+ * Example:
+ *
+ *     $upper = new class extends AbstractAstTransformer {
+ *         public function visitText(TextNode $node): ?Node
+ *         {
+ *             return new TextNode(strtoupper($node->content), $node->line);
+ *         }
+ *     };
+ *     $ast = $upper->visit($ast);
+ *
+ * ARFA 1.3 P1: Immutable State Transformation — transformations return new trees; the input is never mutated.
+ *
+ * Spec V4.3.3 §28 #12 (Composition over Inheritance, max 2 levels): one level below AbstractAstVisitor.
+ *
+ * @see \KaririCode\Template\Core\AST\Visitor\AbstractAstVisitor
+ *
+ * @api
+ */
+abstract class AbstractAstTransformer extends AbstractAstVisitor
+{
+    #[\Override]
+    public function visit(Node $node): ?Node
+    {
+        return parent::visit($this->rebuild($node));
+    }
+
+    /**
+     * @param list<Node> $nodes
+     *
+     * @return list<Node>
+     */
+    protected function visitList(array $nodes): array
+    {
+        $result = [];
+
+        foreach ($nodes as $child) {
+            $visited = $this->visit($child);
+
+            if ($visited !== null) {
+                $result[] = $visited;
+            }
+        }
+
+        return $result;
+    }
+
+    private function rebuild(Node $node): Node
+    {
+        return match (true) {
+            $node instanceof TemplateNode  => new TemplateNode(body: $this->visitList($node->body), parent: $node->parent, line: $node->line),
+            $node instanceof IfNode        => new IfNode(
+                branches: array_map(
+                    fn(array $branch): array => [
+                        'condition' => $branch['condition'],
+                        'body'      => $this->visitList($branch['body']),
+                    ],
+                    $node->branches,
+                ),
+                elseBranch: $node->elseBranch === null ? null : $this->visitList($node->elseBranch),
+                line: $node->line,
+            ),
+            $node instanceof ForNode       => new ForNode(
+                valueVar: $node->valueVar,
+                keyVar: $node->keyVar,
+                collection: $node->collection,
+                body: $this->visitList($node->body),
+                elseBody: $node->elseBody === null ? null : $this->visitList($node->elseBody),
+                line: $node->line,
+            ),
+            $node instanceof SetNode       => $node->body === null
+                ? $node
+                : new SetNode(name: $node->name, expression: null, body: $this->visitList($node->body), line: $node->line),
+            $node instanceof SpacelessNode => new SpacelessNode($this->visitList($node->body), $node->line),
+            $node instanceof BlockNode     => new BlockNode(name: $node->name, body: $this->visitList($node->body), line: $node->line),
+            $node instanceof IncludeNode   => $node->inlined === null
+                ? $node
+                : new IncludeNode(
+                    template: $node->template,
+                    with: $node->with,
+                    only: $node->only,
+                    ignoreMissing: $node->ignoreMissing,
+                    inlined: $this->visitList($node->inlined),
+                    line: $node->line,
+                ),
+            $node instanceof MacroNode     => new MacroNode(
+                name: $node->name,
+                parameters: $node->parameters,
+                body: $this->visitList($node->body),
+                line: $node->line,
+                namespace: $node->namespace,
+            ),
+            $node instanceof ComponentNode => new ComponentNode(
+                componentName: $node->componentName,
+                props: $node->props,
+                slots: array_map(fn(array $body): array => $this->visitList($body), $node->slots),
+                line: $node->line,
+            ),
+            $node instanceof SlotNode      => $node->defaultBody === null
+                ? $node
+                : new SlotNode(name: $node->name, defaultBody: $this->visitList($node->defaultBody), line: $node->line),
+            $node instanceof DirectiveNode => new DirectiveNode(
+                tag: $node->tag,
+                directives: $node->directives,
+                attributes: $this->visitList($node->attributes),
+                body: $this->visitList($node->body),
+                classAttribute: $this->visitList($node->classAttribute),
+                selfClosing: $node->selfClosing,
+                line: $node->line,
+            ),
+            default                        => $node,
+        };
+    }
+}

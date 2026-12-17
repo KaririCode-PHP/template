@@ -26,7 +26,7 @@ composer security    # validate, audit of both locks, secret scan
 | PER Coding Style | `composer cs-check` | 0 files to fix |
 | Complexity (§13) | `composer complexity` | cyclomatic ≤ 10, nesting ≤ 3, parameters ≤ 4; `tools/complexity-baseline.json` may only shrink |
 | Mutation testing | `composer mutation` | MSI ≥ 80 and covered MSI ≥ 80 |
-| Security | `composer security` | valid manifest, no advisories in either lock, no secrets |
+| Core\Security | `composer security` | valid manifest, no advisories in either lock, no secrets |
 | SBOM | `composer sbom` | CycloneDX 1.5 written to `sbom.cdx.json` |
 
 ## Code rules (enforced by the conformance suite)

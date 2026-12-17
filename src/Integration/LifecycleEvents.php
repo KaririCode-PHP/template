@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Integration;
 
-use KaririCode\Template\Context\TemplateContext;
+use KaririCode\Template\Core\Context\TemplateContext;
 use KaririCode\Template\Enum\FormatType;
 use KaririCode\Template\Event\TemplateCompilationStarted;
 use KaririCode\Template\Event\TemplateCompiled;

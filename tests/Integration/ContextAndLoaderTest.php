@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace KaririCode\Template\Tests\Integration;
 
 use KaririCode\Template\Attribute\TemplateVar;
-use KaririCode\Template\Context\ContextSchema;
-use KaririCode\Template\Context\DpoContextAdapter;
-use KaririCode\Template\Context\TemplateContext;
+use KaririCode\Template\Core\Context\ContextSchema;
+use KaririCode\Template\Core\Context\DpoContextAdapter;
+use KaririCode\Template\Core\Context\TemplateContext;
 use KaririCode\Template\Core\TemplateEngine;
 use KaririCode\Template\Exception\InvalidTemplateNameException;
 use KaririCode\Template\Exception\RenderException;
 use KaririCode\Template\Exception\TemplateNotFoundException;
-use KaririCode\Template\Loader\FileLoader;
+use KaririCode\Template\Core\Loader\FileLoader;
 use KaririCode\Template\ValueObject\SafeString;
 use PHPUnit\Framework\Attributes\Test;
 

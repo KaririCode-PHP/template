@@ -48,7 +48,7 @@ final class RenderLog
             default                                        => LogLevel::INFO,
         };
 
-        $this->logger?->log($level, 'template.render', [
+        $this->logger?->log(level: $level, message: 'template.render', context: [
             'template'     => $name->value,
             'format'       => $result->format->value,
             'renderTimeMs' => round($result->renderTimeMs, 2),

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Tests\Integration;
 
-use KaririCode\Template\Compiler\TemplateCompiler;
+use KaririCode\Template\Core\Compiler\TemplateCompiler;
 use KaririCode\Template\Exception\CompilationException;
 use KaririCode\Template\Exception\TemplateNotFoundException;
 use KaririCode\Template\ValueObject\TemplateSource;

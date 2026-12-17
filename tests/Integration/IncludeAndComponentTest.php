@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Tests\Integration;
 
-use KaririCode\Template\Component\ComponentDefinition;
-use KaririCode\Template\Context\TemplateContext;
+use KaririCode\Template\Core\Component\ComponentDefinition;
+use KaririCode\Template\Core\Context\TemplateContext;
 use KaririCode\Template\Contract\Component;
 use KaririCode\Template\Exception\CompilationException;
 use KaririCode\Template\Exception\ComponentException;

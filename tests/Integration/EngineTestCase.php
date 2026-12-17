@@ -7,7 +7,7 @@ namespace KaririCode\Template\Tests\Integration;
 use KaririCode\Template\Core\EngineOptions;
 use KaririCode\Template\Core\TemplateEngine;
 use KaririCode\Template\Enum\FormatType;
-use KaririCode\Template\Loader\ArrayLoader;
+use KaririCode\Template\Core\Loader\ArrayLoader;
 use PHPUnit\Framework\TestCase;
 
 abstract class EngineTestCase extends TestCase
