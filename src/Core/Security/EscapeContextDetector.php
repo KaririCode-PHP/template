@@ -91,6 +91,8 @@ final class EscapeContextDetector
     /**
      * What an output here would sit inside, in JavaScript: 'string', 'template literal' or
      * 'regular expression'; null outside JavaScript or in code position.
+     *
+     * @return 'string'|'template literal'|'regular expression'|null
      */
     public function javaScriptEnclosure(): ?string
     {

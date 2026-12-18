@@ -8,6 +8,18 @@ declare(strict_types=1);
 // league/commonmark is not a tool: the Markdown filter's tests need it, so it
 // stays in require-dev and resolves in the same tree as the runtime.
 return [
+    // The lane template-render renders an order list that extends a layout,
+    // loops, escapes in text and attributes and calls a filter and a macro,
+    // 100 times per pass from compiled templates in memory, and `composer
+    // perf-cachegrind` fails when it grows more than 1% (§13.4, E-078; ADR-012).
+    'performance' => [
+        'benchmarks' => [
+            'template-render' => ['script' => 'tools/quality/lane-render.php'],
+        ],
+        'modes' => ['opcache', 'jit'],
+        'tolerance' => 0.01,
+        'instruction_baseline' => 'tools/quality/devkit-instructions.json',
+    ],
     'quality_profile' => 'kariricode',
     'root_configs' => true,
     'tools' => [

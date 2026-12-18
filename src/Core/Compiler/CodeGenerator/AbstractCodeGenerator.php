@@ -148,7 +148,11 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     /** Called after it, so the surrounding markup continues where it was. */
     protected function leaveIsolatedMarkup(): void {}
 
-    /** Called before markup compiled elsewhere is written here (runtime includes, components, slots). */
+    /**
+     * Called before markup compiled elsewhere is written here (runtime includes, components, slots).
+     *
+     * @param 'Runtime include'|'Component'|'Slot' $construct
+     */
     protected function placeMarkup(string $construct, int $line): void {}
 
     protected function line(string $php): void
@@ -328,7 +332,7 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     #[\Override]
     public function visitImport(ImportNode $node): ?Node
     {
-        throw CompilationException::importFailed($node->template, 'imports must be resolved by TemplateCompiler (Loader required)');
+        throw CompilationException::importNeedsCompiler($node->template);
     }
 
     #[\Override]
@@ -608,7 +612,11 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
             if ($node instanceof MacroNode) {
                 $macros[] = $node;
             } elseif ($node instanceof BlockNode || $node instanceof TemplateNode) {
-                $macros = [...$macros, ...self::collectMacros($node->body)];
+                // Appends each nested macro instead of copying the list on each
+                // block (KC-PERF-007).
+                foreach (self::collectMacros($node->body) as $macro) {
+                    $macros[] = $macro;
+                }
             }
         }
 

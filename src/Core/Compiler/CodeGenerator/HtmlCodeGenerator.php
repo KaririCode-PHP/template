@@ -75,13 +75,23 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
         $this->detector = array_pop($this->suspended) ?? $this->detector;
     }
 
-    /** Markup compiled elsewhere is escaped for HTML text, so it may only land in text (or a comment). */
+    /**
+     * Markup compiled elsewhere is escaped for HTML text, so it may only land in text (or a comment).
+     *
+     * @param 'Runtime include'|'Component'|'Slot' $construct
+     */
     #[\Override]
     protected function placeMarkup(string $construct, int $line): void
     {
-        if (!in_array($this->detector->currentContext(), [HtmlContext::Text, HtmlContext::HtmlComment], true)) {
-            throw CompilationException::markupOutsideText($construct, $line);
+        if (in_array($this->detector->currentContext(), [HtmlContext::Text, HtmlContext::HtmlComment], true)) {
+            return;
         }
+
+        throw match ($construct) {
+            'Runtime include' => CompilationException::includeOutsideText($line),
+            'Component'       => CompilationException::componentOutsideText($line),
+            'Slot'            => CompilationException::slotOutsideText($line),
+        };
     }
 
     #[\Override]
@@ -97,7 +107,11 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
         $enclosure = $escape === EscapeStrategy::None ? null : $this->detector->javaScriptEnclosure();
 
         if ($enclosure !== null) {
-            throw CompilationException::unsafeOutputPosition($enclosure, $line);
+            throw match ($enclosure) {
+                'string'             => CompilationException::outputInJavaScriptString($line),
+                'template literal'   => CompilationException::outputInTemplateLiteral($line),
+                'regular expression' => CompilationException::outputInRegularExpression($line),
+            };
         }
 
         $this->line($escape === EscapeStrategy::None

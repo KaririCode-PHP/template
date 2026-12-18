@@ -51,5 +51,13 @@
                 <referencedProperty name="KaririCode\Template\ValueObject\TemplateSource::$cacheKey"/>
             </errorLevel>
         </PropertyNotSetInConstructor>
+        <!-- CompilationException's constructor is deprecated for callers outside the
+             package and private in 6.0.0 (ADR-012); until then SyntaxException and
+             TokenizationException, which extend it, build through it. -->
+        <DeprecatedMethod>
+            <errorLevel type="suppress">
+                <referencedMethod name="KaririCode\Template\Exception\CompilationException::__construct"/>
+            </errorLevel>
+        </DeprecatedMethod>
     </issueHandlers>
 </psalm>

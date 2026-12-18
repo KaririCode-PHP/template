@@ -12,8 +12,8 @@ use KaririCode\Exception\ValidationException;
  *
  * Raised before any compiled code runs, so a rejected template never
  * produces partial output. Sandboxed templates are user input, hence the
- * Validation family. policyViolation() serves custom policies; its `$detail`
- * must be fixed text.
+ * Validation family. customRuleBroken() serves custom policies: it quotes the
+ * name the application gave its rule, never what the template wrote.
  *
  * Preconditions: thrown only through the named factories; the rejected identifier stays
  * in $subject for programmatic handling and never enters the message (E-047).
@@ -43,9 +43,23 @@ final class SecurityException extends ValidationException implements TemplateExc
         parent::__construct(errorCode: $code, message: $message, previous: $previous);
     }
 
+    /** The rule of a custom policy that the template breaks, as the application named it. */
+    public private(set) ?string $ruleName = null;
+
+    /**
+     * @deprecated 5.1.0 Removed in 6.0.0: a custom policy names its rule with customRuleBroken(), and the built-in rules have their named constructors, such as disallowedFunction() (Specification 4.8.1 §8.4; ADR-012).
+     */
     public static function policyViolation(string $detail): self
     {
         return new self(TmCode::PolicyViolation, "Security policy violation ({$detail})");
+    }
+
+    public static function customRuleBroken(string $ruleName): self
+    {
+        $broken = new self(code: TmCode::PolicyViolation, message: 'Security policy violation (rule ' . self::quote($ruleName) . ')');
+        $broken->ruleName = $ruleName;
+
+        return $broken;
     }
 
     public static function disallowedFunction(string $name): self

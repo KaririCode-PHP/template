@@ -6,6 +6,7 @@
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![ARFA](https://img.shields.io/badge/ARFA-1.3%20level%201-blue)](#conformance)
 [![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%202-blue)](SECURITY.md)
+[![Spec](https://img.shields.io/badge/Spec-4.8.1-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.8.1)
 
 Component-driven template engine with a closed expression language and context-aware escaping.
 
@@ -331,13 +332,13 @@ Every exception implements `TemplateException` (a `Contract\Exception\ExceptionI
 | `Configuration` | compile errors (7010–7019, 7070–7071), `ExtensionException` (7040–7043), `ComponentException` (7050–7052) | 500 |
 | `Runtime` | `RenderException` (7020–7023), `CacheException` (7060) | 500 / 503 |
 
-Messages carry the code, template name and line, but never the rejected value (E-047); the rejected identifier is available as `$e->subject`. Compile errors are `Configuration` because templates usually ship with the application; when templates are user input (sandbox), map `CompilationException` to 422 at your edge. The full table is in [CONTRIBUTING.md](CONTRIBUTING.md#error-code-allocation-70007099).
+Each failure has its own named constructor, which states its rule (`SyntaxException::closingParenthesisMissing()`, `ComponentException::requiredPropMissing()`); what a handler reads is in typed properties: `$position`, `$subject`, the kind of token found (`SyntaxException::$found`), the prop or variable and the types (`$prop`, `$variable`, `$expectedType`, `$givenType`), the include depth (`$maxDepth`) and the rule of a custom policy (`SecurityException::$ruleName`) (ADR-012). Messages carry the code, template name and line, but never the rejected value (E-047); the rejected identifier is available as `$e->subject`. Compile errors are `Configuration` because templates usually ship with the application; when templates are user input (sandbox), map `CompilationException` to 422 at your edge. The full table is in [CONTRIBUTING.md](CONTRIBUTING.md#error-code-allocation-70007099).
 
 ## Conformance
 
-This revision declares KaririCode Specification 4.6.0, ARFA 1.3 level 1 and ASVS 5.0 level 2 (`composer.json`, `extra.kariricode`). Its quality record, measured on the CI run of the revision, is [QD-V460-COMPLIANCE](docs/quality/QD-V460-COMPLIANCE.md); the records of earlier versions stay in [docs/quality](docs/quality).
+This revision declares KaririCode Specification 4.8.1, ARFA 1.3 level 1 and ASVS 5.0 level 2 (`composer.json`, `extra.kariricode`). Its quality record, measured on the CI run of the revision, is [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md); the records of earlier versions stay in [docs/quality](docs/quality).
 
-### ARFA 1.3 and Spec 4.6.0 compliance
+### ARFA 1.3 and Spec 4.8.1 compliance
 
 | Principle | Implementation |
 |---|---|
@@ -346,7 +347,7 @@ This revision declares KaririCode Specification 4.6.0, ARFA 1.3 level 1 and ASVS
 | P5 Continuous Observability | Typed PSR-14 events, PSR-3 telemetry with cache hits, coded exceptions with positions |
 | P2, P3 | Not claimed: Level 1 (structural) component — the Spec reserves them for Level 2 runtimes (E-009) |
 
-Declared in `composer.json` as `extra.kariricode` = ARFA 1.3 level 1, ASVS 5.0 level 2, Spec 4.6.0. Compliance is measured by tools, not asserted: `composer check` runs, through KaririCode Devkit (ADR-010), PER-CS, PHPStan (max, with the cognitive-complexity rule), Psalm (level 1), the complexity budgets, the tests with the 27-rule conformance suite, and mutation testing; `composer security` audits both locks and scans for secrets — see [QD-V433-COMPLIANCE](docs/quality/QD-V433-COMPLIANCE.md).
+Declared in `composer.json` as `extra.kariricode` = ARFA 1.3 level 1, ASVS 5.0 level 2, Spec 4.8.1. Compliance is measured by tools, not asserted: `composer check` runs, through KaririCode Devkit (ADR-010), PER-CS, PHPStan (max, with the cognitive-complexity rule), Psalm (level 1), the complexity budgets, the tests with the 27-rule conformance suite, and mutation testing; `composer security` audits both locks and scans for secrets — see [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md). `composer perf-cachegrind`, where Valgrind is installed, counts the instructions of a render in the lane `template-render` and fails when they grow more than 1% over the baseline in [tools/quality/devkit-instructions.json](tools/quality/devkit-instructions.json) (ADR-012).
 
 ### Metrics
 
@@ -369,14 +370,15 @@ Declared in `composer.json` as `extra.kariricode` = ARFA 1.3 level 1, ASVS 5.0 l
 | Runtime dependencies | kariricode/contract, kariricode/exception, psr/event-dispatcher, psr/log, psr/simple-cache |
 | ADRs / SPECs | 11 / 1 |
 
-Measured on PHP 8.4.28 with KaririCode Devkit 1.2.2 (2026-11-27); regenerate with `composer check`.
+Measured on PHP 8.4.28 with KaririCode Devkit 1.2.2 (2026-11-27, release 4.0.0); regenerate with `composer check`. The gates of this revision, measured on its CI run, are in [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md).
 
 ```bash
 composer install     # the runtime dependencies, from composer.lock
-kcode init           # KaririCode Devkit 1.8.0: the toolchain pinned in devkit.php, into .kcode/
+kcode init           # KaririCode Devkit 1.9.0: the toolchain pinned in devkit.php, into .kcode/
 composer check       # style, PHPStan, Psalm, complexity, the three suites, mutation
 composer security    # validate, audit of both locks, secret scan
 composer sbom        # CycloneDX 1.5 to sbom.cdx.json
+composer perf-cachegrind  # the render lane's instructions, with OPcache and with JIT, where Valgrind is installed
 ```
 
 The ASVS 5.0 requirements, one by one, with the tests behind them:
@@ -384,7 +386,7 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 98 public types tagged `@api` are covered: within 5.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.6 §32.3). The 3 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+The 98 public types tagged `@api` are covered: within 5.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.8.1 §32.3). The 3 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
 
 ## Development
 
@@ -400,6 +402,7 @@ composer test      # the test suites
 composer mutation  # mutation testing
 composer security  # Composer audit and the secret scan
 composer sbom      # CycloneDX SBOM
+composer perf-cachegrind  # the render lane's instructions, where Valgrind is installed (ADR-012)
 ```
 
 ## Documentation
@@ -418,6 +421,8 @@ composer sbom      # CycloneDX SBOM
 | [ADR-009](docs/adr/ADR-009-contract-and-psr-coupling.md) | Ecosystem coupling through kariricode/contract and PSR interfaces |
 | [ADR-010](docs/adr/ADR-010-toolchain-through-kcode.md) | Quality gates through KaririCode Devkit, complexity and mutation gates |
 | [ADR-011](docs/adr/ADR-011-exceptions-on-the-family-bases.md) | Exceptions on the kariricode/exception bases, codes in TmCode |
+| [ADR-012](docs/adr/ADR-012-specification-4.8.1-failures-and-a-render-lane.md) | Specification 4.8.1: one rule per named constructor, typed failure data, a render lane |
+| [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md) | the gates of Specification 4.8.1, measured |
 | [QD-V460-COMPLIANCE](docs/quality/QD-V460-COMPLIANCE.md) | the gates of Specification 4.6.0, measured |
 | [QD-V433](docs/quality/QD-V433-COMPLIANCE.md) | Generated compliance report |
 | [Deep Review R2](docs/quality/DEEP-REVIEW-R2.md) | Findings, fixes and regression tests |

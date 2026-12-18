@@ -123,16 +123,13 @@ final readonly class TemplateContext
     {
         foreach ($schema->requiredKeys() as $key) {
             if (!$this->has($key)) {
-                throw RenderException::contextValidationFailed('context', "required variable \"{$key}\" is missing");
+                throw RenderException::requiredVariableMissing(template: 'context', variable: $key);
             }
         }
 
         foreach ($schema->types() as $key => $type) {
             if ($this->has($key) && !ContextSchema::matches($this->get($key), $type)) {
-                throw RenderException::contextValidationFailed(
-                    'context',
-                    "variable \"{$key}\" expects {$type}, got " . get_debug_type($this->get($key)),
-                );
+                throw RenderException::variableOfAnotherType(template: 'context', variable: $key, expectedType: $type, givenType: get_debug_type($this->get($key)));
             }
         }
     }

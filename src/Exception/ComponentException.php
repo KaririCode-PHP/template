@@ -33,6 +33,15 @@ use KaririCode\Exception\ConfigurationException;
  */
 final class ComponentException extends ConfigurationException implements TemplateException
 {
+    /** The prop that is missing or of another type. */
+    public private(set) ?string $prop = null;
+
+    /** The type the prop's schema declares. */
+    public private(set) ?string $expectedType = null;
+
+    /** The debug type of the value given. */
+    public private(set) ?string $givenType = null;
+
     private function __construct(TmCode $code, string $message, public readonly ?string $subject = null, ?\Throwable $previous = null)
     {
         parent::__construct(errorCode: $code, message: $message, previous: $previous);
@@ -43,14 +52,34 @@ final class ComponentException extends ConfigurationException implements Templat
         return new self(code: TmCode::ComponentNotFound, message: 'Component not found', subject: $name);
     }
 
-    /** @param string $detail names the prop and the expected type, never the value */
-    public static function invalidProps(string $name, string $detail): self
+    public static function requiredPropMissing(string $name, string $prop): self
     {
-        return new self(code: TmCode::InvalidComponentProps, message: "Invalid component props: {$detail}", subject: $name);
+        $invalid = new self(code: TmCode::InvalidComponentProps, message: 'Invalid component props: required prop ' . self::quote($prop) . ' is missing', subject: $name);
+        $invalid->prop = $prop;
+
+        return $invalid;
+    }
+
+    public static function propOfAnotherType(string $name, string $prop, string $expectedType, string $givenType): self
+    {
+        $invalid = new self(code: TmCode::InvalidComponentProps, message: 'Invalid component props: prop ' . self::quote($prop) . " expects {$expectedType}, got {$givenType}", subject: $name);
+        $invalid->prop = $prop;
+        $invalid->expectedType = $expectedType;
+        $invalid->givenType = $givenType;
+
+        return $invalid;
     }
 
     public static function alreadyRegistered(string $name): self
     {
         return new self(code: TmCode::ComponentAlreadyRegistered, message: 'Component already registered', subject: $name);
+    }
+
+    /**
+     * @deprecated 5.1.0 Removed in 6.0.0: use requiredPropMissing() or propOfAnotherType() (Specification 4.8.1 §8.4; ADR-012).
+     */
+    public static function invalidProps(string $name, string $detail): self
+    {
+        return new self(code: TmCode::InvalidComponentProps, message: "Invalid component props: {$detail}", subject: $name);
     }
 }

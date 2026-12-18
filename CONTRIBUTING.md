@@ -47,26 +47,26 @@ composer security    # validate, audit of both locks, secret scan
 
 ## Error-code allocation (7000–7099)
 
-| Code | Factory | Family |
+| Code | Named constructors | Family |
 |---|---|---|
 | 7001 | `TemplateNotFoundException::forName()` | NotFound |
 | 7002 | `InvalidTemplateNameException::forName()` | Validation |
 | 7003 | `UnsupportedFormatException::forFormat()` | Validation |
 | 7010 | `TokenizationException::unclosedDelimiter()` | Configuration |
 | 7011 | `TokenizationException::malformedTag()` | Configuration |
-| 7012 | `SyntaxException::unexpectedTag()` | Configuration |
+| 7012 | `SyntaxException::tagUnexpected()`, `extendsNotFirst()`, `tagUnknown()` | Configuration |
 | 7013 | `SyntaxException::unclosedBlock()` | Configuration |
-| 7014 | `SyntaxException::invalidExpression()` | Configuration |
+| 7014 | `SyntaxException::expressionInvalid()`, `tokenUnexpected()`, `openingParenthesisMissing()`, `closingParenthesisMissing()`, `closingBracketMissing()`, `closingBraceMissing()`, `colonMissing()` and one for each rule of the grammar, from `expressionEmpty()` to `parenthesesUnbalanced()` | Configuration |
 | 7015 | `CompilationException::inheritanceRequiresLoader()` | Configuration |
 | 7016 | `CompilationException::circularInheritance()` | Configuration |
 | 7017 | `SyntaxException::unknownFilter()` | Configuration |
 | 7018 | `SyntaxException::unknownFunction()` | Configuration |
-| 7019 | `CompilationException::importFailed()` | Configuration |
+| 7019 | `CompilationException::importNeedsCompiler()`, `importNeedsLoader()`, `importedMacroMissing()` | Configuration |
 | 7020 | `RenderException::executionFailed()` | Runtime |
-| 7021 | `RenderException::contextValidationFailed()` | Runtime |
+| 7021 | `RenderException::requiredVariableMissing()`, `variableOfAnotherType()` | Runtime |
 | 7022 | `RenderException::includeDepthExceeded()` | Runtime |
 | 7023 | `RenderException::includeUnavailable()` | Runtime |
-| 7030 | `SecurityException::policyViolation()` | Validation |
+| 7030 | `SecurityException::customRuleBroken()` | Validation |
 | 7031 | `SecurityException::disallowedFunction()` | Validation |
 | 7032 | `SecurityException::disallowedFilter()` | Validation |
 | 7033 | `SecurityException::disallowedTag()` | Validation |
@@ -76,17 +76,23 @@ composer security    # validate, audit of both locks, secret scan
 | 7042 | `ExtensionException::functionNotFound()` | Configuration |
 | 7043 | `ExtensionException::invalidAstProcessor()` | Configuration |
 | 7050 | `ComponentException::notFound()` | Configuration |
-| 7051 | `ComponentException::invalidProps()` | Configuration |
+| 7051 | `ComponentException::requiredPropMissing()`, `propOfAnotherType()` | Configuration |
 | 7052 | `ComponentException::alreadyRegistered()` | Configuration |
 | 7060 | `CacheException::writeFailed()` | Runtime |
-| 7070 | `CompilationException::unsafeOutputPosition()` | Configuration |
-| 7071 | `CompilationException::markupOutsideText()` | Configuration |
+| 7070 | `CompilationException::outputInJavaScriptString()`, `outputInTemplateLiteral()`, `outputInRegularExpression()` | Configuration |
+| 7071 | `CompilationException::includeOutsideText()`, `componentOutsideText()`, `slotOutsideText()` | Configuration |
+
+The named constructors that took a text in 5.0 (`SyntaxException::unexpectedTag()` and
+`invalidExpression()`, `CompilationException::importFailed()`, `unsafeOutputPosition()` and
+`markupOutsideText()`, `RenderException::contextValidationFailed()`,
+`ComponentException::invalidProps()` and `SecurityException::policyViolation()`) keep their
+codes, deprecated until 6.0.0 (ADR-012).
 
 Free: 7004–7009, 7024–7029, 7035–7039, 7044–7049, 7053–7059, 7061–7069, 7072–7099.
 
 **Adding a code:** choose the contract family first (it decides the HTTP mapping), take the
-next free number in the matching range, add a named factory whose message names no rejected
-value, list it in `tests/Unit/Exception/ErrorCodesTest.php` (range and uniqueness), and
+next free number in the matching range, add one named constructor per rule, with a fixed
+text and no parameter that carries text, whose message names no rejected value (§8.4, E-047), list it in `tests/Unit/Exception/ErrorCodesTest.php` (range and uniqueness), and
 regenerate this table and SPEC-001 §6. The ecosystem map lives in the docblock of
 `src/Exception/TemplateException.php`.
 

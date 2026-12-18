@@ -84,7 +84,7 @@ final class TemplateParser
 
             if ($token->type === TokenType::Tag && $this->splitTag($token)[0] === 'extends') {
                 if ($parent !== null || !self::isInert($body)) {
-                    throw SyntaxException::unexpectedTag(tag: 'extends', line: $token->line, detail: 'extends must be the first tag, used once');
+                    throw SyntaxException::extendsNotFirst($token->line);
                 }
 
                 ++$this->pos;
@@ -146,14 +146,14 @@ final class TemplateParser
                 return $this->parseDirective();
 
             default:
-                throw SyntaxException::unexpectedTag($this->describe($token), $token->line);
+                throw SyntaxException::tagUnexpected($this->describe($token), $token->line);
         }
     }
 
     private function parseOutput(Token $token): Node
     {
         if ($token->value === '') {
-            throw SyntaxException::invalidExpression(expression: '', line: $token->line, detail: 'empty output tag');
+            throw SyntaxException::outputTagEmpty(expression: '', line: $token->line);
         }
 
         if (preg_match('/^slot\(\s*(["\'])([a-zA-Z0-9_.:-]+)\1\s*\)$/', $token->value, $m) === 1) {
@@ -183,7 +183,7 @@ final class TemplateParser
             $expression = trim(substr($source, 0, $token->offset));
 
             if ($expression === '') {
-                throw SyntaxException::invalidExpression(expression: $source, line: $line, detail: 'missing expression before filter');
+                throw SyntaxException::filterWithoutExpression(expression: $source, line: $line);
             }
 
             $filters = $this->parseFilterChain(tokens: $tokens, index: $index, source: $source, line: $line);
@@ -212,7 +212,7 @@ final class TemplateParser
             if (!($pipe->is(TokenType::Punctuation, '|') || ($filters === [] && $pipe->is(TokenType::Operator, '?|')))
                 || $name === null || $name->type !== TokenType::Name
             ) {
-                throw SyntaxException::invalidExpression(expression: $source, line: $line, detail: 'malformed filter chain');
+                throw SyntaxException::filterChainMalformed(expression: $source, line: $line);
             }
 
             $index    += 2;
@@ -261,11 +261,7 @@ final class TemplateParser
             'from'      => $this->parseFrom($rest, $line),
             'spaceless' => $this->parseSpaceless($rest, $line),
             'slot'      => $this->parseSlot($rest, $line),
-            default     => throw SyntaxException::unexpectedTag(
-                tag: $word,
-                line: $line,
-                detail: 'expected if, for, set, block, include, macro, import, from, spaceless, slot or verbatim',
-            ),
+            default     => throw SyntaxException::tagUnknown(tag: $word, line: $line),
         };
     }
 
@@ -316,7 +312,7 @@ final class TemplateParser
         $tokens = $this->expressionLexer->tokenize($header, $line);
 
         if ($tokens[0]->type !== TokenType::Name) {
-            throw SyntaxException::invalidExpression(expression: $header, line: $line, detail: 'set expects a variable name');
+            throw SyntaxException::setWithoutVariable(expression: $header, line: $line);
         }
 
         $name = $tokens[0]->value;
@@ -329,7 +325,7 @@ final class TemplateParser
         }
 
         if ($tokens[1]->type !== TokenType::End) {
-            throw SyntaxException::invalidExpression(expression: $header, line: $line, detail: 'expected "=" or end of set tag');
+            throw SyntaxException::setMalformed(expression: $header, line: $line);
         }
 
         $body = $this->parseBody(until: ['endset'], opener: 'set', line: $line);
@@ -343,7 +339,7 @@ final class TemplateParser
         $tokens = $this->expressionLexer->tokenize($header, $line);
 
         if ($tokens[0]->type !== TokenType::Name) {
-            throw SyntaxException::invalidExpression(expression: $header, line: $line, detail: 'block expects a name');
+            throw SyntaxException::blockWithoutName(expression: $header, line: $line);
         }
 
         if ($tokens[1]->type !== TokenType::End) {
@@ -373,7 +369,7 @@ final class TemplateParser
         foreach ($keywords as $index => $keyword) {
             if ($keyword === 'ignore') {
                 if (!($tokens[$index + 1] ?? null)?->is(TokenType::Name, 'missing')) {
-                    throw SyntaxException::invalidExpression(expression: $header, line: $line, detail: 'expected "ignore missing"');
+                    throw SyntaxException::includeIgnoreMalformed(expression: $header, line: $line);
                 }
 
                 $ignore = true;
@@ -395,7 +391,7 @@ final class TemplateParser
         $tokens = $this->expressionLexer->tokenize($header, $line);
 
         if ($tokens[0]->type !== TokenType::Name || !$tokens[1]->is(TokenType::Punctuation, '(')) {
-            throw SyntaxException::invalidExpression(expression: $header, line: $line, detail: 'macro expects name(parameters)');
+            throw SyntaxException::macroSignatureMalformed(expression: $header, line: $line);
         }
 
         $close      = $this->matchingClose(tokens: $tokens, open: 1, source: $header, line: $line);
@@ -403,7 +399,7 @@ final class TemplateParser
 
         foreach ($this->splitArguments(substr($header, $tokens[1]->offset + 1, $tokens[$close]->offset - $tokens[1]->offset - 1), $line) as $parameter) {
             if (preg_match('/^([a-zA-Z_][a-zA-Z0-9_]*)\s*(?:=\s*(.+))?$/s', $parameter, $m) !== 1) {
-                throw SyntaxException::invalidExpression(expression: $parameter, line: $line, detail: 'invalid macro parameter');
+                throw SyntaxException::macroParameterInvalid(expression: $parameter, line: $line);
             }
 
             $parameters[$m[1]] = isset($m[2]) ? trim($m[2]) : null;
@@ -422,7 +418,7 @@ final class TemplateParser
         $as       = array_key_first($keywords);
 
         if ($as === null || ($tokens[$as + 1] ?? null)?->type !== TokenType::Name) {
-            throw SyntaxException::invalidExpression(expression: $header, line: $line, detail: 'expected import "template" as alias');
+            throw SyntaxException::importMalformed(expression: $header, line: $line);
         }
 
         $template = $this->stringLiteral(source: substr($header, 0, $tokens[$as]->offset), line: $line, tag: 'import');
@@ -437,7 +433,7 @@ final class TemplateParser
         $import   = array_key_first($keywords);
 
         if ($import === null) {
-            throw SyntaxException::invalidExpression(expression: $header, line: $line, detail: 'expected from "template" import names');
+            throw SyntaxException::fromImportMalformed(expression: $header, line: $line);
         }
 
         $template = $this->stringLiteral(source: substr($header, 0, $tokens[$import]->offset), line: $line, tag: 'from');
@@ -445,7 +441,7 @@ final class TemplateParser
 
         foreach ($this->splitArguments(substr($header, $tokens[$import]->offset + 6), $line) as $entry) {
             if (preg_match('/^([a-zA-Z_]\w*)(?:\s+as\s+([a-zA-Z_]\w*))?$/', $entry, $m) !== 1) {
-                throw SyntaxException::invalidExpression(expression: $entry, line: $line, detail: 'invalid imported macro name');
+                throw SyntaxException::importedNameInvalid(expression: $entry, line: $line);
             }
 
             $names[$m[1]] = $m[2] ?? $m[1];
@@ -457,7 +453,7 @@ final class TemplateParser
     private function parseSpaceless(string $header, int $line): SpacelessNode
     {
         if ($header !== '') {
-            throw SyntaxException::invalidExpression(expression: $header, line: $line, detail: 'spaceless takes no arguments');
+            throw SyntaxException::spacelessWithArguments(expression: $header, line: $line);
         }
 
         $body = $this->parseBody(until: ['endspaceless'], opener: 'spaceless', line: $line);
@@ -501,7 +497,7 @@ final class TemplateParser
 
             if ($token->type === TokenType::ComponentClose) {
                 if ($token->value !== $open->value) {
-                    throw SyntaxException::unexpectedTag('</x-' . $token->value . '>', $token->line);
+                    throw SyntaxException::tagUnexpected('</x-' . $token->value . '>', $token->line);
                 }
 
                 ++$this->pos;
@@ -532,7 +528,7 @@ final class TemplateParser
         $name = $open->meta['attributes']['name'] ?? null;
 
         if (!is_string($name) || $name === '') {
-            throw SyntaxException::invalidExpression(expression: '<x-slot>', line: $open->line, detail: 'slot requires a name attribute');
+            throw SyntaxException::slotWithoutName(expression: '<x-slot>', line: $open->line);
         }
 
         ++$this->pos;
@@ -565,11 +561,7 @@ final class TemplateParser
             }
 
             if (str_contains($value, '{{') || str_contains($value, '{%')) {
-                throw SyntaxException::invalidExpression(
-                    expression: $value,
-                    line: $open->line,
-                    detail: 'use :prop="expression" for dynamic component props',
-                );
+                throw SyntaxException::propInterpolated(expression: $value, line: $open->line);
             }
 
             $props[$name] = $value;
@@ -694,7 +686,7 @@ final class TemplateParser
             : $this->inLoopHeader(tokens: $tokens, header: $header, line: $line);
 
         if ($collection === '') {
-            throw SyntaxException::invalidExpression(expression: $header, line: $line, detail: 'missing loop collection');
+            throw SyntaxException::loopWithoutCollection(expression: $header, line: $line);
         }
 
         return [$collection, $key, $value];
@@ -723,7 +715,7 @@ final class TemplateParser
             return [$collection, null, $first->value];
         }
 
-        throw SyntaxException::invalidExpression(expression: $header, line: $line, detail: 'expected "items as item" or "items as key => item"');
+        throw SyntaxException::foreachMalformed(expression: $header, line: $line);
     }
 
     /**
@@ -744,7 +736,7 @@ final class TemplateParser
         }
 
         if (!$tokens[$index]->is(TokenType::Name, 'in') || $names === [] || count($names) > 2) {
-            throw SyntaxException::invalidExpression(expression: $header, line: $line, detail: 'expected "item in items" or "key, item in items"');
+            throw SyntaxException::forInMalformed(expression: $header, line: $line);
         }
 
         return [
@@ -795,7 +787,7 @@ final class TemplateParser
     private function splitTag(Token $token): array
     {
         if (preg_match('/^([a-zA-Z_][a-zA-Z0-9_]*)\s*(.*)$/s', $token->value, $m) !== 1) {
-            throw SyntaxException::unexpectedTag($token->value, $token->line);
+            throw SyntaxException::tagUnexpected($token->value, $token->line);
         }
 
         return [strtolower($m[1]), trim($m[2])];
@@ -812,7 +804,7 @@ final class TemplateParser
         $tokens = $this->expressionLexer->tokenize($source, $line);
 
         if (count($tokens) !== 2 || $tokens[0]->type !== TokenType::String) {
-            throw SyntaxException::invalidExpression(expression: $source, line: $line, detail: 'a string literal is required');
+            throw SyntaxException::stringLiteralRequired(expression: $source, line: $line);
         }
 
         return $tokens[0]->value;
@@ -821,7 +813,7 @@ final class TemplateParser
     private function requireExpression(string $expression, string $tag, int $line): void
     {
         if (trim($expression) === '') {
-            throw SyntaxException::invalidExpression(expression: '', line: $line, detail: 'an expression is required');
+            throw SyntaxException::expressionRequired(expression: '', line: $line);
         }
     }
 
@@ -866,7 +858,7 @@ final class TemplateParser
                 $argument = trim(substr($source, $start, $token->offset - $start));
 
                 if ($argument === '') {
-                    throw SyntaxException::invalidExpression(expression: $source, line: $line, detail: 'empty argument');
+                    throw SyntaxException::argumentEmpty(expression: $source, line: $line);
                 }
 
                 $arguments[] = $argument;
@@ -890,7 +882,7 @@ final class TemplateParser
             }
         }
 
-        throw SyntaxException::invalidExpression(expression: $source, line: $line, detail: 'unbalanced parentheses');
+        throw SyntaxException::parenthesesUnbalanced(expression: $source, line: $line);
     }
 
     /** @param list<Token> $tokens */

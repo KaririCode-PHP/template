@@ -105,7 +105,7 @@ final class TemplateRuntime
         $resolver = $this->includeResolver;
 
         return static function (string $name, array $context, bool $ignoreMissing = false) use ($resolver): string {
-            /** @var array<string, mixed> $context */
+            /** @var array<string, mixed> $context a closure's array parameter has no key type the analysers can read (E-077) */
             return $resolver !== null ? $resolver($name, $context, $ignoreMissing) : throw RenderException::includeUnavailable($name);
         };
     }
@@ -115,7 +115,7 @@ final class TemplateRuntime
         $access = $this->access;
 
         return static function (mixed $base, array $path, array $calls = []) use ($access): mixed {
-            /** @var mixed $segment */
+            /** @var mixed $segment Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
             foreach ($path as $index => $segment) {
                 if ($base === null) {
                     return null;
@@ -129,15 +129,15 @@ final class TemplateRuntime
                      * Dynamic member access is the purpose of this accessor; the name comes from
                      * the compiled template and, in the sandbox, from the policy's allow-list.
                      *
-                     * @psalm-suppress MixedMethodCall
-                     * @var mixed $base
+                     * @psalm-suppress MixedMethodCall Psalm cannot type a method called by a name known only at runtime (E-077)
+                     * @var mixed $base Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077)
                      */
                     $base     = $callable ? $base->{$name}(...(array) $calls[$index]) : null;
 
                     continue;
                 }
 
-                /** @var mixed $base */
+                /** @var mixed $base Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
                 $base = self::member(base: $base, segment: $segment, access: $access);
             }
 

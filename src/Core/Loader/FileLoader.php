@@ -110,7 +110,7 @@ final class FileLoader implements Loader, TemplateCatalog
                 new \RecursiveDirectoryIterator($base, \FilesystemIterator::SKIP_DOTS),
             );
 
-            /** @var mixed $file */
+            /** @var mixed $file Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
             foreach ($iterator as $file) {
                 if (!$file instanceof \SplFileInfo || !$file->isFile()) {
                     continue;
