@@ -63,6 +63,8 @@ final class TemplateServiceProvider implements ServiceProvider
         $container->bind(abstract: Engine::class, concrete: static fn(): mixed => $container->get(TemplateEngine::class), singleton: true);
         $container->bind(abstract: CompileCommand::class, concrete: static function () use ($container): CompileCommand {
             $engine = $container->get(TemplateEngine::class);
+            // The container returns mixed, which the analysers narrow only from a
+            // check; TemplateEngine is bound just above, so this one holds (E-077).
             assert($engine instanceof TemplateEngine);
 
             return new CompileCommand($engine->compiler, $engine->loader);
@@ -103,7 +105,7 @@ final class TemplateServiceProvider implements ServiceProvider
             return null;
         }
 
-        /** @var mixed $service the container returns mixed; narrowed below */
+        /** @var mixed $service the container returns mixed; Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
         $service = $container->get($id);
 
         return $service instanceof $id ? $service : null;

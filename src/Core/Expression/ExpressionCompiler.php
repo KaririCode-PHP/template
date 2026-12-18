@@ -130,13 +130,13 @@ final class ExpressionCompiler
         $this->pos    = 0;
 
         if ($this->current()->type === TokenType::End) {
-            throw SyntaxException::invalidExpression(expression: $expression, line: $line, detail: 'empty expression');
+            throw SyntaxException::expressionEmpty(expression: $expression, line: $line);
         }
 
         $code = $this->parseExpression();
 
         if ($this->current()->type !== TokenType::End) {
-            throw $this->unexpected();
+            throw SyntaxException::tokenUnexpected(expression: $this->source, line: $this->line, found: $this->current()->type);
         }
 
         return $code;
@@ -161,7 +161,7 @@ final class ExpressionCompiler
             }
 
             if ($named) {
-                throw SyntaxException::invalidExpression(expression: $argument, line: $line, detail: 'positional argument after named argument');
+                throw SyntaxException::positionalAfterNamed(expression: $argument, line: $line);
             }
 
             $compiled[] = [null, $this->compile($argument, $line)];
@@ -325,10 +325,10 @@ final class ExpressionCompiler
                     return $this->parseArrayLiteral($token->value === '[' ? ']' : '}');
                 }
 
-                throw $this->unexpected();
+                throw SyntaxException::tokenUnexpected(expression: $this->source, line: $this->line, found: $this->current()->type);
 
             default:
-                throw $this->unexpected();
+                throw SyntaxException::tokenUnexpected(expression: $this->source, line: $this->line, found: $this->current()->type);
         }
     }
 
@@ -379,9 +379,7 @@ final class ExpressionCompiler
 
     private function parsePostfix(string $code): string
     {
-        /** @var list<string> $segments */
         $segments = [];
-        /** @var array<int, string> $calls */
         $calls = [];
 
         while (true) {
@@ -390,7 +388,7 @@ final class ExpressionCompiler
                 $member = $this->current();
 
                 if ($member->type !== TokenType::Name && $member->type !== TokenType::Number) {
-                    throw $this->unexpected();
+                    throw SyntaxException::tokenUnexpected(expression: $this->source, line: $this->line, found: $this->current()->type);
                 }
 
                 ++$this->pos;
@@ -421,7 +419,7 @@ final class ExpressionCompiler
                 $filter = $this->current();
 
                 if ($filter->type !== TokenType::Name) {
-                    throw $this->unexpected();
+                    throw SyntaxException::tokenUnexpected(expression: $this->source, line: $this->line, found: $this->current()->type);
                 }
 
                 ++$this->pos;
@@ -459,6 +457,9 @@ final class ExpressionCompiler
         return "\$__access({$code}, {$path}, [" . implode(', ', $callMap) . '])';
     }
 
+    /**
+     * @param ']'|'}' $close
+     */
     private function parseArrayLiteral(string $close): string
     {
         ++$this->pos;
@@ -513,7 +514,7 @@ final class ExpressionCompiler
             $key = $this->parseExpression();
             $this->expectPunct(')');
         } else {
-            throw $this->unexpected();
+            throw SyntaxException::tokenUnexpected(expression: $this->source, line: $this->line, found: $this->current()->type);
         }
 
         $this->expectPunct(':');
@@ -538,11 +539,7 @@ final class ExpressionCompiler
                 $this->pos += 2;
                 $named      = true;
             } elseif ($named) {
-                throw SyntaxException::invalidExpression(
-                    expression: $this->source,
-                    line: $this->line,
-                    detail: 'positional argument after named argument',
-                );
+                throw SyntaxException::positionalAfterNamed(expression: $this->source, line: $this->line);
             }
 
             $arguments[] = [$name, $this->parseExpression()];
@@ -585,11 +582,7 @@ final class ExpressionCompiler
         }
 
         if ($name === 'parent') {
-            throw SyntaxException::invalidExpression(
-                expression: $this->source,
-                line: $this->line,
-                detail: 'parent() is only valid as {{ parent() }} inside an overriding block',
-            );
+            throw SyntaxException::parentOutsideBlock(expression: $this->source, line: $this->line);
         }
 
         if ($this->extensions !== null && !$this->extensions->hasFunction($name)) {
@@ -619,7 +612,7 @@ final class ExpressionCompiler
         $token = $this->current();
 
         if ($token->type !== TokenType::Name) {
-            throw $this->unexpected();
+            throw SyntaxException::tokenUnexpected(expression: $this->source, line: $this->line, found: $this->current()->type);
         }
 
         ++$this->pos;
@@ -638,7 +631,7 @@ final class ExpressionCompiler
             'number'       => "(is_int({$subject}) || is_float({$subject}))",
             'divisible by' => "(((int) {$subject}) % ((int) {$argument}) === 0)",
             'same as'      => "({$subject} === {$argument})",
-            default        => throw SyntaxException::invalidExpression(expression: $this->source, line: $this->line, detail: 'unknown test'),
+            default        => throw SyntaxException::testUnknown(expression: $this->source, line: $this->line),
         };
 
         return $negate ? "!{$code}" : $code;
@@ -663,7 +656,7 @@ final class ExpressionCompiler
 
         $arguments = $this->parseArguments();
 
-        return [$test, $arguments[0][1] ?? throw $this->unexpected()];
+        return [$test, $arguments[0][1] ?? throw SyntaxException::tokenUnexpected(expression: $this->source, line: $this->line, found: $this->current()->type)];
     }
 
     private function resolveMacro(string $key): ?string
@@ -721,22 +714,23 @@ final class ExpressionCompiler
         return true;
     }
 
+    /**
+     * @param '('|')'|']'|'}'|':' $value the punctuation the grammar needs here
+     */
     private function expectPunct(string $value): void
     {
-        if (!$this->consumePunct($value)) {
-            throw $this->unexpected("expected \"{$value}\"");
+        if ($this->consumePunct($value)) {
+            return;
         }
-    }
 
-    private function unexpected(string $detail = ''): SyntaxException
-    {
-        $token = $this->current();
-        $near  = $token->type === TokenType::End ? 'end of expression' : strtolower($token->type->name) . ' token';
+        $found = $this->current()->type;
 
-        return SyntaxException::invalidExpression(
-            expression: $this->source,
-            line: $this->line,
-            detail: trim("unexpected {$near} {$detail}"),
-        );
+        throw match ($value) {
+            '(' => SyntaxException::openingParenthesisMissing(expression: $this->source, line: $this->line, found: $found),
+            ')' => SyntaxException::closingParenthesisMissing(expression: $this->source, line: $this->line, found: $found),
+            ']' => SyntaxException::closingBracketMissing(expression: $this->source, line: $this->line, found: $found),
+            '}' => SyntaxException::closingBraceMissing(expression: $this->source, line: $this->line, found: $found),
+            ':' => SyntaxException::colonMissing(expression: $this->source, line: $this->line, found: $found),
+        };
     }
 }

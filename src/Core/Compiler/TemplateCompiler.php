@@ -295,7 +295,7 @@ final class TemplateCompiler implements Compiler
 
             foreach ($import->names as $source => $alias) {
                 if (!isset($library[$source])) {
-                    throw CompilationException::importFailed($import->template, 'a requested macro is not defined');
+                    throw CompilationException::importedMacroMissing($import->template);
                 }
 
                 $imported[] = self::renameMacro(macro: $library[$source], name: $alias, namespace: $namespace);
@@ -314,7 +314,7 @@ final class TemplateCompiler implements Compiler
     private function importLibrary(string $template, array &$dependencies, array $chain): array
     {
         if ($this->loader === null) {
-            throw CompilationException::importFailed($template, 'imports require a Loader');
+            throw CompilationException::importNeedsLoader($template);
         }
 
         if (in_array($template, $chain, true)) {
@@ -436,7 +436,7 @@ final class TemplateCompiler implements Compiler
             return $ast;
         }
 
-        /** @var mixed $processed the contract returns mixed; checked below */
+        /** @var mixed $processed the contract returns mixed; Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
         $processed = $this->astProcessor->process($ast);
 
         return $processed instanceof TemplateNode ? $processed : throw ExtensionException::invalidAstProcessor();

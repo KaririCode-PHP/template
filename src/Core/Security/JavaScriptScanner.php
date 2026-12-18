@@ -98,7 +98,11 @@ final class JavaScriptScanner
         }
     }
 
-    /** What an output here would sit inside: 'string', 'template literal', 'regular expression', or null. */
+    /**
+     * What an output here would sit inside: 'string', 'template literal', 'regular expression', or null.
+     *
+     * @return 'string'|'template literal'|'regular expression'|null
+     */
     public function enclosure(): ?string
     {
         return match ($this->state) {

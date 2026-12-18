@@ -67,7 +67,7 @@ final class CompileCommand
      */
     public function run(array $options = []): int
     {
-        /** @var mixed $option */
+        /** @var mixed $option Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
         $option   = $options['--format'] ?? null;
         $format   = is_string($option) ? FormatType::tryFrom($option) : null;
         $verbose  = (bool) ($options['--verbose'] ?? false);

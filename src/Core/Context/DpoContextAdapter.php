@@ -85,11 +85,11 @@ final class DpoContextAdapter
             }
 
             $key   = self::resolveKey($property->getName(), $attributes);
-            /** @var mixed $value */
+            /** @var mixed $value Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
             $value = $property->getValue($object);
             $raw   = $attributes !== [] && $attributes[0]->newInstance()->raw;
 
-            /** @psalm-suppress MixedAssignment exported DPO values are arbitrary by design */
+            /** @psalm-suppress MixedAssignment exported DPO values are arbitrary by design, and Psalm reports any mixed assignment (E-077) */
             $variables[$key] = self::exportValue($value, $raw);
         }
 

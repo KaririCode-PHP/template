@@ -32,11 +32,17 @@ final class TokenizationException extends CompilationException
 {
     public static function unclosedDelimiter(string $delimiter, int $line): self
     {
-        return self::located(code: TmCode::UnclosedDelimiter, message: 'Unclosed delimiter', line: $line, subject: $delimiter);
+        $exception = new self(code: TmCode::UnclosedDelimiter, message: self::at(message: 'Unclosed delimiter', line: $line), subject: $delimiter);
+        $exception->position = self::position($line);
+
+        return $exception;
     }
 
     public static function malformedTag(string $excerpt, int $line): self
     {
-        return self::located(code: TmCode::MalformedTag, message: 'Malformed component tag', line: $line, subject: $excerpt);
+        $exception = new self(code: TmCode::MalformedTag, message: self::at(message: 'Malformed component tag', line: $line), subject: $excerpt);
+        $exception->position = self::position($line);
+
+        return $exception;
     }
 }

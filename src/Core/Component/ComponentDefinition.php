@@ -66,10 +66,10 @@ final readonly class ComponentDefinition
         foreach ($this->propsSchema as $name => $schema) {
             if (!array_key_exists($name, $props)) {
                 if ($schema['required'] ?? false) {
-                    throw ComponentException::invalidProps($this->name, "required prop \"{$name}\" is missing");
+                    throw ComponentException::requiredPropMissing(name: $this->name, prop: $name);
                 }
 
-                /** @psalm-suppress MixedAssignment props are arbitrary values by design */
+                /** @psalm-suppress MixedAssignment props are arbitrary values by design, and Psalm reports any mixed assignment (E-077) */
                 $resolved[$name] = $schema['default'] ?? null;
 
                 continue;
@@ -78,10 +78,7 @@ final readonly class ComponentDefinition
             $type = $schema['type'] ?? 'mixed';
 
             if (!ContextSchema::matches($props[$name], $type)) {
-                throw ComponentException::invalidProps(
-                    $this->name,
-                    "prop \"{$name}\" expects {$type}, got " . get_debug_type($props[$name]),
-                );
+                throw ComponentException::propOfAnotherType(name: $this->name, prop: $name, expectedType: $type, givenType: get_debug_type($props[$name]));
             }
         }
 

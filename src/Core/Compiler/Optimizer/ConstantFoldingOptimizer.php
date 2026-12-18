@@ -44,7 +44,7 @@ final class ConstantFoldingOptimizer extends AbstractAstTransformer
         }
 
         try {
-            /** @var mixed $value whitelisted numeric grammar (isFoldable) */
+            /** @var mixed $value whitelisted numeric grammar (isFoldable); Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
             $value = eval('return ' . $node->expression . ';');
         } catch (\Throwable) {
             return $node;

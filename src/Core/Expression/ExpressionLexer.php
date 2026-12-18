@@ -102,7 +102,7 @@ final class ExpressionLexer
             return [new Token(type: TokenType::Punctuation, value: $char, line: $line, offset: $i), $i + 1];
         }
 
-        throw SyntaxException::invalidExpression($source, $line);
+        throw SyntaxException::expressionInvalid($source, $line);
     }
 
     private function matchOperator(string $source, int $offset): ?string

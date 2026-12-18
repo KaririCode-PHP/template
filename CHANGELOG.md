@@ -3,6 +3,74 @@
 All notable changes to this package are documented here. Format based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.1.0] — 2026-12-17
+
+Conformance with KaririCode Specification 4.8.1 (ADR-012). Nothing a 5.0
+caller uses is removed; codes, families and messages stay.
+
+### Added
+
+- One named constructor per rule (§8.4, E-073). `SyntaxException`:
+  `tagUnexpected()`, `extendsNotFirst()`, `tagUnknown()`,
+  `expressionInvalid()`, one for each rule of the grammar from
+  `expressionEmpty()` to `parenthesesUnbalanced()` (26),
+  `tokenUnexpected()`, `openingParenthesisMissing()`,
+  `closingParenthesisMissing()`, `closingBracketMissing()`,
+  `closingBraceMissing()` and `colonMissing()`. `CompilationException`:
+  `importNeedsCompiler()`, `importNeedsLoader()`, `importedMacroMissing()`,
+  `outputInJavaScriptString()`, `outputInTemplateLiteral()`,
+  `outputInRegularExpression()`, `includeOutsideText()`,
+  `componentOutsideText()` and `slotOutsideText()`. `ComponentException`:
+  `requiredPropMissing()` and `propOfAnotherType()`. `RenderException`:
+  `requiredVariableMissing()` and `variableOfAnotherType()`.
+  `SecurityException`: `customRuleBroken()`, for the rules of a custom
+  policy.
+- Typed failure data, `public private(set)`: `SyntaxException::$found`
+  (the kind of token found), `ComponentException::$prop`, `$expectedType`,
+  `$givenType`, `RenderException::$variable`, `$expectedType`, `$givenType`,
+  `$maxDepth`, `SecurityException::$ruleName`.
+- The lane `template-render` and `composer perf-cachegrind` (§13.4, E-078,
+  E-094): an order list that extends a layout, loops, escapes in text and
+  attributes and calls a filter and a macro, 100 renders per pass, every
+  page read; 118,765,900 instructions with OPcache and 107,473,187 with JIT
+  per pass on PHP 8.4.28.
+- `ExceptionShapeTest` and `TestNamesTest` in the conformance suite;
+  `RuleConstructorsTest` checks each rule's code, message, line and data.
+
+### Changed
+
+- Every call site throws the constructor of its rule. The generator
+  chooses the output and markup rules with a `match` over the closed sets
+  `JavaScriptScanner::enclosure()`, `EscapeContextDetector::javaScriptEnclosure()`
+  and `placeMarkup()` now declare in their docblocks.
+- Each named constructor builds its exception (E-074); the shared parts are
+  the queries `at()` and `position()`.
+- Prop, variable and rule names are quoted through `kariricode/exception`'s
+  `quote()`.
+- Two inline overrides that changed nothing go; the fourteen others name
+  the analyser limitation beside them (E-077).
+- `AbstractCodeGenerator::collectMacros()` appends the macros of nested
+  blocks instead of copying the list for each block (KC-PERF-007).
+- The test with a `test` prefix takes the name of the behaviour it checks
+  (§19.8, E-091).
+- The PER-CS rule set takes its canonical name, `@PER-CS3x0`.
+- CI runs KaririCode Devkit 1.9.0 from its release PHAR, checked by
+  SHA-256; `composer.json` declares Specification 4.8.1.
+
+### Deprecated
+
+- The named constructors that take a text, removed in 6.0.0:
+  `SyntaxException::unexpectedTag()` and `invalidExpression()`;
+  `CompilationException::importFailed()`, `unsafeOutputPosition()` and
+  `markupOutsideText()`; `ComponentException::invalidProps()`;
+  `RenderException::contextValidationFailed()`;
+  `SecurityException::policyViolation()` (custom policies use
+  `customRuleBroken()`).
+- `CompilationException::located()`, which built the exception for every
+  rule, removed in 6.0.0, and the constructor of `CompilationException`,
+  private in 6.0.0, when `SyntaxException` and `TokenizationException` stop
+  extending it.
+
 ## [5.0.0] — 2026-12-16
 
 The folders of `src/` follow the project structure of the KaririCode

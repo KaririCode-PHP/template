@@ -1,7 +1,7 @@
 # SPEC-001: KaririCode\Template V4.0 Technical Specification
 
 **Status:** Accepted  
-**Version:** 4.0 (revised 2026-11-27: kariricode/exception bases, gates through KaririCode Devkit; 2026-12-07: escaping review, codes 7070–7071)  
+**Version:** 4.0 (revised 2026-11-27: kariricode/exception bases, gates through KaririCode Devkit; 2026-12-07: escaping review, codes 7070–7071; 2026-12-17: one named constructor per rule, Specification 4.8.1, ADR-012)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Conformance:** ARFA 1.3 Level 1 (structural) · KaririCode Specification V4.3.3 · OWASP ASVS 5.0 target level 2
 
@@ -124,26 +124,26 @@ kept in `$subject`. Every class extends the kariricode/exception base of exactly
 implements, extending `ExceptionInterface` (ADR-011). The block 7000–7099 and the prefix TM come
 from CODE-BLOCKS.md of kariricode/exception.
 
-| Code | Factory | Family |
+| Code | Named constructors | Family |
 |---|---|---|
 | 7001 | `TemplateNotFoundException::forName()` | NotFound |
 | 7002 | `InvalidTemplateNameException::forName()` | Validation |
 | 7003 | `UnsupportedFormatException::forFormat()` | Validation |
 | 7010 | `TokenizationException::unclosedDelimiter()` | Configuration |
 | 7011 | `TokenizationException::malformedTag()` | Configuration |
-| 7012 | `SyntaxException::unexpectedTag()` | Configuration |
+| 7012 | `SyntaxException::tagUnexpected()`, `extendsNotFirst()`, `tagUnknown()` | Configuration |
 | 7013 | `SyntaxException::unclosedBlock()` | Configuration |
-| 7014 | `SyntaxException::invalidExpression()` | Configuration |
+| 7014 | `SyntaxException::expressionInvalid()`, `tokenUnexpected()`, `openingParenthesisMissing()`, `closingParenthesisMissing()`, `closingBracketMissing()`, `closingBraceMissing()`, `colonMissing()` and one for each rule of the grammar, from `expressionEmpty()` to `parenthesesUnbalanced()` | Configuration |
 | 7015 | `CompilationException::inheritanceRequiresLoader()` | Configuration |
 | 7016 | `CompilationException::circularInheritance()` | Configuration |
 | 7017 | `SyntaxException::unknownFilter()` | Configuration |
 | 7018 | `SyntaxException::unknownFunction()` | Configuration |
-| 7019 | `CompilationException::importFailed()` | Configuration |
+| 7019 | `CompilationException::importNeedsCompiler()`, `importNeedsLoader()`, `importedMacroMissing()` | Configuration |
 | 7020 | `RenderException::executionFailed()` | Runtime |
-| 7021 | `RenderException::contextValidationFailed()` | Runtime |
+| 7021 | `RenderException::requiredVariableMissing()`, `variableOfAnotherType()` | Runtime |
 | 7022 | `RenderException::includeDepthExceeded()` | Runtime |
 | 7023 | `RenderException::includeUnavailable()` | Runtime |
-| 7030 | `SecurityException::policyViolation()` | Validation |
+| 7030 | `SecurityException::customRuleBroken()` | Validation |
 | 7031 | `SecurityException::disallowedFunction()` | Validation |
 | 7032 | `SecurityException::disallowedFilter()` | Validation |
 | 7033 | `SecurityException::disallowedTag()` | Validation |
@@ -153,11 +153,17 @@ from CODE-BLOCKS.md of kariricode/exception.
 | 7042 | `ExtensionException::functionNotFound()` | Configuration |
 | 7043 | `ExtensionException::invalidAstProcessor()` | Configuration |
 | 7050 | `ComponentException::notFound()` | Configuration |
-| 7051 | `ComponentException::invalidProps()` | Configuration |
+| 7051 | `ComponentException::requiredPropMissing()`, `propOfAnotherType()` | Configuration |
 | 7052 | `ComponentException::alreadyRegistered()` | Configuration |
 | 7060 | `CacheException::writeFailed()` | Runtime |
-| 7070 | `CompilationException::unsafeOutputPosition()` | Configuration |
-| 7071 | `CompilationException::markupOutsideText()` | Configuration |
+| 7070 | `CompilationException::outputInJavaScriptString()`, `outputInTemplateLiteral()`, `outputInRegularExpression()` | Configuration |
+| 7071 | `CompilationException::includeOutsideText()`, `componentOutsideText()`, `slotOutsideText()` | Configuration |
+
+The named constructors that took a text in 5.0 (`SyntaxException::unexpectedTag()` and
+`invalidExpression()`, `CompilationException::importFailed()`, `unsafeOutputPosition()` and
+`markupOutsideText()`, `RenderException::contextValidationFailed()`,
+`ComponentException::invalidProps()` and `SecurityException::policyViolation()`) keep their
+codes, deprecated until 6.0.0 (ADR-012).
 
 Ranges: 7001–7009 loading & configuration, 7010–7019 compilation, 7020–7029 rendering,
 7030–7039 security, 7040–7049 extensions, 7050–7059 components, 7060–7069 cache, 7070–7079

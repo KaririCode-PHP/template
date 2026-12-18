@@ -1,0 +1,14 @@
+{
+    "schema_version": "1.0",
+    "php_version": "8.4.28",
+    "lanes": {
+        "template-render/jit": {
+            "instructions": 107473187,
+            "ratio": null
+        },
+        "template-render/opcache": {
+            "instructions": 118765900,
+            "ratio": null
+        }
+    }
+}
