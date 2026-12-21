@@ -52,7 +52,7 @@ final class ExceptionShapeTest extends TestCase
         // ADR-012: 6.0.0 gives each failure its own class.
         \KaririCode\Template\Exception\CompilationException::class => [7015, 7016, 7019, 7070, 7071],
         \KaririCode\Template\Exception\ComponentException::class => [7050, 7051, 7052],
-        \KaririCode\Template\Exception\ExtensionException::class => [7040, 7041, 7042, 7043],
+        \KaririCode\Template\Exception\ExtensionException::class => [7040, 7041, 7042, 7043, 7044],
         \KaririCode\Template\Exception\RenderException::class => [7020, 7021, 7022, 7023],
         \KaririCode\Template\Exception\SecurityException::class => [7030, 7031, 7032, 7033, 7034],
         \KaririCode\Template\Exception\SyntaxException::class => [7012, 7013, 7014, 7017, 7018],

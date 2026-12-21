@@ -75,6 +75,7 @@ composer security    # validate, audit of both locks, secret scan
 | 7041 | `ExtensionException::filterNotFound()` | Configuration |
 | 7042 | `ExtensionException::functionNotFound()` | Configuration |
 | 7043 | `ExtensionException::invalidAstProcessor()` | Configuration |
+| 7044 | `ExtensionException::integrationOfAnotherType()` | Configuration |
 | 7050 | `ComponentException::notFound()` | Configuration |
 | 7051 | `ComponentException::requiredPropMissing()`, `propOfAnotherType()` | Configuration |
 | 7052 | `ComponentException::alreadyRegistered()` | Configuration |
@@ -88,7 +89,7 @@ The named constructors that took a text in 5.0 (`SyntaxException::unexpectedTag(
 `ComponentException::invalidProps()` and `SecurityException::policyViolation()`) keep their
 codes, deprecated until 6.0.0 (ADR-012).
 
-Free: 7004–7009, 7024–7029, 7035–7039, 7044–7049, 7053–7059, 7061–7069, 7072–7099.
+Free: 7004–7009, 7024–7029, 7035–7039, 7045–7049, 7053–7059, 7061–7069, 7072–7099.
 
 **Adding a code:** choose the contract family first (it decides the HTTP mapping), take the
 next free number in the matching range, add one named constructor per rule, with a fixed

@@ -72,6 +72,7 @@ enum TmCode: int implements ErrorCode
     case FilterNotFound = 7041;
     case FunctionNotFound = 7042;
     case InvalidAstProcessor = 7043;
+    case InvalidIntegration = 7044;
     case ComponentNotFound = 7050;
     case InvalidComponentProps = 7051;
     case ComponentAlreadyRegistered = 7052;

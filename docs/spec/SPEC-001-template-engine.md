@@ -152,6 +152,7 @@ from CODE-BLOCKS.md of kariricode/exception.
 | 7041 | `ExtensionException::filterNotFound()` | Configuration |
 | 7042 | `ExtensionException::functionNotFound()` | Configuration |
 | 7043 | `ExtensionException::invalidAstProcessor()` | Configuration |
+| 7044 | `ExtensionException::integrationOfAnotherType()` | Configuration |
 | 7050 | `ComponentException::notFound()` | Configuration |
 | 7051 | `ComponentException::requiredPropMissing()`, `propOfAnotherType()` | Configuration |
 | 7052 | `ComponentException::alreadyRegistered()` | Configuration |

@@ -3,6 +3,17 @@
 All notable changes to this package are documented here. Format based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- `TemplateServiceProvider` refuses a container entry under PSR-3's, PSR-14's or
+  PSR-16's interface that does not implement it, with
+  `ExtensionException::integrationOfAnotherType()` (7044). It used to build the
+  engine without the integration, so a cache, a logger or a dispatcher the
+  application had bound was silently unused. An absent entry stays optional, and
+  one that the given `EngineOptions` replace is not read.
+
 ## [5.1.0] — 2026-12-17
 
 Conformance with KaririCode Specification 4.8.1 (ADR-012). Nothing a 5.0
