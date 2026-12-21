@@ -26,8 +26,8 @@ use Psr\SimpleCache\CacheInterface;
  * Two-phase contract: register() only binds factories; nothing is resolved
  * until the engine is first requested. When the container has PSR-14,
  * PSR-3 or PSR-16 services bound, the engine uses them — unless the given
- * EngineOptions already configure an integration, which then wins. A bound
- * entry of another type is refused with ExtensionException (TM_7044), never
+ * EngineOptions already configure an integration, which then wins and the
+ * container entry is not read. An entry it reads that has another type is refused with ExtensionException (TM_7044), never
  * skipped.
  *
  * Preconditions: register() only binds; nothing is resolved before boot().
@@ -89,8 +89,8 @@ final class TemplateServiceProvider implements ServiceProvider
         return new TemplateEngine(
             $cache === null ? $loader : new CachedLoader($loader, $cache),
             $this->options->withIntegrations(
-                self::optional($container, EventDispatcherInterface::class),
-                self::optional($container, LoggerInterface::class),
+                $this->options->events ?? self::optional($container, EventDispatcherInterface::class),
+                $this->options->logger ?? self::optional($container, LoggerInterface::class),
             ),
         );
     }

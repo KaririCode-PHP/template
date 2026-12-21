@@ -235,6 +235,18 @@ final class IntegrationsTest extends TestCase
         }
     }
 
+    #[Test]
+    public function anEntryTheGivenOptionsReplaceIsNotRead(): void
+    {
+        $container = new ArrayContainer();
+        $container->instance(EventDispatcherInterface::class, new \stdClass());
+        $container->instance(\Psr\Log\LoggerInterface::class, new \stdClass());
+        $options = new EngineOptions(events: new RecordingDispatcher(), logger: new \Psr\Log\NullLogger());
+        (new TemplateServiceProvider([sys_get_temp_dir()], options: $options))->register($container);
+
+        self::assertInstanceOf(TemplateEngine::class, $container->get(TemplateEngine::class));
+    }
+
     /** @return iterable<string, array{class-string}> */
     public static function integrations(): iterable
     {

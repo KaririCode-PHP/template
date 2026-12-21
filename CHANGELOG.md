@@ -11,7 +11,8 @@ All notable changes to this package are documented here. Format based on
   PSR-16's interface that does not implement it, with
   `ExtensionException::integrationOfAnotherType()` (7044). It used to build the
   engine without the integration, so a cache, a logger or a dispatcher the
-  application had bound was silently unused. An absent entry stays optional.
+  application had bound was silently unused. An absent entry stays optional, and
+  one that the given `EngineOptions` replace is not read.
 
 ## [5.1.0] — 2026-12-17
 
