@@ -19,6 +19,7 @@ use KaririCode\Template\Event\TemplateRenderStarted;
 use KaririCode\Template\Exception\ExtensionException;
 use KaririCode\Template\Core\Loader\ArrayLoader;
 use KaririCode\Template\Provider\TemplateServiceProvider;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\EventDispatcher\EventDispatcherInterface;
@@ -231,6 +232,32 @@ final class IntegrationsTest extends TestCase
         } finally {
             @unlink($dir . '/hello.html');
             @rmdir($dir);
+        }
+    }
+
+    /** @return iterable<string, array{class-string}> */
+    public static function integrations(): iterable
+    {
+        yield 'cache' => [\Psr\SimpleCache\CacheInterface::class];
+        yield 'events' => [EventDispatcherInterface::class];
+        yield 'logger' => [\Psr\Log\LoggerInterface::class];
+    }
+
+    /** @param class-string $id */
+    #[Test]
+    #[DataProvider('integrations')]
+    public function anIntegrationOfAnotherTypeIsRefusedInsteadOfSkipped(string $id): void
+    {
+        $container = new ArrayContainer();
+        $container->instance($id, new \stdClass());
+        (new TemplateServiceProvider([sys_get_temp_dir()]))->register($container);
+
+        try {
+            $container->get(TemplateEngine::class);
+            self::fail('The engine was built without the integration the application bound.');
+        } catch (ExtensionException $refused) {
+            self::assertSame(7044, $refused->getCode());
+            self::assertSame($id, $refused->subject);
         }
     }
 }

@@ -15,6 +15,7 @@ use KaririCode\Template\Core\Loader\ChainLoader;
 use KaririCode\Template\Core\Loader\FileLoader;
 use KaririCode\Template\Core\TemplateEngine;
 use KaririCode\Template\Enum\FormatType;
+use KaririCode\Template\Exception\ExtensionException;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\Log\LoggerInterface;
 use Psr\SimpleCache\CacheInterface;
@@ -25,7 +26,9 @@ use Psr\SimpleCache\CacheInterface;
  * Two-phase contract: register() only binds factories; nothing is resolved
  * until the engine is first requested. When the container has PSR-14,
  * PSR-3 or PSR-16 services bound, the engine uses them — unless the given
- * EngineOptions already configure an integration, which then wins.
+ * EngineOptions already configure an integration, which then wins. A bound
+ * entry of another type is refused with ExtensionException (TM_7044), never
+ * skipped.
  *
  * Preconditions: register() only binds; nothing is resolved before boot().
  *
@@ -98,6 +101,8 @@ final class TemplateServiceProvider implements ServiceProvider
      * @param class-string<T> $id
      *
      * @return T|null
+     *
+     * @throws ExtensionException TM_7044 when the entry is not a $id
      */
     private static function optional(BindableContainer $container, string $id): ?object
     {
@@ -108,6 +113,6 @@ final class TemplateServiceProvider implements ServiceProvider
         /** @var mixed $service the container returns mixed; Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
         $service = $container->get($id);
 
-        return $service instanceof $id ? $service : null;
+        return $service instanceof $id ? $service : throw ExtensionException::integrationOfAnotherType($id);
     }
 }

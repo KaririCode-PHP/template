@@ -311,7 +311,7 @@ Every coupling goes through `kariricode/contract` or a PSR interface (Spec V4.3.
 | Render telemetry | PSR-3 `LoggerInterface` | `new EngineOptions(logger: $logger)` logs `template.render`: `debug` on cache hits, `warning` above the slow threshold, `info` otherwise |
 | Source cache | PSR-16 `CacheInterface` | `CachedLoader` |
 | Extra AST passes | `Contract\Processor\Processor` | `new EngineOptions(astProcessor: $pipeline)`; the result must be a `TemplateNode` (`TM_7043`) |
-| Container wiring | `Contract\DI\ServiceProvider` | `TemplateServiceProvider` binds `TemplateEngine`, `Contract\Engine` and `CompileCommand` in `register()` |
+| Container wiring | `Contract\DI\ServiceProvider` | `TemplateServiceProvider` binds `TemplateEngine`, `Contract\Engine` and `CompileCommand` in `register()`; a PSR-3, PSR-14 or PSR-16 entry of another type is refused (`TM_7044`) |
 | Error mapping | `Contract\Exception\*` families | see [Error Handling](#errors) |
 
 Translation, validation of domain objects and class discovery have no contract yet, so the application composes them at its edge instead of this package depending on sibling components:
@@ -329,7 +329,7 @@ Every exception implements `TemplateException` (a `Contract\Exception\ExceptionI
 |---|---|---|
 | `NotFound` | `TemplateNotFoundException` (7001) | 404 |
 | `Validation` | `InvalidTemplateNameException` (7002), `UnsupportedFormatException` (7003), `SecurityException` (7030–7034) | 422 |
-| `Configuration` | compile errors (7010–7019, 7070–7071), `ExtensionException` (7040–7043), `ComponentException` (7050–7052) | 500 |
+| `Configuration` | compile errors (7010–7019, 7070–7071), `ExtensionException` (7040–7044), `ComponentException` (7050–7052) | 500 |
 | `Runtime` | `RenderException` (7020–7023), `CacheException` (7060) | 500 / 503 |
 
 Each failure has its own named constructor, which states its rule (`SyntaxException::closingParenthesisMissing()`, `ComponentException::requiredPropMissing()`); what a handler reads is in typed properties: `$position`, `$subject`, the kind of token found (`SyntaxException::$found`), the prop or variable and the types (`$prop`, `$variable`, `$expectedType`, `$givenType`), the include depth (`$maxDepth`) and the rule of a custom policy (`SecurityException::$ruleName`) (ADR-012). Messages carry the code, template name and line, but never the rejected value (E-047); the rejected identifier is available as `$e->subject`. Compile errors are `Configuration` because templates usually ship with the application; when templates are user input (sandbox), map `CompilationException` to 422 at your edge. The full table is in [CONTRIBUTING.md](CONTRIBUTING.md#error-code-allocation-70007099).

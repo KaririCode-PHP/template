@@ -8,7 +8,8 @@ use KaririCode\Exception\ConfigurationException;
 
 /**
  * Extension registry misuse (codes 7040–7049): duplicate registration or a
- * runtime lookup of a name that was never registered.
+ * runtime lookup of a name that was never registered, or an integration the
+ * container holds under the interface of another type.
  *
  * Preconditions: thrown only through the named factories; the rejected identifier stays
  * in $subject for programmatic handling and never enters the message (E-047).
@@ -56,5 +57,11 @@ final class ExtensionException extends ConfigurationException implements Templat
     public static function invalidAstProcessor(): self
     {
         return new self(TmCode::InvalidAstProcessor, 'The AST processor must return a TemplateNode');
+    }
+
+    /** The container entry named by a PSR interface does not implement it; $subject holds the interface. */
+    public static function integrationOfAnotherType(string $id): self
+    {
+        return new self(code: TmCode::InvalidIntegration, message: 'The container entry of an integration does not implement the interface that names it', subject: $id);
     }
 }
