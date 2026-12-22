@@ -5,6 +5,13 @@ All notable changes to this package are documented here. Format based on
 
 ## [Unreleased]
 
+## [5.2.0] — 2026-12-22
+
+Check the container entries of `Psr\SimpleCache\CacheInterface`,
+`Psr\EventDispatcher\EventDispatcherInterface` and `Psr\Log\LoggerInterface`
+before you update: one that does not implement its interface was ignored and
+now stops the engine from being built.
+
 ### Fixed
 
 - `TemplateServiceProvider` refuses a container entry under PSR-3's, PSR-14's or
@@ -13,6 +20,13 @@ All notable changes to this package are documented here. Format based on
   engine without the integration, so a cache, a logger or a dispatcher the
   application had bound was silently unused. An absent entry stays optional, and
   one that the given `EngineOptions` replace is not read.
+
+## [5.1.1] — 2026-12-19
+
+### Changed
+
+- SECURITY.md says how to report a vulnerability and which versions are
+  supported. The code is that of 5.1.0.
 
 ## [5.1.0] — 2026-12-17
 

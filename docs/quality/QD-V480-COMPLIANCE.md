@@ -1,11 +1,11 @@
 # QD-V480-COMPLIANCE: kariricode/template
 
 Quality record against KaririCode Specification 4.8.1 (§29.4), written from
-measured runs: the CI run of `main` at `bc861aeb37e95c5922463a50b46be2364f41e6f1`
-(2026-12-17), [run 50189942609](https://github.com/KaririCode-PHP/template/actions/runs/50189942609), on PHP 8.4.29 with
+measured runs: the CI run of `main` at `b65e389b01d2c4cd588bf9be59db5078f7fc3e2c`
+(2026-12-21), [run 50897809648](https://github.com/KaririCode-PHP/template/actions/runs/50897809648), on PHP 8.4.29 with
 KaririCode Devkit 1.9.0 (`kcode.phar`, SHA-256
 `a60e91f4e53086d371afae19967cfca9de83092665de304c2cfe7f8d24176d4b`) and the
-tools locked in `devkit.lock`. The component version is 5.1.0, released from this revision.
+tools locked in `devkit.lock`. The component version is 5.2.0; its release adds only documentation to that revision.
 
 **Status: PASS** — every §29.1 check that applies ran and passed.
 
@@ -18,10 +18,10 @@ tools locked in `devkit.lock`. The component version is 5.1.0, released from thi
 | Code style | `composer cs-check` | 0 files to fix, @PER-CS3x0 | Found 0 of 140 files to fix | pass |
 | Static analysis | `composer phpstan` | level max, 0 errors, no baseline | no errors | pass |
 | Type coverage | `composer psalm` | error level 1, 0 errors, no baseline | no errors | pass |
-| Complexity | `composer complexity` | §13 budgets | 543 methods within the §13 budgets of the Specification 4.8.0; 1 accepted breaches | pass |
-| Algorithmic cost | `kcode perf:audit` | 0 findings outside the baseline | 101 file(s) in 149 ms, 0 finding(s), 0 accepted by the baseline | pass |
-| Instruction counts | `composer perf-cachegrind` | every lane within 1% of the baseline (§13.4) | template-render 118,765,900 (opcache) and 107,473,187 (jit) instructions per steady pass of 100 renders, PHP 8.4.28, +0.00% of the baseline with `opcache.file_update_protection=0`; 5.0.0 counts 0.01% fewer on the same lane (local run; ADR-012) | pass |
-| Unit tests | `composer test` | every suite passes; failOn* set | 906 tests, 2146 assertions | pass |
+| Complexity | `composer complexity` | §13 budgets | 544 methods within the §13 budgets of the Specification 4.8.0; 1 accepted breaches | pass |
+| Algorithmic cost | `kcode perf:audit` | 0 findings outside the baseline | 101 file(s) in 153 ms, 0 finding(s), 0 accepted by the baseline | pass |
+| Instruction counts | `composer perf-cachegrind` | every lane within 1% of the baseline (§13.4) | template-render 125,286,221 (opcache) and 112,994,209 (jit) instructions per steady pass of 100 renders, +0.01% and +0.01% of v5.1.1. Both revisions were measured on one build of PHP 8.4.28, on which v5.1.1 itself counts 5.1 to 5.5% above the committed baseline, written on another build (local run; ADR-012) | pass |
+| Unit tests | `composer test` | every suite passes; failOn* set | 910 tests, 2156 assertions | pass |
 | Mutation | `composer mutation` | MSI and covered MSI ≥ 80% | covered-code MSI 87%, mutation code coverage 100%, 503 escaped | pass |
 | Security | `composer security` | no advisory; secret scan clean | no advisory, secret-scan: 0 finding(s) | pass |
 | Specification | `kcode spec:check` | 0 failed | passed (7 passed, 1 warning(s), 0 failed, 0 incomplete) | pass |
