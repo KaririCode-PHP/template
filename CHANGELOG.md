@@ -21,6 +21,13 @@ now stops the engine from being built.
   application had bound was silently unused. An absent entry stays optional, and
   one that the given `EngineOptions` replace is not read.
 
+### Changed
+
+- `composer.lock` moves to league/commonmark 2.11.1, which fixes
+  GHSA-3jp3-hwvj-8g9p. The `markdown` filter loads neither of the extensions
+  the advisory names (Table and Table of Contents), so it was not exposed;
+  an application that loads them should update the package.
+
 ## [5.1.1] — 2026-12-19
 
 ### Changed
