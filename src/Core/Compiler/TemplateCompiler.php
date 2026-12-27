@@ -280,18 +280,14 @@ final class TemplateCompiler implements Compiler
                 : $this->importLibrary(template: $import->template, dependencies: $dependencies, chain: $chain);
 
             if ($import->alias !== '') {
-                foreach ($library as $name => $macro) {
-                    $imported[] = self::renameMacro(macro: $macro, name: $import->alias . '.' . $name, namespace: $import->alias);
-                }
+                self::appendNamespacedMacros(library: $library, namespace: $import->alias, imported: $imported);
 
                 continue;
             }
 
             $namespace = '__from' . (++$hidden) . '_' . count($chain);
 
-            foreach ($library as $name => $macro) {
-                $imported[] = self::renameMacro(macro: $macro, name: $namespace . '.' . $name, namespace: $namespace);
-            }
+            self::appendNamespacedMacros(library: $library, namespace: $namespace, imported: $imported);
 
             foreach ($import->names as $source => $alias) {
                 if (!isset($library[$source])) {
@@ -303,6 +299,17 @@ final class TemplateCompiler implements Compiler
         }
 
         return new TemplateNode(body: [...$imported, ...$stripped->body], parent: $stripped->parent, line: $stripped->line);
+    }
+
+    /**
+     * @param array<string, MacroNode> $library
+     * @param list<MacroNode>           $imported
+     */
+    private static function appendNamespacedMacros(array $library, string $namespace, array &$imported): void
+    {
+        foreach ($library as $name => $macro) {
+            $imported[] = self::renameMacro(macro: $macro, name: $namespace . '.' . $name, namespace: $namespace);
+        }
     }
 
     /**

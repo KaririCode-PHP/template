@@ -384,21 +384,7 @@ final class ExpressionCompiler
 
         while (true) {
             if ($this->isPunct('.')) {
-                ++$this->pos;
-                $member = $this->current();
-
-                if ($member->type !== TokenType::Name && $member->type !== TokenType::Number) {
-                    throw SyntaxException::tokenUnexpected(expression: $this->source, line: $this->line, found: $this->current()->type);
-                }
-
-                ++$this->pos;
-
-                if ($this->isPunct('(')) {
-                    $this->methodNames[$member->value] = true;
-                    $calls[count($segments)]           = $this->arrayArguments($this->parseArguments());
-                }
-
-                $segments[] = var_export($member->value, true);
+                $this->parseMemberAccess($segments, $calls);
 
                 continue;
             }
@@ -430,6 +416,29 @@ final class ExpressionCompiler
 
             return $this->flushAccess(code: $code, segments: $segments, calls: $calls);
         }
+    }
+
+    /**
+     * @param list<string>       $segments
+     * @param array<int, string> $calls
+     */
+    private function parseMemberAccess(array &$segments, array &$calls): void
+    {
+        ++$this->pos;
+        $member = $this->current();
+
+        if ($member->type !== TokenType::Name && $member->type !== TokenType::Number) {
+            throw SyntaxException::tokenUnexpected(expression: $this->source, line: $this->line, found: $this->current()->type);
+        }
+
+        ++$this->pos;
+
+        if ($this->isPunct('(')) {
+            $this->methodNames[$member->value] = true;
+            $calls[count($segments)]           = $this->arrayArguments($this->parseArguments());
+        }
+
+        $segments[] = var_export($member->value, true);
     }
 
     /**
