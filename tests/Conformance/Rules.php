@@ -465,10 +465,26 @@ final class Rules
             $failures[] = 'devkit.php root_configs';
         }
 
-        foreach (['phpunit', 'phpstan', 'psalm', 'php-cs-fixer', 'infection/infection', 'tomasvotruba/cognitive-complexity'] as $tool) {
+        foreach (['phpunit', 'phpstan', 'psalm', 'php-cs-fixer', 'infection/infection'] as $tool) {
             if (!is_string($tools[$tool] ?? null) || preg_match('/\A\d+\.\d+\.\d+\z/', $tools[$tool]) !== 1) {
                 $failures[] = "devkit.php pins {$tool}";
             }
+        }
+
+        // E-099: the admitted DevKit ships the first-party rule, not a vendor tool.
+        if (array_key_exists('tomasvotruba/cognitive-complexity', $tools)) {
+            $failures[] = 'devkit.php contains the abandoned cognitive complexity package';
+        }
+
+        $lock = json_decode((string) file_get_contents(self::ROOT . '/devkit.lock'), true);
+        if (!is_array($lock)
+            || in_array('tomasvotruba/cognitive-complexity', array_column([...($lock['packages'] ?? []), ...($lock['packages-dev'] ?? [])], 'name'), true)) {
+            $failures[] = 'devkit.lock excludes the abandoned cognitive complexity package';
+        }
+
+        if (!str_contains($phpstan, '.kcode/cognitive/extension.neon')
+            || !is_file(self::ROOT . '/.kcode/cognitive/extension.neon')) {
+            $failures[] = 'phpstan.neon loads the first-party cognitive complexity rule';
         }
 
         if (array_keys(self::composer()['require-dev'] ?? []) !== ['league/commonmark']) {
