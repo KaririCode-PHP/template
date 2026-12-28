@@ -161,11 +161,16 @@ final class Rules
     private static function examplesCompile(): array
     {
         return self::eachSource(static function (array $s): array {
-            if (preg_match('/Example:\n\s*\*\n((?:\s*\*(?: {5}[^\n]*)?\n)+)/', $s['doc'] . "\n", $m) !== 1) {
+            // A fenced block, which kcode docs:examples:run also runs, or an indented sketch in an internal type.
+            $fenced   = '/Example:\n\s*\*\n\s*\* ```php\n((?:\s*\*(?: (?!```)[^\n]*)?\n)+)\s*\* ```\n/';
+            $indented = '/Example:\n\s*\*\n((?:\s*\*(?: {5}[^\n]*)?\n)+)/';
+            $doc      = $s['doc'] . "\n";
+
+            if (preg_match($fenced, $doc, $m) !== 1 && preg_match($indented, $doc, $m) !== 1) {
                 return ["{$s['path']} (no example)"];
             }
 
-            $snippet = (string) preg_replace('/^\s*\*(?: {5})?/m', '', rtrim($m[1]));
+            $snippet = (string) preg_replace('/^\s*\* ?/m', '', rtrim($m[1]));
             $file = (string) tempnam(sys_get_temp_dir(), 'example');
             file_put_contents($file, "<?php\n{$snippet}\n");
             exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($file) . ' 2>&1', $output, $status);
