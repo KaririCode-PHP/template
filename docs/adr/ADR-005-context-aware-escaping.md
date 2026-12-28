@@ -4,6 +4,7 @@
 **Date:** 2026-03-07  
 **Revised:** 2026-09-29 (Deep Review R2 — URL rules, SafeString, UTF-8, tokenizer states)  
 **Amended:** 2026-12-07 (event handlers, JavaScript literals, srcdoc, URL start, markup compiled elsewhere)  
+**Amended:** 2026-12-28 (a value that starts with `:`; three limits of the URL check)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Component:** KaririCode\Template V4.0
 
@@ -51,7 +52,10 @@ Rules:
   segments (`/users/{{ id }}`) are plain attribute text (Latte's rule). Literal text the
   URL parser strips (spaces and C0 controls, written plainly or as references) does not
   end the start, and neither does an output, which may print nothing: in
-  `href="{{ a }}{{ b }}"` both values are checked.
+  `href="{{ a }}{{ b }}"` both values are checked. A value there that starts with `:` is
+  refused like a scheme outside the list: the output before it may have written
+  `javascript`. A scheme split anywhere else leaves the colon in a part that starts with a
+  letter, which the allow-list refuses.
 - **An attribute value is decoded before it is read again.** The HTML parser decodes
   `on*` values before the script engine runs them and `srcdoc` values before they are
   parsed as a document, so a JavaScript literal or escaped text alone would come back
@@ -99,6 +103,16 @@ Rules:
 - Branches are followed in document order: markup that opens a context in one
   `{% if %}` branch and closes it in another can mislead the detector. Keep each
   branch's markup balanced.
+- Literal text can complete a scheme that an output wrote: in
+  `href="{{ scheme }}:{{ rest }}"` no value holds the colon, so `javascript` passes.
+  Refusing the position would break templates that work today, `{{ scheme }}://{{ host }}`
+  among them, so that needs a major version.
+- Literal text in a branch or a loop ends the start of the value, also when it is not
+  written: in `href="{% if host %}https://h{% endif %}{{ path }}"` the path is not checked
+  when the condition is false.
+- An output inside a literal `javascript:` URL gets attribute escaping only. The browser
+  decodes character references and percent-encoding before it runs the script, so the value
+  can leave a string and run as code. Refusing it needs a major version for the same reason.
 - Inside CSS, values are escaped but `url(...)` schemes are not validated.
 - `srcset` is checked only at the start of the value.
 - The JavaScript scanner is a lexer, not a parser: a regular expression it reads as a

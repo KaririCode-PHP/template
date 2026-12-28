@@ -545,6 +545,8 @@ exit((new CompileCommand($engine->compiler, $engine->loader))->run(['--verbose' 
 - E-mail output is plain HTML: no CSS inlining ([ADR-004](docs/adr/ADR-004-multi-format.md)).
 - Nesting stops at 256 levels, or compilation fails with `TM_7014`. In one expression, each operator, bracket and filter counts, so a chain such as `a ~ b ~ c` holds at most 256 operators; items of a list and arguments of a call count separately. Around content, each block, element with a `t:*` directive and component counts; plain HTML elements do not.
 - Context-aware escaping sees only literal template text: dynamic tag or attribute names and markup emitted by `{!! !!}` are not analysed, and take the context of the surrounding text ([ADR-005](docs/adr/ADR-005-context-aware-escaping.md)).
+- The scheme of a URL is checked in the value that writes it. Print the start of a URL as one value: in `href="{{ scheme }}:{{ rest }}"` the literal colon completes a scheme that nobody checked, and in `href="{% if host %}https://h{% endif %}{{ path }}"` the value counts as following the host even when the condition is false ([ADR-005](docs/adr/ADR-005-context-aware-escaping.md)).
+- An output inside a literal `javascript:` URL, as in `href="javascript:go({{ id }})"`, is escaped for the attribute only, so a hostile value runs as code. Use an event handler or a script, where values are written as JSON literals ([ADR-005](docs/adr/ADR-005-context-aware-escaping.md)).
 - Inside CSS, values are escaped but `url(...)` schemes are not validated, and `srcset` is checked only at the start of its value ([ADR-005](docs/adr/ADR-005-context-aware-escaping.md)).
 
 ## Architecture

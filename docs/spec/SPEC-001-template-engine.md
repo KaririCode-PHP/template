@@ -198,7 +198,7 @@ context comes from application code, so the failure is a defect, not client inpu
 ## 8. Security Model
 
 1. **Closed language.** Generated PHP is built only from validated names, `var_export`ed literals and a fixed operator table (ADR-008).
-2. **Context-aware escaping** at compile time (ADR-005), including URL scheme allow-listing; outputs inside JavaScript strings, template literals and regular expressions (7070) and runtime markup outside HTML text (7071) fail compilation.
+2. **Context-aware escaping** at compile time (ADR-005), including URL scheme allow-listing; outputs inside the JavaScript strings, template literals and regular expressions of scripts and event handlers (7070) and runtime markup outside HTML text (7071) fail compilation.
 3. **Sandbox.** `SecurityPolicy::enforce()` checks tags, filters, functions and method calls against compilation metadata before execution; `MemberAccess` restricts property and method access at runtime; no include resolver is wired.
 4. **Names.** `TemplateName` rejects traversal, absolute paths and illegal characters (7002).
 5. **Compiled files.** The engine runs only files that it wrote, in a directory that no other user can change (§4.3, 7061).

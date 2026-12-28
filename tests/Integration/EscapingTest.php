@@ -76,6 +76,28 @@ final class EscapingTest extends EngineTestCase
         self::assertSame('<form action="">', $this->render('<form action="{{ v }}">', ['v' => $url]));
     }
 
+    /** @return iterable<string, array{0: string, 1: string}> the two parts of a script URL */
+    public static function splitUrls(): iterable
+    {
+        yield 'before the colon'       => ['javascript', ':alert(1)'];
+        yield 'inside the scheme'      => ['java', 'script:alert(1)'];
+        yield 'space before the colon' => ['javascript', ' :alert(1)'];
+        yield 'tab before the colon'   => ['javascript', "\t:alert(1)"];
+        yield 'data'                   => ['data', ':text/html,<script>alert(1)</script>'];
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('splitUrls')]
+    public function aSchemeSplitOverTwoOutputsIsLeftOut(string $first, string $second): void
+    {
+        $data = ['a' => $first, 'b' => $second, 'parts' => [$first, $second]];
+
+        self::assertSame("<a href=\"{$first}\">", $this->render('<a href="{{ a }}{{ b }}">', $data));
+        self::assertSame("<a href={$first}>", $this->render('<a href={{ a }}{{ b }}>', $data));
+        self::assertSame("<a href=\"{$first}\">", $this->render('<a href="{% for p in parts %}{{ p }}{% endfor %}">', $data));
+    }
+
     /** @return iterable<string, array{0: string, 1: string}> template, enclosure named in the message */
     public static function javaScriptLiterals(): iterable
     {

@@ -34,6 +34,9 @@ All notable changes to this package are documented here. Format based on
   a condition, a loop or another tag they were resolved, but
   `CompilationResult::$usedTags` did not name them, so a template in the sandbox
   could call the macros of every template that the loader reaches.
+- A value that starts with `:` is left out at the start of a URL attribute. Two
+  outputs side by side, as in `href="{{ a }}{{ b }}"`, could join `javascript` and
+  `:alert(1)` into a working link.
 - `composer.lock` moves to league/commonmark 2.12.0, which fixes
   GHSA-5gh6-chcf-gvwv. The `markdown` filter does not load the Embed extension
   that the advisory names; an application that does should update the package.
