@@ -201,6 +201,85 @@ final class TemplateParserFormsTest extends TestCase
     }
 
     #[Test]
+    public function aCommentAndBlankTextMayComeBeforeExtends(): void
+    {
+        $template = (new TemplateParser())->parse("{# the page #}\n \n{% extends 'base' %}\n{% block a %}x{% endblock %}");
+
+        self::assertSame('base', $template->parent);
+        self::assertSame([CommentNode::class, TextNode::class, BlockNode::class], array_map(static fn(Node $node): string => $node::class, $template->body));
+    }
+
+    #[Test]
+    public function tagWordsAreReadInAnyCase(): void
+    {
+        $if = self::only('{% IF a %}1{% ElseIf b %}2{% ELSE %}3{% EndIf %}', IfNode::class);
+
+        self::assertSame(['a', 'b'], array_column($if->branches, 'condition'));
+        self::assertSame('3', self::text($if->elseBranch ?? []));
+    }
+
+    #[Test]
+    public function keywordsInsideBracketsBelongToTheExpression(): void
+    {
+        $include = self::only('{% include (only ~ "a") with {only: with, ignore: 1} %}', IncludeNode::class);
+        self::assertSame(['(only ~ "a")', '{only: with, ignore: 1}', false, false], [$include->template, $include->with, $include->only, $include->ignoreMissing]);
+
+        $loop = self::only('<p t:foreach="rows(as) as k => row">x</p>', DirectiveNode::class);
+        self::assertSame(['foreach' => 'rows(as)', 'foreach.key' => 'k', 'foreach.value' => 'row'], $loop->directives);
+    }
+
+    #[Test]
+    public function aTemplateCanImportItsOwnMacros(): void
+    {
+        $import = self::only('{% import _self as ui %}', ImportNode::class);
+
+        self::assertSame(['_self', 'ui', []], [$import->template, $import->alias, $import->names]);
+    }
+
+    #[Test]
+    public function commasAndPipesInsideBracketsStayInOneArgument(): void
+    {
+        $colon = self::only('{{ a|replace:{"x": "1", "y": (b|upper)}|lower }}', VariableNode::class);
+        self::assertSame(['replace', 'lower'], self::names($colon->filters));
+        self::assertSame(['{"x": "1", "y": (b|upper)}'], $colon->filters[0]->arguments);
+
+        $parentheses = self::only('{{ a|default([1, 2]|length, "x,y") }}', VariableNode::class);
+        self::assertSame(['[1, 2]|length', '"x,y"'], $parentheses->filters[0]->arguments);
+
+        $nothing = self::only('{{ a|upper() }}', VariableNode::class);
+        self::assertSame([], $nothing->filters[0]->arguments);
+    }
+
+    #[Test]
+    public function aBlockShorthandCanSkipItsFiltersOnNull(): void
+    {
+        $output = self::only('{% block title page.title?|upper %}', BlockNode::class)->body[0];
+
+        self::assertInstanceOf(NullsafeFilterNode::class, $output);
+        self::assertSame(['page.title', ['upper']], [$output->expression, self::names($output->filters)]);
+    }
+
+    #[Test]
+    public function blankContentIsNotTheDefaultSlotOfAComponent(): void
+    {
+        $card = self::only("<x-card>\n  {# the footer #}\n  <x-slot name=\"footer\">f{{ a }}</x-slot>\n</x-card>", ComponentNode::class);
+        self::assertSame(['footer' => 'f?'], array_map(self::text(...), $card->slots));
+
+        $empty = self::only('<x-card></x-card>', ComponentNode::class);
+        self::assertSame([], $empty->slots);
+    }
+
+    #[Test]
+    public function anElementOfADirectiveCanHoldComponentsAndTags(): void
+    {
+        $item = self::only('<p t:if="a"><x-b>{% if c %}x{% endif %}</x-b></p>', DirectiveNode::class);
+
+        self::assertCount(1, $item->body);
+        self::assertInstanceOf(ComponentNode::class, $item->body[0]);
+        self::assertInstanceOf(IfNode::class, $item->body[0]->slots['default'][0]);
+    }
+
+    #[Test]
     public function componentsWithPropsAndNamedSlots(): void
     {
         $card = self::only('<x-card title="T" :count="n + 1">body<x-slot name="footer">f</x-slot></x-card>', ComponentNode::class);

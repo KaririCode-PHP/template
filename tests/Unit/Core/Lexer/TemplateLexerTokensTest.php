@@ -63,6 +63,15 @@ final class TemplateLexerTokensTest extends TestCase
         yield 'more 11: <div t:if="a"><div class="x">y</div></di' => ['<div t:if="a"><div class="x">y</div></div>', [['DirectiveOpen', 'div', 1, 0, ['directives' => ['if' => 'a'], 'markup' => '', 'selfClosing' => false, 'void' => false]], ['Text', '<div class="x">y</div>', 1, 14, []], ['DirectiveClose', 'div', 1, 36, []], ['Eof', '', 1, 42, []]]];
         yield 'more 12: <div t:if="a"><div/>x</div>' => ['<div t:if="a"><div/>x</div>', [['DirectiveOpen', 'div', 1, 0, ['directives' => ['if' => 'a'], 'markup' => '', 'selfClosing' => false, 'void' => false]], ['Text', '<div/>x', 1, 14, []], ['DirectiveClose', 'div', 1, 21, []], ['Eof', '', 1, 27, []]]];
         yield 'more 13: <div t:if="a"><div><div>x</div></div></d' => ['<div t:if="a"><div><div>x</div></div></div>', [['DirectiveOpen', 'div', 1, 0, ['directives' => ['if' => 'a'], 'markup' => '', 'selfClosing' => false, 'void' => false]], ['Text', '<div><div>x</div></div>', 1, 14, []], ['DirectiveClose', 'div', 1, 37, []], ['Eof', '', 1, 43, []]]];
+        yield 'trim marker with nothing before it' => ['{{- x }}', [['Output', 'x', 1, 2, []], ['Eof', '', 1, 8, []]]];
+        yield 'trim marker after an output' => ['{{ x }}{{- y }}', [['Output', 'x', 1, 2, []], ['Output', 'y', 1, 9, []], ['Eof', '', 1, 15, []]]];
+        yield 'trim marker that removes a blank text' => ["{{ x }} \n {{- y }}", [['Output', 'x', 1, 2, []], ['Output', 'y', 2, 12, []], ['Eof', '', 2, 18, []]]];
+        yield 'trim marker with no text after it' => ['{{ x -}}{{ y }} z', [['Output', 'x', 1, 2, []], ['Output', 'y', 1, 10, []], ['Text', ' z', 1, 15, []], ['Eof', '', 1, 17, []]]];
+        yield 'empty verbatim' => ['{% verbatim %}{% endverbatim %}x', [['Text', 'x', 1, 31, []], ['Eof', '', 1, 32, []]]];
+        yield 'verbatim over lines' => ["a\n{% verbatim %}\n{{ x }}\n{% endverbatim %}\r\n{{ y }}", [['Text', "a\n\n{{ x }}\n", 1, 0, []], ['Output', 'y', 5, 46, []], ['Eof', '', 5, 51, []]]];
+        yield 'space in a closing component tag' => ['<x-a>y</x-a >', [['ComponentOpen', 'a', 1, 0, ['attributes' => [], 'selfClosing' => false]], ['Text', 'y', 1, 5, []], ['ComponentClose', 'a', 1, 6, []], ['Eof', '', 1, 13, []]]];
+        yield 'output, component and directive in a row' => ['{{ a }}<x-b/><p t:if="c">d</p>', [['Output', 'a', 1, 2, []], ['ComponentOpen', 'b', 1, 7, ['attributes' => [], 'selfClosing' => true]], ['DirectiveOpen', 'p', 1, 13, ['directives' => ['if' => 'c'], 'markup' => '', 'selfClosing' => false, 'void' => false]], ['Text', 'd', 1, 25, []], ['DirectiveClose', 'p', 1, 26, []], ['Eof', '', 1, 30, []]]];
+        yield 'same tag after an output' => ['<p t:if="a">{{ b }}<p>c</p>d</p>', [['DirectiveOpen', 'p', 1, 0, ['directives' => ['if' => 'a'], 'markup' => '', 'selfClosing' => false, 'void' => false]], ['Output', 'b', 1, 14, []], ['Text', '<p>c</p>d', 1, 19, []], ['DirectiveClose', 'p', 1, 28, []], ['Eof', '', 1, 32, []]]];
     }
 
     /** @param list<array{0: string, 1: string, 2: int, 3: int, 4: array<string, mixed>}> $expected */
@@ -78,7 +87,7 @@ final class TemplateLexerTokensTest extends TestCase
         self::assertSame($expected, $tokens);
     }
 
-    /** @return iterable<string, array{0: string, 1: string}> */
+    /** @return iterable<string, array{0: string, 1: string, 2?: int}> source, delimiter, line */
     public static function unclosed(): iterable
     {
         yield 'case 3: {{ "abc }}' => ['{{ "abc }}', '{{'];
@@ -86,11 +95,13 @@ final class TemplateLexerTokensTest extends TestCase
         yield 'case 20: {% if' => ['{% if', '{%'];
         yield 'case 21: {# c' => ['{# c', '{#'];
         yield 'case 22: {!! y' => ['{!! y', '{!!'];
+        yield 'text before it' => ["a\n{{ x }}\n{% if y", '{%', 3];
+        yield 'closer inside a string that never ends' => ["{% set a = 'b %}", '{%'];
     }
 
     #[Test]
     #[DataProvider('unclosed')]
-    public function anUnclosedDelimiterIsNamed(string $source, string $delimiter): void
+    public function anUnclosedDelimiterIsNamed(string $source, string $delimiter, int $line = 1): void
     {
         try {
             (new TemplateLexer())->tokenize($source);
@@ -98,7 +109,45 @@ final class TemplateLexerTokensTest extends TestCase
         } catch (TokenizationException $e) {
             self::assertSame(7010, $e->getCode());
             self::assertSame($delimiter, $e->subject);
-            self::assertSame(1, $e->position?->line);
+            self::assertSame($line, $e->position?->line);
+        }
+    }
+
+    #[Test]
+    public function aVerbatimThatNeverEndsIsNamedWithItsLine(): void
+    {
+        try {
+            (new TemplateLexer())->tokenize("a\n{% verbatim %}\n{{ x }} {% endif %}");
+            self::fail('no syntax error');
+        } catch (SyntaxException $e) {
+            self::assertSame(7013, $e->getCode());
+            self::assertSame('verbatim', $e->subject);
+            self::assertSame(2, $e->position?->line);
+        }
+    }
+
+    /** @return iterable<string, array{0: string, 1: string, 2: int}> source, subject, line */
+    public static function malformedComponentTags(): iterable
+    {
+        yield 'a value without a name'     => ['<x-a "b">', '<x-a "b">', 1];
+        yield 'a quote that never ends'    => ["\n<x-a b=\"1>", '<x-a b="1>', 2];
+        yield 'an equals sign and nothing' => ['<x-a b=>', '<x-a b=>', 1];
+        yield 'no end of the tag'          => ["a\n\n<x-a", '<x-a', 3];
+        yield 'an attribute when it ends'  => ['<x-a>b</x-a c>', '</x-a c>', 1];
+        yield 'a long tag, first part'     => ['<x-card ' . str_repeat('a', 60), '<x-card ' . str_repeat('a', 32), 1];
+    }
+
+    #[Test]
+    #[DataProvider('malformedComponentTags')]
+    public function aComponentTagThatCannotBeReadFailsWithCode7011(string $source, string $subject, int $line): void
+    {
+        try {
+            (new TemplateLexer())->tokenize($source);
+            self::fail('no tokenization error');
+        } catch (TokenizationException $e) {
+            self::assertSame(7011, $e->getCode());
+            self::assertSame("[TM_7011] Malformed component tag at line {$line}", $e->getMessage());
+            self::assertSame($subject, $e->subject);
         }
     }
 

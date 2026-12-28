@@ -47,7 +47,13 @@ final class EscapeContextDetectorTest extends TestCase
         yield 'equals sign in text'         => ['<p>x="', HtmlContext::Text];
         yield 'equals after a boolean'      => ['<input disabled>a="', HtmlContext::Text];
         yield 'boolean before script body'  => ['<script async>let x = ', HtmlContext::Script];
+        yield 'space, then the end'         => ['<input disabled >a="', HtmlContext::Text];
+        yield 'space, slash, then the end'  => ['<input disabled />a="', HtmlContext::Text];
+        yield 'end in place of a value'     => ['<a href=>x="', HtmlContext::Text];
+        yield 'end after spaces for a value' => ['<a href=  >x="', HtmlContext::Text];
+        yield 'script after a missing value' => ['<script async=>let x = ', HtmlContext::Script];
         yield 'slash between attributes'    => ['<a download/href="', HtmlContext::Url];
+        yield 'space, slash, attribute'     => ['<a download /href="', HtmlContext::Url];
         yield 'no space between attributes' => ['<a href="x"onclick="', HtmlContext::EventHandler];
         yield 'empty value then handler'    => ['<a title="" onclick="', HtmlContext::EventHandler];
         yield 'unquoted value then handler' => ['<a title=x onclick="', HtmlContext::EventHandler];
@@ -107,6 +113,13 @@ final class EscapeContextDetectorTest extends TestCase
         yield 'json in another attribute'  => ['<script data-x=json type=text/template>"', null];
         yield 'type with spaces'           => ['<script type=" module ">"', 'string'];
         yield 'second script starts fresh' => ['<script>let s = "</script><script>let n = ', null];
+        yield 'import map'                 => ['<script type="importmap">{"imports": {"', 'string'];
+        yield 'speculation rules'          => ['<script type="speculationrules">{"prefetch": [{"', 'string'];
+        yield 'ecmascript'                 => ['<script type="application/ecmascript">let s = "', 'string'];
+        yield 'jscript'                    => ['<script type="text/jscript">let s = "', 'string'];
+        yield 'livescript'                 => ['<script type="text/livescript">let s = "', 'string'];
+        yield 'plain text block'           => ['<script type="text/plain">let s = "', null];
+        yield 'shader block'               => ['<script type="x-shader/x-vertex">let s = "', null];
     }
 
     #[Test]
@@ -215,6 +228,11 @@ final class EscapeContextDetectorTest extends TestCase
         yield 'one opened an attribute' => ['<p ', ['title="', ''], HtmlContext::Attribute, false];
         yield 'url before attribute'    => ['<img ', ['src="', 'title="'], HtmlContext::Url, true];
         yield 'handler before url'      => ['<a ', ['href="', 'onclick="'], HtmlContext::EventHandler, false];
+        yield 'handler before url, in front' => ['<a ', ['onclick="', 'href="'], HtmlContext::EventHandler, false];
+        yield 'url before srcdoc'       => ['<iframe ', ['src="', 'srcdoc="'], HtmlContext::Url, true];
+        yield 'srcdoc before style'     => ['<iframe ', ['srcdoc="', 'style="'], HtmlContext::SrcDoc, false];
+        yield 'style before attribute'  => ['<p ', ['style="', 'title="'], HtmlContext::Style, false];
+        yield 'attribute before text'   => ['<p ', ['title="', '>'], HtmlContext::Text, false];
         yield 'last that moved on'      => ['<p>', ['<b title="', '<!-- ', ''], HtmlContext::HtmlComment, false];
         yield 'same markup, new place'  => ['<p>', ['<script>', '<script>let a = 1;'], HtmlContext::Script, false];
     }

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace KaririCode\Template\Tests\Unit\Core\Expression;
 
 use KaririCode\Template\Exception\SyntaxException;
+use KaririCode\Template\Exception\TokenizationException;
 use KaririCode\Template\Core\Expression\ExpressionCompiler;
+use KaririCode\Template\Core\Expression\ExpressionLexer;
 use KaririCode\Template\Core\Extension\CoreExtension;
 use KaririCode\Template\Core\Extension\ExtensionRegistry;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -19,6 +21,7 @@ use PHPUnit\Framework\TestCase;
  * the errors that stop a malformed expression.
  */
 #[CoversClass(ExpressionCompiler::class)]
+#[CoversClass(ExpressionLexer::class)]
 final class ExpressionLanguageEdgesTest extends TestCase
 {
     private static function registry(): ExtensionRegistry
@@ -94,6 +97,84 @@ final class ExpressionLanguageEdgesTest extends TestCase
         yield 'named function args'    => ['range(end=3, start=1)', [1, 2, 3]];
         yield 'numeric member'         => ['items.0', 'z', ['items' => ['z']]];
         yield 'numeric then name'      => ['items.1.name', 'n', ['items' => [[], ['name' => 'n']]]];
+        yield 'member after a subscript' => ['items[k].name', 'n', ['items' => ['a' => ['name' => 'n']], 'k' => 'a']];
+        yield 'subscript of a list'    => ['[4, 5, 6][1]', 5];
+        yield 'member of a hash'       => ['{a: {b: 7}}.a.b', 7];
+        yield 'filters in a row'       => ['items|first|upper', 'N', ['items' => ['n']]];
+        yield 'member of a filter'     => ['items|first.name', 'n', ['items' => [['name' => 'n']]]];
+        yield 'comma after the last item' => ['[1, 2,]', [1, 2]];
+        yield 'comma after the last pair' => ['{a: 1, b: 2,}', ['a' => 1, 'b' => 2]];
+        yield 'comma after the last argument' => ['max(1, 2,)', 2];
+        yield 'empty list and hash'    => ['[[], {}]', [[], []]];
+        yield 'shorthand before a pair' => ['{a, b: 2}', ['a' => 1, 'b' => 2], ['a' => 1]];
+        yield 'elvis keeps a value'    => ['a ?: "d"', 'v', ['a' => 'v']];
+        yield 'fallbacks in a row'     => ['a ?? b ?? "d"', 'd', ['a' => null]];
+        yield 'coalesce before ternary' => ['a ?? true ? 1 : 2', 1, ['a' => null]];
+        yield 'not before in'          => ['not (1 in [2])', true];
+        yield 'in a list object'       => ['2 in items', true, ['items' => new \ArrayIterator([1, 2])]];
+        yield 'in something else'      => ['2 in items', false, ['items' => 22]];
+        yield 'range of variables'     => ['a..b', [2, 3, 4], ['a' => 2, 'b' => 4]];
+        yield 'null test'              => ['n is null', true, ['n' => null]];
+        yield 'none test, a value'     => ['n is not none', true, ['n' => 0]];
+        yield 'not empty'              => ['n is not empty', true, ['n' => [0]]];
+        yield 'empty countable'        => ['n is empty', true, ['n' => new \ArrayObject()]];
+        yield 'zero is not empty'      => ['n is empty', false, ['n' => 0]];
+        yield 'not iterable'           => ['n is iterable', false, ['n' => 'abc']];
+        yield 'not a string'           => ['n is not string', true, ['n' => 1]];
+        yield 'not odd'                => ['n is not odd', true, ['n' => 2]];
+        yield 'not divisible by'       => ['10 is not divisible by(3)', true];
+        yield 'upper-case two words'   => ['9 is DIVISIBLE BY(3) and a is SAME AS(a)', true, ['a' => 1]];
+        yield 'not the same'           => ['a is not same as(b)', true, ['a' => 1, 'b' => 2]];
+        yield 'defined, a member'      => ['user.name is defined', true, ['user' => ['name' => 'n']]];
+        yield 'not defined'            => ['x is not defined', true];
+        yield 'defined, a literal'     => ['"x" is defined', true];
+    }
+
+    /** @return iterable<string, array{0: string, 1: string}> source of a string literal, its value */
+    public static function strings(): iterable
+    {
+        yield 'line feed'               => ['"a\\nb"', "a\nb"];
+        yield 'tab'                     => ['"a\\tb"', "a\tb"];
+        yield 'carriage return'         => ['"a\\rb"', "a\rb"];
+        yield 'backslash'               => ['"a\\\\b"', 'a\\b'];
+        yield 'double quote'            => ['"a\\"b"', 'a"b'];
+        yield 'single quote'            => ["'a\\'b'", "a'b"];
+        yield 'other quote inside'      => ['"it\'s"', "it's"];
+        yield 'escape that means nothing' => ['"a\\qb"', 'a\\qb'];
+        yield 'dollar and braces'       => ['"$a {$b} ${c}"', '$a {$b} ${c}'];
+        yield 'empty'                   => ["''", ''];
+    }
+
+    #[Test]
+    #[DataProvider('strings')]
+    public function aStringLiteralIsDecoded(string $source, string $value): void
+    {
+        self::assertSame($value, self::evaluate($source));
+        self::assertSame($value, (new ExpressionCompiler())->literalString($source));
+    }
+
+    /** @return iterable<string, array{0: string, 1: string}> source, quote that is not closed */
+    public static function unclosedStrings(): iterable
+    {
+        yield 'double quote'             => ['a ~ "b', '"'];
+        yield 'single quote'             => ["a ~ 'b", "'"];
+        yield 'other quote at the end'   => ['"b\'', '"'];
+        yield 'escaped quote at the end' => ['"b\\"', '"'];
+        yield 'backslash at the end'     => ['"b\\', '"'];
+    }
+
+    #[Test]
+    #[DataProvider('unclosedStrings')]
+    public function aStringThatNeverEndsFailsWithCode7010(string $expression, string $quote): void
+    {
+        try {
+            (new ExpressionCompiler())->compile($expression, 4);
+            self::fail('no tokenization error');
+        } catch (TokenizationException $e) {
+            self::assertSame(7010, $e->getCode());
+            self::assertSame($quote, $e->subject);
+            self::assertSame(4, $e->position?->line);
+        }
     }
 
     /** @param array<string, mixed> $context */
@@ -165,6 +246,39 @@ final class ExpressionLanguageEdgesTest extends TestCase
         yield 'dangling member'        => ['a.', 'unexpected end of expression'];
         yield 'call without a name'    => ['a.()', 'unexpected punctuation token'];
         yield 'parent outside a block' => ['parent()', 'parent() is only valid as {{ parent() }} inside an overriding block'];
+        yield 'nothing'                => ['', 'empty expression'];
+        yield 'blanks only'            => [" \n ", 'empty expression'];
+        yield 'two values'             => ['a b', 'unexpected name token'];
+        yield 'two literals'           => ['"a" "b"', 'unexpected string token'];
+        yield 'bracket that closes nothing' => ['a)', 'unexpected punctuation token'];
+        yield 'closing bracket first'  => [') a', 'unexpected punctuation token'];
+        yield 'filter without a name'  => ['(a|1)', 'unexpected number token'];
+        yield 'filter without anything' => ['(a|)', 'unexpected punctuation token'];
+        yield 'group that never ends'  => ['(a', 'unexpected end of expression expected ")"'];
+        yield 'list that never ends'   => ['[1, 2', 'unexpected end of expression expected "]"'];
+        yield 'hash that never ends'   => ['{a: 1', 'unexpected end of expression expected "}"'];
+        yield 'hash without a colon'   => ['{"a" 1}', 'unexpected number token expected ":"'];
+        yield 'hash with a list as key' => ['{[1]: 2}', 'unexpected punctuation token'];
+        yield 'hash with an operator as key' => ['{-1: 2}', 'unexpected operator token'];
+        yield 'computed key not closed' => ['{(a: 1}', 'unexpected punctuation token expected ")"'];
+        yield 'subscript not closed'   => ['a[1', 'unexpected end of expression expected "]"'];
+        yield 'empty subscript'        => ['a[]', 'unexpected punctuation token'];
+        yield 'call that never ends'   => ['max(1', 'unexpected end of expression expected ")"'];
+        yield 'positional after named' => ['range(start=1, 2)', 'positional argument after named argument'];
+        yield 'method, positional after named' => ['a.b(c=1, 2)', 'positional argument after named argument'];
+        yield 'ternary without a colon' => ['a ? b', 'unexpected end of expression expected ":"'];
+        yield 'ternary with another sign' => ['a ? b , c', 'unexpected punctuation token expected ":"'];
+        yield 'elvis without a value'  => ['a ?:', 'unexpected end of expression'];
+        yield 'member that is a string' => ['a."b"', 'unexpected string token'];
+        yield 'test without a name'    => ['n is', 'unexpected end of expression'];
+        yield 'test that is a number'  => ['n is not 5', 'unexpected number token'];
+        yield 'same as, no brackets'   => ['a is same as b', 'unexpected name token expected "("'];
+        yield 'same as, no argument'   => ['a is same as()', 'unexpected end of expression'];
+        yield 'divisible by, nothing'  => ['a is divisible by', 'unexpected end of expression expected "("'];
+        yield 'divisible, no by'       => ['a is divisible', 'unknown test'];
+        yield 'same, another word'     => ['a is same like(b)', 'unknown test'];
+        yield 'assignment'             => ['a = 1', 'unexpected operator token'];
+        yield 'arrow'                  => ['a => 1', 'unexpected operator token'];
     }
 
     #[Test]
@@ -178,6 +292,77 @@ final class ExpressionLanguageEdgesTest extends TestCase
             self::assertSame(7014, $e->getCode());
             self::assertSame("[TM_7014] Invalid expression ({$detail})", $e->getMessage());
             self::assertSame($expression, $e->subject);
+        }
+    }
+
+    /** @return iterable<string, array{0: string, 1: string}> expression, name in the exception */
+    public static function unknownMacros(): iterable
+    {
+        yield 'through its alias' => ['forms.button("ok")', 'forms.button'];
+        yield 'through _self'     => ['_self.button("ok")', '_self.button'];
+        yield 'by its name'       => ['button("ok")', 'button'];
+    }
+
+    #[Test]
+    #[DataProvider('unknownMacros')]
+    public function aMacroThatIsNotThereFailsWithCode7018(string $expression, string $name): void
+    {
+        try {
+            (new ExpressionCompiler(self::registry(), ['forms.input']))->compile($expression, 2);
+            self::fail('no syntax error');
+        } catch (SyntaxException $e) {
+            self::assertSame(7018, $e->getCode());
+            self::assertSame($name, $e->subject);
+            self::assertSame(2, $e->position?->line);
+        }
+    }
+
+    #[Test]
+    public function aNameOfAnAliasWithoutACallIsAVariable(): void
+    {
+        $echo = static fn(mixed ...$arguments): string => 'macro';
+
+        self::assertSame('v', self::evaluate('forms.label', ['forms' => ['label' => 'v']], ['forms.input' => $echo]));
+        self::assertSame('v', self::evaluate('forms["label"]', ['forms' => ['label' => 'v']], ['forms.input' => $echo]));
+    }
+
+    #[Test]
+    public function aLibraryCallsTheMacrosItImportedThroughItsOwnAlias(): void
+    {
+        $macros   = ['ui.forms.input' => static fn(mixed $value): string => "input {$value}", 'ui.card' => static fn(): string => 'card'];
+        $compiler = new ExpressionCompiler(self::registry(), array_keys($macros));
+        $value    = static function (string $expression) use ($compiler, $macros): mixed {
+            $__macros = $macros;
+
+            return eval('return ' . $compiler->compile($expression) . ';');
+        };
+
+        $compiler->enterNamespace('ui');
+
+        self::assertSame(['input 1', 'card'], [$value('forms.input(1)'), $value('card()')]);
+
+        $compiler->enterNamespace('');
+
+        self::assertSame('card', $value('ui.card()'));
+    }
+
+    #[Test]
+    public function argumentsOfAnOutputFilterCanBeNamed(): void
+    {
+        $registry  = self::registry();
+        $compiler  = new ExpressionCompiler($registry);
+        $__filters = $registry->filters;
+        $__ctx     = ['a' => 1];
+
+        self::assertSame('ab.', eval('return ' . $compiler->compileFilter('truncate', "'abcdef'", ['2', 'suffix = "."']) . ';'));
+        self::assertTrue(eval('return ' . $compiler->compileFilter('default', "''", ['a == 1']) . ';'), 'a comparison is no named argument');
+
+        try {
+            $compiler->compileFilter('truncate', '$v', ['length=2', '"."'], 3);
+            self::fail('no syntax error');
+        } catch (SyntaxException $e) {
+            self::assertSame('[TM_7014] Invalid expression (positional argument after named argument) at line 3', $e->getMessage());
+            self::assertSame('"."', $e->subject);
         }
     }
 }

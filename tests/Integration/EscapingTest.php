@@ -111,6 +111,7 @@ final class EscapingTest extends EngineTestCase
         yield 'first item of a loop'   => ['<a href="{% for s in list %}{{ s }}/{% endfor %}">', ['list' => ['javascript:alert(1)', 'b']], '<a href="/b/">'];
         yield 'only a space written'   => ['<a href="{% if w %} {% endif %}{{ v }}">', ['w' => true], '<a href=" ">'];
         yield 'after a capture'        => ['<a href="{% set x %}/{% endset %}{{ v }}">', [], '<a href="">'];
+        yield 'in a capture after a condition' => ['<a href="{% if u %}/x{% endif %}{% set s %}{{ v }}{% endset %}{{ s }}">', [], '<a href="">'];
         yield 'unquoted else'          => ['<a href={% if u %}/x{% else %}{{ v }}{% endif %}>', [], '<a href=>'];
         yield 'unquoted, after it'     => ['<a href={% if u %}/x{% endif %}{{ v }}>', [], '<a href=>'];
         yield 'value ends in branches' => ['<a href="{% if u %}/x"{% else %}{{ v }}"{% endif %}>', [], '<a href="">'];
