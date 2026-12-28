@@ -61,4 +61,13 @@ final class TokenizationException extends CompilationException
 
         return $exception;
     }
+
+    /** PCRE reached one of its limits, so the directives of the tag are not known (from some 160,000 attributes). */
+    public static function tagTooLong(int $line): self
+    {
+        $exception = new self(code: TmCode::MalformedTag, message: self::at(message: 'Tag too long to read its attributes', line: $line));
+        $exception->position = self::position($line);
+
+        return $exception;
+    }
 }

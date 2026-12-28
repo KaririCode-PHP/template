@@ -62,8 +62,13 @@ final class TemplateLexer
         'link', 'meta', 'param', 'source', 'track', 'wbr',
     ];
 
-    private const string ATTRIBUTES
-        = '(?:\s+[^\s"\'<>\/=]+(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s"\'=<>`]+))?)*';
+    /** Possessive, so that a tag with thousands of attributes does not exhaust the stack of PCRE's JIT. */
+    private const string ATTRIBUTES = '(?:\s++' . self::ATTRIBUTE . ')*+';
+
+    private const string ATTRIBUTE
+        = '[^\s"\'<>\/=]++(?:\s*+=\s*+(?:"[^"]*+"|\'[^\']*+\'|[^\s"\'=<>`]++))?+';
+
+    private const string DIRECTIVE = 't:(?:if|foreach|class)\s*=';
 
     private const array CLOSERS = ['{{' => '}}', '{!!' => '!!}', '{%' => '%}', '{#' => '#}'];
 
@@ -83,7 +88,7 @@ final class TemplateLexer
     /**
      * @return list<Token>
      *
-     * @throws TokenizationException on unclosed delimiters or malformed tags
+     * @throws TokenizationException on unclosed delimiters, malformed tags or tags too long for PCRE
      * @throws SyntaxException       on unclosed directive elements
      */
     public function tokenize(string $source): array
@@ -204,14 +209,21 @@ final class TemplateLexer
         return $best;
     }
 
-    /** @return list<int> offsets of opening tags that carry a t:* directive */
+    /**
+     * @return list<int> offsets of opening tags that carry a t:* directive
+     *
+     * @throws TokenizationException when PCRE gives up on a tag
+     */
     private function scanDirectiveOffsets(): array
     {
-        $pattern = '/<[a-zA-Z][a-zA-Z0-9-]*(?=(?:\s+[^\s"\'<>\/=]+(?:\s*=\s*(?:"[^"]*"|\'[^\']*\''
-            . '|[^\s"\'=<>`]+))?)*?\s+t:(?:if|foreach|class)\s*=)/';
+        if (!str_contains($this->source, 't:')) {
+            return [];
+        }
+
+        $pattern = '/<[a-zA-Z][a-zA-Z0-9-]*(?=(?:\s++(?!' . self::DIRECTIVE . ')' . self::ATTRIBUTE . ')*+\s++' . self::DIRECTIVE . ')/';
 
         if (preg_match_all($pattern, $this->source, $m, PREG_OFFSET_CAPTURE) === false) {
-            return [];
+            throw TokenizationException::tagTooLong(0);
         }
 
         return array_map(static fn(array $hit): int => $hit[1], $m[0]);
@@ -388,8 +400,9 @@ final class TemplateLexer
     private function lexDirectiveTag(): void
     {
         $pattern = '/\G<([a-zA-Z][a-zA-Z0-9-]*)(' . self::ATTRIBUTES . ')\s*(\/?)>/';
+        $m       = $this->tagAtCursor($pattern);
 
-        if (preg_match($pattern, $this->source, $m, 0, $this->cursor) !== 1) {
+        if ($m === null) {
             $this->emitTextUntil($this->cursor + 1);
 
             return;
@@ -406,7 +419,7 @@ final class TemplateLexer
             },
             $m[2],
             flags: PREG_UNMATCHED_AS_NULL,
-        );
+        ) ?? throw TokenizationException::tagTooLong($this->line);
 
         $selfClosing = $m[3] === '/';
         $void        = in_array($tag, self::VOID_ELEMENTS, true);
@@ -414,7 +427,7 @@ final class TemplateLexer
 
         $this->tokens[] = new Token(type: TokenType::DirectiveOpen, value: $tag, line: $line, offset: $this->cursor, meta: [
             'directives'  => $directives,
-            'markup'      => $attributes ?? '',
+            'markup'      => $attributes,
             'selfClosing' => $selfClosing,
             'void'        => $void,
         ]);
@@ -425,10 +438,25 @@ final class TemplateLexer
         }
     }
 
+    /**
+     * @return array<int, string>|null the match of $pattern at the cursor, null when there is none
+     *
+     * @throws TokenizationException when PCRE gives up, so that no directive is ever left as text
+     */
+    private function tagAtCursor(string $pattern): ?array
+    {
+        return match (preg_match($pattern, $this->source, $m, 0, $this->cursor)) {
+            1     => $m,
+            0     => null,
+            false => throw TokenizationException::tagTooLong($this->line),
+        };
+    }
+
     private function lexNestedOpen(string $lexeme): void
     {
         $pattern = '/\G<[a-zA-Z][a-zA-Z0-9-]*' . self::ATTRIBUTES . '\s*(\/?)>/';
-        $isOpen  = preg_match($pattern, $this->source, $m, 0, $this->cursor) === 1 && $m[1] !== '/';
+        $tag     = $this->tagAtCursor($pattern);
+        $isOpen  = $tag !== null && $tag[1] !== '/';
 
         $top = array_pop($this->openDirectives);
 

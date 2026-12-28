@@ -40,6 +40,11 @@ All notable changes to this package are documented here. Format based on
 - A hash with an array as computed key, such as `{([1]): 2}`, fails the render with
   `RenderException` (7020). It ended the PHP process with an error that no `catch`
   receives.
+- `t:*` directives work in a template that has a tag with thousands of attributes.
+  Every directive was ignored, so `t:if` showed what it should hide. When the
+  template uses directives, a tag that PCRE cannot read, from some 160,000
+  attributes, fails to compile with the new `TokenizationException::tagTooLong()`
+  (7011).
 - `composer.lock` moves to league/commonmark 2.12.0, which fixes
   GHSA-5gh6-chcf-gvwv. The `markdown` filter does not load the Embed extension
   that the advisory names; an application that does should update the package.

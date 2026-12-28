@@ -143,7 +143,7 @@ from CODE-BLOCKS.md of kariricode/exception.
 | 7002 | `InvalidTemplateNameException::forName()` | Validation |
 | 7003 | `UnsupportedFormatException::forFormat()` | Validation |
 | 7010 | `TokenizationException::unclosedDelimiter()` | Configuration |
-| 7011 | `TokenizationException::malformedTag()` | Configuration |
+| 7011 | `TokenizationException::malformedTag()`, `tagTooLong()` | Configuration |
 | 7012 | `SyntaxException::tagUnexpected()`, `extendsNotFirst()`, `tagUnknown()` | Configuration |
 | 7013 | `SyntaxException::unclosedBlock()` | Configuration |
 | 7014 | `SyntaxException::expressionInvalid()`, `tokenUnexpected()`, `openingParenthesisMissing()`, `closingParenthesisMissing()`, `closingBracketMissing()`, `closingBraceMissing()`, `colonMissing()` and one for each rule of the grammar, from `expressionEmpty()` to `parenthesesUnbalanced()`; `expressionTooDeep()` and `nestingTooDeep()` for the nesting limit | Configuration |

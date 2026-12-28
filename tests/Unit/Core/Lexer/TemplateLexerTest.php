@@ -10,6 +10,7 @@ use KaririCode\Template\Core\Lexer\TemplateLexer;
 use KaririCode\Template\Core\Lexer\Token;
 use KaririCode\Template\Core\Lexer\TokenType;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -109,6 +110,42 @@ final class TemplateLexerTest extends TestCase
         $this->expectExceptionCode(7010);
 
         (new TemplateLexer())->tokenize('a {{ b');
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function directivesAreFoundInAndAfterATagWithThousandsOfAttributes(): void
+    {
+        $attributes = str_repeat('b=1 ', 20_000);
+        $tokens     = (new TemplateLexer())->tokenize(
+            "<a {$attributes}>q</a><p {$attributes} t:if=\"a\"><p {$attributes}>x</p>y</p><x-card {$attributes}/>z",
+        );
+
+        self::assertSame(
+            ['Text', 'DirectiveOpen', 'Text', 'DirectiveClose', 'ComponentOpen', 'Text', 'Eof'],
+            array_map(static fn(Token $t): string => $t->type->name, $tokens),
+        );
+        self::assertSame(['if' => 'a'], $tokens[1]->meta['directives'] ?? null);
+        self::assertStringEndsWith('</p>y', $tokens[2]->value);
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function aTagTooLongToSearchForDirectivesFailsWithCode7011(): void
+    {
+        $this->expectException(TokenizationException::class);
+        $this->expectExceptionCode(7011);
+        $this->expectExceptionMessage('Tag too long');
+
+        (new TemplateLexer())->tokenize('<a ' . str_repeat('b=1 ', 500_000) . '>q</a><p t:if="false">secret</p>');
+    }
+
+    #[Test]
+    public function aTagOfAnyLengthIsTextWhenTheTemplateHasNoDirective(): void
+    {
+        $source = '<a ' . str_repeat('b=1 ', 500_000) . '>q</a>';
+
+        self::assertSame([['Text', $source], ['Eof', '']], $this->lex($source));
     }
 
     #[Test]
