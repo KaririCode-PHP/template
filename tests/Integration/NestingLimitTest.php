@@ -249,6 +249,16 @@ final class NestingLimitTest extends EngineTestCase
     }
 
     #[Test]
+    public function blocksSideBySideDoNotNest(): void
+    {
+        foreach ([true, false] as $optimize) {
+            $engine = $this->engine(['main' => str_repeat('{% if n %}x{% endif %}', 300)], options: new EngineOptions(optimize: $optimize));
+
+            self::assertSame(str_repeat('x', 300), $engine->render('main', self::CONTEXT)->output);
+        }
+    }
+
+    #[Test]
     public function elementsWithoutADirectiveAreTextAndHaveNoLimit(): void
     {
         $source = str_repeat('<div>', self::HOSTILE) . '{{ n }}' . str_repeat('</div>', self::HOSTILE);
@@ -311,7 +321,10 @@ final class NestingLimitTest extends EngineTestCase
             }
         };
 
-        self::assertStringContainsString('Nesting too deep', $this->refusal(['main' => 'x'], new EngineOptions(astProcessor: $processor))->getMessage());
+        self::assertSame(
+            '[TM_7014] Nesting too deep (content inside more than 256 blocks, elements and components) in "main"',
+            $this->refusal(['main' => 'x'], new EngineOptions(astProcessor: $processor))->getMessage(),
+        );
     }
 
     #[Test]
