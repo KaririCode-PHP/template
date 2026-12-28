@@ -15,7 +15,7 @@ components and directives; a closed expression language; context-aware HTML esca
 seven output formats; a sandbox for user-authored templates; and typed integration with
 the ecosystem through `kariricode/contract` and PSR-3/14/16 (Spec V4.3.3 §31).
 
-Out of scope for V4.0: persistent compiled-template cache, incremental streaming, dynamic
+Out of scope: a compiled-template cache shared by processes, incremental streaming, dynamic
 `extends`, CSS inlining for e-mail, CPU/memory bounds for sandboxed rendering.
 
 ## 2. Architecture
@@ -28,7 +28,7 @@ Lexer/ Parser/   TemplateLexer · TemplateParser (tokens → AST)
 Expression/      ExpressionLexer · ExpressionCompiler (closed language → PHP)
 AST/             Node + 17 node types · AbstractAstVisitor · AbstractAstTransformer
 Compiler/        TemplateCompiler · 4 optimizers · 4 code generators
-Renderer/        TemplateRuntime · Sync · Stream · Sandbox · MemberAccess
+Renderer/        TemplateRuntime · CompiledFiles · CompiledDirectory · Sync · Stream · Sandbox · MemberAccess
 Security/        EscapeContextDetector · EscaperService · DefaultSecurityPolicy
 Integration/     LifecycleEvents (PSR-14) · RenderLog (PSR-3)
 Event/           TemplateCompilationStarted · TemplateCompiled · TemplateRenderStarted · TemplateRendered
@@ -97,6 +97,12 @@ Tests: `defined`, `null`, `none`, `empty`, `even`, `odd`, `iterable`, `string`, 
 
 ### 4.3 Runtime contract
 
+Compiled code runs from a PHP file, never from a string (ADR-013). `CompiledFiles` writes it to
+`EngineOptions::$compiledDirectory`, or to `kariricode-template-<user id>` under the system
+temporary directory, compares the file with the compiled code and includes it once for each
+compilation. A directory that is a link, belongs to another user, is writable by group or
+others, or cannot be created or written stops the render (7061).
+
 Compiled code runs in a closure whose only variables are `$__ctx` (context over globals),
 `$__globals`, `$__filters`, `$__fns`, `$__components`, `$__includer`, `$__access`.
 `$__access` resolves arrays, `ArrayAccess`, properties, and — outside the sandbox —
@@ -157,6 +163,7 @@ from CODE-BLOCKS.md of kariricode/exception.
 | 7051 | `ComponentException::requiredPropMissing()`, `propOfAnotherType()` | Configuration |
 | 7052 | `ComponentException::alreadyRegistered()` | Configuration |
 | 7060 | `CacheException::writeFailed()` | Runtime |
+| 7061 | `CompiledFileException::directoryUnavailable()`, `directoryLinked()`, `directoryOfAnotherUser()`, `directoryWritableByOthers()`, `fileNotWritten()` | Runtime |
 | 7070 | `CompilationException::outputInJavaScriptString()`, `outputInTemplateLiteral()`, `outputInRegularExpression()` | Configuration |
 | 7071 | `CompilationException::includeOutsideText()`, `componentOutsideText()`, `slotOutsideText()` | Configuration |
 
@@ -167,7 +174,7 @@ The named constructors that took a text in 5.0 (`SyntaxException::unexpectedTag(
 codes, deprecated until 6.0.0 (ADR-012).
 
 Ranges: 7001–7009 loading & configuration, 7010–7019 compilation, 7020–7029 rendering,
-7030–7039 security, 7040–7049 extensions, 7050–7059 components, 7060–7069 cache, 7070–7079
+7030–7039 security, 7040–7049 extensions, 7050–7059 components, 7060–7069 cache and compiled files, 7070–7079
 output escaping (compile-time refusals of positions no escaper makes safe, ADR-005). Coded
 exceptions raised while rendering propagate unchanged; foreign throwables become 7020 with
 the original as `previous`. A context that violates its schema (7021) is `Runtime`: the
@@ -187,7 +194,8 @@ context comes from application code, so the failure is a defect, not client inpu
 2. **Context-aware escaping** at compile time (ADR-005), including URL scheme allow-listing; outputs inside JavaScript strings, template literals and regular expressions (7070) and runtime markup outside HTML text (7071) fail compilation.
 3. **Sandbox.** `SecurityPolicy::enforce()` checks tags, filters, functions and method calls against compilation metadata before execution; `MemberAccess` restricts property and method access at runtime; no include resolver is wired.
 4. **Names.** `TemplateName` rejects traversal, absolute paths and illegal characters (7002).
-5. **Limits.** Include depth 64; inheritance depth 16; static inlining depth 8. CPU and memory are not bounded by the engine (see `SECURITY.md`).
+5. **Compiled files.** The engine runs only files that it wrote, in a directory that no other user can change (§4.3, 7061).
+6. **Limits.** Include depth 64; inheritance depth 16; static inlining depth 8. CPU and memory are not bounded by the engine (see `SECURITY.md`).
 
 ## 9. Positioning (measured against primary documentation)
 
@@ -198,7 +206,7 @@ context comes from application code, so the failure is a defect, not client inpu
 | Sandbox | allow-list policy | allow-list policy | policy | no |
 | Components with typed props | yes | via Symfony UX TwigComponent | no | yes |
 | Multiple output formats with per-format escaping | 7 | by strategy | content types | HTML |
-| Persistent compiled cache | **no (V4.1)** | yes | yes | yes |
+| Compiled cache shared by processes | **no** | yes | yes | yes |
 | Runtime inheritance / dynamic `extends` | **no** | yes | yes | yes |
 
 Sources: twig.symfony.com/doc/3.x, latte.nette.org/en, laravel.com/docs/blade.
@@ -254,7 +262,7 @@ The tools come from `devkit.php` through KaririCode Devkit (ADR-010).
 | `Core/AST/Visitor/` | 2 | AbstractAstTransformer, AbstractAstVisitor |
 | `Core/Compiler/` | 1 | TemplateCompiler |
 | `Core/Compiler/CodeGenerator/` | 5 | AbstractCodeGenerator, HtmlCodeGenerator, JsonCodeGenerator, TextCodeGenerator, XmlCodeGenerator |
-| `Core/Compiler/Optimizer/` | 4 | ConstantFoldingOptimizer, DeadCodeOptimizer, StaticIncludeOptimizer, WhitespaceOptimizer |
+| `Core/Compiler/Optimizer/` | 5 | ConstantFoldingOptimizer, DeadCodeOptimizer, NumericExpression, StaticIncludeOptimizer, WhitespaceOptimizer |
 | `Core/Component/` | 3 | ComponentDefinition, ComponentRegistry, TemplateBackedComponent |
 | `Core/Console/` | 1 | CompileCommand |
 | `Core/Context/` | 3 | ContextSchema, DpoContextAdapter, TemplateContext |
@@ -263,16 +271,16 @@ The tools come from `devkit.php` through KaririCode Devkit (ADR-010).
 | `Core/Lexer/` | 3 | TemplateLexer, Token, TokenType |
 | `Core/Loader/` | 4 | ArrayLoader, CachedLoader, ChainLoader, FileLoader |
 | `Core/Parser/` | 1 | TemplateParser |
-| `Core/Renderer/` | 5 | MemberAccess, SandboxRenderer, StreamRenderer, SyncRenderer, TemplateRuntime |
+| `Core/Renderer/` | 7 | CompiledDirectory, CompiledFiles, MemberAccess, SandboxRenderer, StreamRenderer, SyncRenderer, TemplateRuntime |
 | `Core/Security/` | 4 | DefaultSecurityPolicy, EscapeContextDetector, EscaperService, JavaScriptScanner |
 | `Enum/` | 6 | CacheStrategy, EscapeStrategy, FormatType, HtmlContext, NodeKind, RenderMode |
 | `Event/` | 4 | TemplateCompilationStarted, TemplateCompiled, TemplateRenderStarted, TemplateRendered |
-| `Exception/` | 13 | CacheException, CompilationException, ComponentException, ExtensionException, InvalidTemplateNameException, RenderException, SecurityException, SyntaxException, TemplateException, TemplateNotFoundException, TmCode, TokenizationException, UnsupportedFormatException |
+| `Exception/` | 14 | CacheException, CompilationException, CompiledFileException, ComponentException, ExtensionException, InvalidTemplateNameException, RenderException, SecurityException, SyntaxException, TemplateException, TemplateNotFoundException, TmCode, TokenizationException, UnsupportedFormatException |
 | `Integration/` | 2 | LifecycleEvents, RenderLog |
 | `Provider/` | 1 | TemplateServiceProvider |
 | `ValueObject/` | 6 | CompilationResult, RenderResult, SafeString, SourcePosition, TemplateName, TemplateSource |
 
-Total: **101 source files**. Generated from the source tree on 2026-12-07.
+Total: **105 source files**. Generated from the source tree on 2026-12-28.
 
 ## 14. Metrics
 

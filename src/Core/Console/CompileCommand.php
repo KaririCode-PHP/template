@@ -18,9 +18,8 @@ use KaririCode\Template\ValueObject\TemplateSource;
  *
  * Intended as a CI / deploy gate: a syntax error, an unknown filter or a
  * missing parent layout fails the build instead of the first request.
- * V4.0 keeps compiled templates in memory per process, so this command
- * validates templates but does not warm a shared cache (a persistent,
- * OPcache-backed compiled cache is a V4.1 roadmap item).
+ * Each process keeps its compiled templates in memory, so this command
+ * validates templates and warms nothing for the web workers.
  *
  * Options: --format=<fmt> overrides each template's own format; --verbose
  * lists every compiled template. Exit code 0 when all compile, 1 otherwise.

@@ -39,12 +39,21 @@ use KaririCode\Template\ValueObject\RenderResult;
  */
 final class StreamRenderer implements Renderer
 {
-    private readonly TemplateRuntime $runtime;
+    private TemplateRuntime $runtime;
 
     /** @param (\Closure(string, array<string, mixed>, bool): string)|null $includeResolver */
     public function __construct(ExtensionRegistry $extensions, ComponentRegistry $components, ?\Closure $includeResolver = null)
     {
         $this->runtime = new TemplateRuntime(extensions: $extensions, components: $components, access: MemberAccess::Full, includeResolver: $includeResolver);
+    }
+
+    /** Copy that keeps compiled PHP in $directory; null is a private directory under the system temporary directory. */
+    public function withCompiledDirectory(?string $directory): self
+    {
+        $copy          = clone $this;
+        $copy->runtime = $this->runtime->withCompiledDirectory($directory);
+
+        return $copy;
     }
 
     #[\Override]

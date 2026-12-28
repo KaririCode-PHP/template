@@ -44,7 +44,7 @@ Component-driven template engine with a closed expression language and context-a
 - **Components and directives.** Blade-style `<x-card>` components with typed props and slots, and Latte-style `t:if` / `t:foreach` / `t:class` attributes.
 - **Typed ecosystem integration.** Events, logging and caching go through PSR-14, PSR-3 and PSR-16; exceptions belong to the `kariricode/contract` families, so an HTTP edge can map them without knowing this package.
 
-Current limits: compiled templates are cached per process (no shared on-disk cache yet), `stream()` is buffered, `extends` must be a literal, and sandboxed rendering does not bound CPU or memory (see [SECURITY.md](SECURITY.md)).
+Current limits: compiled templates are cached per process (one process does not reuse the compilation of another), `stream()` is buffered, `extends` must be a literal, and sandboxed rendering does not bound CPU or memory (see [SECURITY.md](SECURITY.md)).
 
 ## Requirements
 
@@ -293,10 +293,11 @@ Formats are `FormatType` cases in the API; strings from configuration are conver
 | `Smart` | the template **or** any merged parent, library or inlined partial changes | development, long-running workers |
 | `Never` | every render | debugging |
 
-Keys are content hashes (xxh128), never mtimes (ADR-003). The compiled cache is in-memory per process; `template:compile` validates every template (CI gate) but cannot warm web workers. `CachedLoader` caches *sources* in any PSR-16 pool (`new CachedLoader($loader, $psr16, ttlSeconds: 3600)`), validated against the inner loader's content hash on every read; it only helps loaders whose `cacheKey()` is cheaper than `load()`.
+Keys are content hashes (xxh128), never mtimes (ADR-003). The compiled cache is in-memory per process. The engine writes the PHP it runs to files, in `EngineOptions::$compiledDirectory` or a private directory under the system temporary directory (see [Limits](#limits)), but it does not read them to skip a compilation; `template:compile` validates every template (CI gate) but cannot warm web workers. `CachedLoader` caches *sources* in any PSR-16 pool (`new CachedLoader($loader, $psr16, ttlSeconds: 3600)`), validated against the inner loader's content hash on every read; it only helps loaders whose `cacheKey()` is cheaper than `load()`.
 
 ## Limits
 
+- Rendering writes files. Each compiled template is a PHP file in `new EngineOptions(compiledDirectory: '/app/var/templates')`, or else in `kariricode-template-<user id>` under the system temporary directory. The directory must belong to the user of the PHP process and be writable by nobody else, or the render stops with `TM_7061`; it is created with mode 0700 when it is missing. On a read-only file system, configure a writable one. Above 4,096 files the engine removes the oldest; `clearCache()` removes none ([ADR-013](docs/adr/ADR-013-compiled-templates-run-from-files.md)).
 - Context-aware escaping sees only literal template text: dynamic tag or attribute names and markup emitted by `{!! !!}` are not analysed, and take the context of the surrounding text ([ADR-005](docs/adr/ADR-005-context-aware-escaping.md)).
 - Inside CSS, values are escaped but `url(...)` schemes are not validated ([ADR-005](docs/adr/ADR-005-context-aware-escaping.md)).
 - `CachedLoader` pays off only when `cacheKey()` is cheaper than `load()` ([ADR-003](docs/adr/ADR-003-content-hash-cache.md)).
@@ -347,7 +348,7 @@ Every exception implements `TemplateException` (a `Contract\Exception\ExceptionI
 | `NotFound` | `TemplateNotFoundException` (7001) | 404 |
 | `Validation` | `InvalidTemplateNameException` (7002), `UnsupportedFormatException` (7003), `SecurityException` (7030–7034) | 422 |
 | `Configuration` | compile errors (7010–7019, 7070–7071), `ExtensionException` (7040–7044), `ComponentException` (7050–7052) | 500 |
-| `Runtime` | `RenderException` (7020–7023), `CacheException` (7060) | 500 / 503 |
+| `Runtime` | `RenderException` (7020–7023), `CacheException` (7060), `CompiledFileException` (7061) | 500 / 503 |
 
 Each failure has its own named constructor, which states its rule (`SyntaxException::closingParenthesisMissing()`, `ComponentException::requiredPropMissing()`); what a handler reads is in typed properties: `$position`, `$subject`, the kind of token found (`SyntaxException::$found`), the prop or variable and the types (`$prop`, `$variable`, `$expectedType`, `$givenType`), the include depth (`$maxDepth`) and the rule of a custom policy (`SecurityException::$ruleName`) (ADR-012). Messages carry the code, template name and line, but never the rejected value (E-047); the rejected identifier is available as `$e->subject`. Compile errors are `Configuration` because templates usually ship with the application; when templates are user input (sandbox), map `CompilationException` to 422 at your edge. The full table is in [CONTRIBUTING.md](CONTRIBUTING.md#error-code-allocation-70007099).
 
@@ -403,7 +404,7 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 98 public types tagged `@api` are covered: within 5.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.8.1 §32.3). The 3 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+The 99 public types tagged `@api` are covered: within 5.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.8.1 §32.3). The 6 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
 
 ## Development
 
@@ -439,6 +440,7 @@ composer perf-cachegrind  # the render lane's instructions, where Valgrind is in
 | [ADR-010](docs/adr/ADR-010-toolchain-through-kcode.md) | Quality gates through KaririCode Devkit, complexity and mutation gates |
 | [ADR-011](docs/adr/ADR-011-exceptions-on-the-family-bases.md) | Exceptions on the kariricode/exception bases, codes in TmCode |
 | [ADR-012](docs/adr/ADR-012-specification-4.8.1-failures-and-a-render-lane.md) | Specification 4.8.1: one rule per named constructor, typed failure data, a render lane |
+| [ADR-013](docs/adr/ADR-013-compiled-templates-run-from-files.md) | Compiled templates run from verified files, never through `eval()` |
 | [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md) | the gates of Specification 4.8.1, measured |
 | [QD-V460-COMPLIANCE](docs/quality/QD-V460-COMPLIANCE.md) | the gates of Specification 4.6.0, measured |
 | [QD-V433](docs/quality/QD-V433-COMPLIANCE.md) | Generated compliance report |

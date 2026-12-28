@@ -15,8 +15,8 @@ use KaririCode\Template\ValueObject\TemplateName;
  * Preconditions: template names follow TemplateName rules and formats are FormatType
  * cases.
  *
- * Side effects: rendering may dispatch PSR-14 events, write PSR-3 log entries and cache
- * compiled code in memory.
+ * Side effects: rendering may dispatch PSR-14 events, write PSR-3 log entries, cache
+ * compiled templates in memory and write their PHP to files, which it runs.
  *
  * Example:
  *
@@ -67,6 +67,6 @@ interface Engine
     /** Register an extension (contributes filters, functions, globals, tests). Chainable. */
     public function addExtension(Extension $extension): static;
 
-    /** Flush compiled-template cache and all in-memory state. */
+    /** Flush compiled-template cache and all in-memory state. Files with compiled PHP stay. */
     public function clearCache(): void;
 }

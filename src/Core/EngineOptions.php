@@ -14,14 +14,18 @@ use Psr\Log\LoggerInterface;
 
 /**
  * Configuration of a TemplateEngine: render mode, cache strategy, sandbox
- * policy and the optional PSR-14 / PSR-3 / contract integrations.
+ * policy, compiled directory and the optional PSR-14 / PSR-3 / contract integrations.
  *
  * Every member has a safe default, so `new EngineOptions(mode: RenderMode::Sandbox)`
  * changes only what it names. `$astProcessor` receives the merged AST
- * (`TemplateNode`) and must return a `TemplateNode`.
+ * (`TemplateNode`) and must return a `TemplateNode`. `$compiledDirectory` is
+ * where the engine keeps the PHP it runs; without it, a private directory
+ * under the system temporary directory (ADR-013).
  *
  * Preconditions: integrations are optional and typed: PSR-14 dispatcher, PSR-3 logger,
- * contract Processor.
+ * contract Processor. A compiled directory must belong to the user of the process and be
+ * writable by nobody else; it is created with mode 0700 when it is missing, and checked
+ * when a template renders.
  *
  * Side effects: none.
  *
@@ -52,6 +56,7 @@ final readonly class EngineOptions
         public ?LoggerInterface $logger = null,
         public ?Processor $astProcessor = null,
         public float $slowRenderThresholdMs = 50.0,
+        public ?string $compiledDirectory = null,
     ) {}
 
     /** Copy that fills the integrations not configured yet (configured ones win). */
@@ -66,6 +71,7 @@ final readonly class EngineOptions
             logger: $this->logger ?? $logger,
             astProcessor: $this->astProcessor,
             slowRenderThresholdMs: $this->slowRenderThresholdMs,
+            compiledDirectory: $this->compiledDirectory,
         );
     }
 }

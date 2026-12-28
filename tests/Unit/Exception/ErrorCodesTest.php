@@ -13,6 +13,7 @@ use KaririCode\Contract\Exception\Runtime;
 use KaririCode\Contract\Exception\Validation;
 use KaririCode\Template\Exception\CacheException;
 use KaririCode\Template\Exception\CompilationException;
+use KaririCode\Template\Exception\CompiledFileException;
 use KaririCode\Template\Exception\ComponentException;
 use KaririCode\Template\Exception\ExtensionException;
 use KaririCode\Template\Exception\InvalidTemplateNameException;
@@ -70,6 +71,7 @@ final class ErrorCodesTest extends TestCase
             'componentProps'    => [ComponentException::propOfAnotherType('card', 'count', 'int', 'string'), null],
             'componentDup'      => [ComponentException::alreadyRegistered('card'), null],
             'cacheWrite'        => [CacheException::writeFailed('tpl_src_abc', $cause), 'secret detail'],
+            'compiledFile'      => [CompiledFileException::directoryLinked('/srv/app/templates'), '/srv/app/templates'],
             'unsafeOutput'      => [CompilationException::outputInJavaScriptString(1), null],
             'markupOutsideText' => [CompilationException::componentOutsideText(1), null],
         ];

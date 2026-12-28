@@ -7,12 +7,16 @@ namespace KaririCode\Template\Core\Renderer;
 use KaririCode\Template\Core\Component\ComponentRegistry;
 use KaririCode\Template\Core\Context\TemplateContext;
 use KaririCode\Template\Core\Extension\ExtensionRegistry;
+use KaririCode\Template\Exception\CompiledFileException;
 use KaririCode\Template\Exception\RenderException;
 use KaririCode\Template\Exception\TemplateException;
 use KaririCode\Template\ValueObject\CompilationResult;
 
 /**
  * Executes compiled template code in an isolated closure scope.
+ *
+ * CompiledFiles writes the code to a file, verifies it and includes it; the
+ * file is a function, and what follows is all it sees.
  *
  * The only variables visible to compiled code are:
  *   $__ctx        caller context merged over extension globals
@@ -23,14 +27,15 @@ use KaririCode\Template\ValueObject\CompilationResult;
  *
  * Output buffering is unwound to its original level on any failure, so a
  * throwing template never leaks partial output or open buffers. Coded
- * TemplateExceptions (components, nested includes, sandbox) propagate
+ * TemplateExceptions (components, nested includes, sandbox, a refused
+ * directory) propagate
  * unchanged; any other throwable is wrapped as RenderException TM_7020.
  *
- * Preconditions: the compiled code must come from TemplateCompiler, because it is
- * evaluated.
+ * Preconditions: the compiled code must come from TemplateCompiler, because it runs.
  *
- * Side effects: evaluates compiled PHP with eval() under output buffering and calls the
- * registered filters, functions and include resolver.
+ * Side effects: writes compiled PHP to files in the compiled directory (ADR-013), includes
+ * them, and calls the registered filters, functions and include resolver under output
+ * buffering.
  *
  * Example:
  *
@@ -46,37 +51,42 @@ use KaririCode\Template\ValueObject\CompilationResult;
  */
 final class TemplateRuntime
 {
+    private CompiledFiles $files;
+
     /** @param (\Closure(string, array<string, mixed>, bool): string)|null $includeResolver */
     public function __construct(
         private readonly ExtensionRegistry $extensions,
         private readonly ComponentRegistry $components,
         private readonly MemberAccess $access = MemberAccess::Full,
         private readonly ?\Closure $includeResolver = null,
-    ) {}
+    ) {
+        $this->files = new CompiledFiles(new CompiledDirectory());
+    }
 
-    /** @throws RenderException */
+    /**
+     * Copy that keeps compiled PHP in $directory; null is a private directory
+     * under the system temporary directory.
+     */
+    public function withCompiledDirectory(?string $directory): self
+    {
+        $copy        = clone $this;
+        $copy->files = new CompiledFiles(new CompiledDirectory($directory));
+
+        return $copy;
+    }
+
+    /**
+     * @throws RenderException       when the template fails
+     * @throws CompiledFileException when its file cannot be written or its directory is not private
+     */
     public function execute(CompilationResult $compiled, TemplateContext $context): string
     {
         $globals = $this->extensions->globals;
-        $run     = static function (
-            string $__code,
-            array $__ctx,
-            array $__globals,
-            array $__filters,
-            array $__fns,
-            ComponentRegistry $__components,
-            \Closure $__includer,
-            \Closure $__access,
-        ): void {
-            eval('?>' . $__code);
-        };
-
-        $level = ob_get_level();
+        $level   = ob_get_level();
         ob_start();
 
         try {
-            $run(
-                $compiled->compiledCode,
+            $this->files->template($compiled)(
                 [...$globals, ...$context->variables],
                 $globals,
                 $this->extensions->filters,

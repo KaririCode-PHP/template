@@ -80,6 +80,7 @@ composer security    # validate, audit of both locks, secret scan
 | 7051 | `ComponentException::requiredPropMissing()`, `propOfAnotherType()` | Configuration |
 | 7052 | `ComponentException::alreadyRegistered()` | Configuration |
 | 7060 | `CacheException::writeFailed()` | Runtime |
+| 7061 | `CompiledFileException::directoryUnavailable()`, `directoryLinked()`, `directoryOfAnotherUser()`, `directoryWritableByOthers()`, `fileNotWritten()` | Runtime |
 | 7070 | `CompilationException::outputInJavaScriptString()`, `outputInTemplateLiteral()`, `outputInRegularExpression()` | Configuration |
 | 7071 | `CompilationException::includeOutsideText()`, `componentOutsideText()`, `slotOutsideText()` | Configuration |
 
@@ -89,7 +90,7 @@ The named constructors that took a text in 5.0 (`SyntaxException::unexpectedTag(
 `ComponentException::invalidProps()` and `SecurityException::policyViolation()`) keep their
 codes, deprecated until 6.0.0 (ADR-012).
 
-Free: 7004–7009, 7024–7029, 7035–7039, 7045–7049, 7053–7059, 7061–7069, 7072–7099.
+Free: 7004–7009, 7024–7029, 7035–7039, 7045–7049, 7053–7059, 7062–7069, 7072–7099.
 
 **Adding a code:** choose the contract family first (it decides the HTTP mapping), take the
 next free number in the matching range, add one named constructor per rule, with a fixed

@@ -42,7 +42,7 @@ use KaririCode\Template\ValueObject\RenderResult;
  */
 final class SandboxRenderer implements Renderer
 {
-    private readonly SyncRenderer $inner;
+    private SyncRenderer $inner;
 
     public function __construct(
         ExtensionRegistry $extensions,
@@ -54,6 +54,15 @@ final class SandboxRenderer implements Renderer
             components: $components,
             access: $policy->allowedMethods === [] ? MemberAccess::PropertiesOnly : MemberAccess::ExplicitMethodsOnly,
         );
+    }
+
+    /** Copy that keeps compiled PHP in $directory; null is a private directory under the system temporary directory. */
+    public function withCompiledDirectory(?string $directory): self
+    {
+        $copy        = clone $this;
+        $copy->inner = $this->inner->withCompiledDirectory($directory);
+
+        return $copy;
     }
 
     #[\Override]

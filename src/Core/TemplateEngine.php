@@ -39,7 +39,8 @@ use KaririCode\Template\ValueObject\TemplateSource;
  * the include depth are instance state. Configure filters, functions and
  * components at boot, before the first render.
  *
- * Side effects: reads templates through the Loader; when configured,
+ * Side effects: reads templates through the Loader; writes the PHP of each
+ * compiled template to a file and includes it (ADR-013); when configured,
  * dispatches PSR-14 lifecycle events and writes one PSR-3 record per render.
  *
  * Example:
@@ -90,9 +91,9 @@ final class TemplateEngine implements Engine
         );
 
         $includer              = $this->includeResolver(...);
-        $this->syncRenderer    = new SyncRenderer(extensions: $this->extensions, components: $this->components, includeResolver: $includer);
-        $this->streamRenderer  = new StreamRenderer(extensions: $this->extensions, components: $this->components, includeResolver: $includer);
-        $this->sandboxRenderer = new SandboxRenderer(extensions: $this->extensions, components: $this->components, policy: $options->securityPolicy);
+        $this->syncRenderer    = (new SyncRenderer(extensions: $this->extensions, components: $this->components, includeResolver: $includer))->withCompiledDirectory($options->compiledDirectory);
+        $this->streamRenderer  = (new StreamRenderer(extensions: $this->extensions, components: $this->components, includeResolver: $includer))->withCompiledDirectory($options->compiledDirectory);
+        $this->sandboxRenderer = (new SandboxRenderer(extensions: $this->extensions, components: $this->components, policy: $options->securityPolicy))->withCompiledDirectory($options->compiledDirectory);
         $this->events          = new LifecycleEvents($options->events);
         $this->log             = new RenderLog($options->logger, $options->slowRenderThresholdMs);
 

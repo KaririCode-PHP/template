@@ -7,6 +7,14 @@ All notable changes to this package are documented here. Format based on
 
 ### Security
 
+- Compiled templates run from PHP files that the engine writes, checks and
+  includes, no longer through `eval()` (ADR-013). **Rendering now needs a
+  directory that the user of the PHP process owns and can write**:
+  `EngineOptions::$compiledDirectory`, new and optional, or else
+  `kariricode-template-<user id>` under the system temporary directory. A
+  directory that is a link, belongs to another user, is writable by group or
+  others, or cannot be written stops the render with the new
+  `CompiledFileException` (7061).
 - Arithmetic on constants, such as `{{ 2 * 3 }}`, is calculated by a small
   evaluator during compilation, no longer with `eval()`. Results are the same.
   A number with spaces around its point, as in `(1 . 5) * 2`, is no longer
@@ -14,6 +22,8 @@ All notable changes to this package are documented here. Format based on
 
 ### Added
 
+- `withCompiledDirectory()` on `SyncRenderer`, `StreamRenderer`,
+  `SandboxRenderer` and `TemplateRuntime`, for code that builds them itself.
 - Support Exception 3.x without dropping Exception 2.x; document a runnable in-memory quickstart.
 
 ### Changed
