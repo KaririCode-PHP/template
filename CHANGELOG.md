@@ -55,6 +55,12 @@ All notable changes to this package are documented here. Format based on
   changing the remaining locked tools or existing quality thresholds. No runtime
   or performance baseline changes.
 
+### Documentation
+
+- The README opens with what the library is for, its use cases and its feature
+  families (Specification 4.11.0 §17.2, E-101), and says before the first
+  production render who must own the directory of the compiled templates.
+
 ## [5.2.0] — 2026-12-22
 
 Check the container entries of `Psr\SimpleCache\CacheInterface`,
