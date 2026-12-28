@@ -10,9 +10,9 @@ use KaririCode\Template\Exception\TemplateNotFoundException;
 /**
  * Raw template text with its logical name, output format and origin.
  *
- * `$cacheKey` is the xxh128 hash of the content — never a filesystem mtime —
- * so caches stay correct in containers and CI where timestamps are reset
- * (ADR-003). It is a get-only virtual hook, which is why this value object
+ * `$cacheKey` is the xxh128 hash of the format and the content, the two that
+ * decide how a source is compiled — never a filesystem mtime — so caches stay
+ * correct in containers and CI where timestamps are reset (ADR-003). It is a get-only virtual hook, which is why this value object
  * is a `final class` with `public readonly` state and not a `readonly class`
  * (Spec V4.3.3 §11, E-040 alternative form).
  *
@@ -23,7 +23,7 @@ use KaririCode\Template\Exception\TemplateNotFoundException;
  * Example:
  *
  *     $source = TemplateSource::fromString('emails/welcome', 'Hi {{ name }}', FormatType::Text);
- *     $source->cacheKey;   // xxh128 of the content
+ *     $source->cacheKey;   // xxh128 of "text\0Hi {{ name }}"
  *
  * ARFA 1.3 P1: Immutable State Transformation — no writable state after construction.
  *
@@ -36,7 +36,7 @@ use KaririCode\Template\Exception\TemplateNotFoundException;
 final class TemplateSource
 {
     public string $cacheKey {
-        get => hash('xxh128', $this->content);
+        get => hash('xxh128', "{$this->format->value}\0{$this->content}");
     }
 
     public function __construct(

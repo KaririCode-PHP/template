@@ -10,7 +10,7 @@ use KaririCode\Template\Enum\FormatType;
  * Immutable output of a compilation.
  *
  * Carries the generated PHP, the source hash, the format, and metadata:
- * referenced templates (`dependencies`), content hashes of templates merged
+ * referenced templates (`dependencies`), the cache keys of templates merged
  * at compile time (`dependencyHashes`, used by CacheStrategy::Smart), and
  * the tags, functions, filters and methods the template uses (evaluated by
  * the sandbox SecurityPolicy before execution).
@@ -41,7 +41,7 @@ final readonly class CompilationResult
      * @param list<string>          $usedFunctions
      * @param list<string>          $usedFilters
      * @param list<string>          $usedMethods
-     * @param array<string, string> $dependencyHashes template name → xxh128 content hash
+     * @param array<string, string> $dependencyHashes template name → TemplateSource::$cacheKey
      */
     public function __construct(
         public string $compiledCode,

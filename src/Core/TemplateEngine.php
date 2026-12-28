@@ -276,7 +276,7 @@ final class TemplateEngine implements Engine
         };
     }
 
-    /** Smart strategy: every template merged at compile time must still exist with the recorded content hash. */
+    /** Smart strategy: every template merged at compile time must still exist with the recorded cache key. */
     private function dependenciesFresh(CompilationResult $compiled): bool
     {
         foreach ($compiled->dependencyHashes as $dependency => $hash) {

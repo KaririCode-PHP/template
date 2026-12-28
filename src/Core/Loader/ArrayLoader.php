@@ -68,6 +68,6 @@ final class ArrayLoader implements Loader, TemplateCatalog
     #[\Override]
     public function cacheKey(TemplateName $name): string
     {
-        return hash('xxh128', $this->templates[$name->value] ?? '');
+        return (new TemplateSource(name: $name, content: $this->templates[$name->value] ?? '', format: $this->format))->cacheKey;
     }
 }

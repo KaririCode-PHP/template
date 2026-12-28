@@ -11,7 +11,7 @@ use KaririCode\Template\ValueObject\TemplateSource;
  * Resolves a TemplateName to its raw TemplateSource.
  *
  * Implementations: FileLoader, ArrayLoader, ChainLoader, CachedLoader.
- * Cache key is derived from content hash (xxh128), not mtime.
+ * Cache key is a hash of the format and the content (xxh128), not mtime.
  *
  * Preconditions: names arrive validated as TemplateName; load() throws
  * TemplateNotFoundException (TM_7001) for unknown names.
@@ -37,6 +37,11 @@ interface Loader
 
     public function exists(TemplateName $name): bool;
 
-    /** Content-hash-based cache key. Invalidated when source content changes. */
+    /**
+     * The `$cacheKey` that load() would give the source: it changes with the content and with the format.
+     *
+     * With any other value the caches see a changed template on every read. A loader that keeps the key
+     * beside the template takes it from `TemplateSource::$cacheKey` when it stores the template.
+     */
     public function cacheKey(TemplateName $name): string;
 }

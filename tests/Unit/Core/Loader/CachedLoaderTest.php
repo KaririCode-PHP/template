@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Tests\Unit\Core\Loader;
 
-use KaririCode\Template\Exception\CacheException;
+use KaririCode\Template\Contract\Loader;
 use KaririCode\Template\Core\Loader\ArrayLoader;
 use KaririCode\Template\Core\Loader\CachedLoader;
+use KaririCode\Template\Enum\FormatType;
+use KaririCode\Template\Exception\CacheException;
 use KaririCode\Template\ValueObject\TemplateName;
+use KaririCode\Template\ValueObject\TemplateSource;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -123,11 +127,11 @@ final class CachedLoaderTest extends TestCase
     public function entriesHoldStringsOnlyAndKeysArePsr16Safe(): void
     {
         $pool = new ArrayPool();
-        (new CachedLoader(new ArrayLoader(['emails/welcome' => 'x']), $pool))->load(TemplateName::of('emails/welcome'));
+        (new CachedLoader(new ArrayLoader(['emails/welcome' => 'x'], FormatType::Email), $pool))->load(TemplateName::of('emails/welcome'));
 
         foreach ($pool->items as $key => $entry) {
             self::assertDoesNotMatchRegularExpression('#[{}()/\\\\@:]#', $key);
-            self::assertSame(['x', 'html', ''], $entry);
+            self::assertSame(['5.3', 'x', 'email', ''], $entry);
         }
     }
 
@@ -155,10 +159,83 @@ final class CachedLoaderTest extends TestCase
         $loader->load(TemplateName::of('a'));
 
         foreach (array_keys($pool->items) as $key) {
-            $pool->items[$key] = ['{!! injected !!}', 'html', ''];
+            $pool->items[$key] = ['5.3', '{!! injected !!}', 'html', ''];
         }
 
         self::assertSame('real', $loader->load(TemplateName::of('a'))->content);
+    }
+
+    /** @return iterable<string, array{FormatType}> */
+    public static function otherFormats(): iterable
+    {
+        foreach (FormatType::cases() as $format) {
+            if ($format !== FormatType::Html) {
+                yield $format->value => [$format];
+            }
+        }
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('otherFormats')]
+    public function aFormatChangedInTheCacheIsNotServed(FormatType $format): void
+    {
+        $pool   = new ArrayPool();
+        $loader = new CachedLoader(new ArrayLoader(['a' => '{{ name }}']), $pool);
+        $loader->load(TemplateName::of('a'));
+
+        foreach (array_keys($pool->items) as $key) {
+            $pool->items[$key] = ['5.3', '{{ name }}', $format->value, ''];
+        }
+
+        self::assertSame(FormatType::Html, $loader->load(TemplateName::of('a'))->format);
+        self::assertSame(2, $pool->sets);
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function anEntryOfVersion52IsReadAgainFromTheInnerLoader(): void
+    {
+        $pool   = new ArrayPool();
+        $loader = new CachedLoader(new ArrayLoader(['a' => 'real']), $pool);
+        $loader->load(TemplateName::of('a'));
+
+        foreach (array_keys($pool->items) as $key) {
+            $pool->items[$key] = ['real', 'html', ''];
+        }
+
+        self::assertSame('real', $loader->load(TemplateName::of('a'))->content);
+        self::assertSame(2, $pool->sets);
+        self::assertSame([['5.3', 'real', 'html', '']], array_values($pool->items));
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function anInnerKeyThatLeavesTheFormatOutNeverServesTheCache(): void
+    {
+        $inner = new class implements Loader {
+            public function load(TemplateName $name): TemplateSource
+            {
+                return new TemplateSource(name: $name, content: 'real', format: FormatType::Html);
+            }
+
+            public function exists(TemplateName $name): bool
+            {
+                return true;
+            }
+
+            public function cacheKey(TemplateName $name): string
+            {
+                return hash('xxh128', 'real');
+            }
+        };
+        $pool   = new ArrayPool();
+        $loader = new CachedLoader($inner, $pool);
+
+        $loader->load(TemplateName::of('a'));
+        $loader->load(TemplateName::of('a'));
+
+        self::assertSame(2, $pool->sets);
     }
 
     #[Test]

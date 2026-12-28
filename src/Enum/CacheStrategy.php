@@ -7,7 +7,7 @@ namespace KaririCode\Template\Enum;
 /**
  * Compiled-template cache behaviour.
  *
- * All strategies use xxh128 content-hash keys (not mtime) for correctness in
+ * All strategies use xxh128 keys over content and format (not mtime) for correctness in
  * containerised and CI environments where filesystem mtimes are unreliable.
  *
  * Preconditions: none.

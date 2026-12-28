@@ -49,7 +49,7 @@ use KaririCode\Template\ValueObject\TemplateSource;
  *     → CompilationResult          (code + metadata + dependency hashes)
  *
  * Every template merged at compile time (parents, macro libraries, inlined
- * partials) is recorded with its content hash, so CacheStrategy::Smart can
+ * partials) is recorded with its cache key, so CacheStrategy::Smart can
  * invalidate a child when its layout changes (ADR-003).
  *
  * Preconditions: templates that extend, import or include literal partials need a

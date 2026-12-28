@@ -72,19 +72,7 @@ final class FileLoader implements Loader, TemplateCatalog
     #[\Override]
     public function cacheKey(TemplateName $name): string
     {
-        if (!$this->exists($name)) {
-            throw TemplateNotFoundException::forName($name->value);
-        }
-
-        foreach ($this->paths as $base) {
-            $file = rtrim($base, '/') . '/' . $name->value . $this->extension;
-
-            if (is_file($file)) {
-                return hash('xxh128', (string) file_get_contents($file));
-            }
-        }
-
-        return '';
+        return $this->load($name)->cacheKey;
     }
 
     /**

@@ -55,13 +55,15 @@ final class ValueObjectsTest extends TestCase
     }
 
     #[Test]
-    public function cacheKeyIsAContentHash(): void
+    public function cacheKeyIsAHashOfTheContentAndTheFormat(): void
     {
         $a = TemplateSource::fromString('a', 'same');
         $b = TemplateSource::fromString('b', 'same');
 
         self::assertSame($a->cacheKey, $b->cacheKey);
-        self::assertSame(hash('xxh128', 'same'), $a->cacheKey);
+        self::assertSame(hash('xxh128', "html\0same"), $a->cacheKey);
+        self::assertNotSame($a->cacheKey, TemplateSource::fromString('a', 'other')->cacheKey);
+        self::assertNotSame($a->cacheKey, TemplateSource::fromString('a', 'same', FormatType::Text)->cacheKey);
     }
 
     #[Test]

@@ -26,6 +26,10 @@ All notable changes to this package are documented here. Format based on
   filters in one expression is refused too.
 - `is number` reads its value once. It used to write it twice into the compiled
   PHP, so about 20 of these tests in one chain exhausted the memory.
+- The key that validates a source from `CachedLoader` covers its format too.
+  Whoever could write to the PSR-16 pool could turn `html` into `text`, and the
+  template lost its escaping. Entries of 5.2.0 are read again from the inner
+  loader.
 - `composer.lock` moves to league/commonmark 2.12.0, which fixes
   GHSA-5gh6-chcf-gvwv. The `markdown` filter does not load the Embed extension
   that the advisory names; an application that does should update the package.
@@ -38,6 +42,12 @@ All notable changes to this package are documented here. Format based on
 
 ### Changed
 
+- `TemplateSource::$cacheKey`, and `cacheKey()` of the loaders in this package,
+  hash the format and the content, no longer the content alone. **In a loader of
+  your own, `cacheKey()` must return `TemplateSource::$cacheKey` of the source
+  that `load()` returns.** With the old hash the output stays right, but
+  `CachedLoader` never serves an entry and `CacheStrategy::Smart` compiles
+  templates with parents or partials on every render.
 - Tests that expect a refusal form the group `fail-closed`, which
   `composer security` runs.
 - Adopt signed KaririCode DevKit 1.14.0 and its first-party cognitive complexity rule
