@@ -439,7 +439,9 @@ final class TemplateLexer
     }
 
     /**
-     * @return array<int, string>|null the match of $pattern at the cursor, null when there is none
+     * @param non-empty-string $pattern
+     *
+     * @return array<string>|null the match of $pattern at the cursor, null when there is none
      *
      * @throws TokenizationException when PCRE gives up, so that no directive is ever left as text
      */
