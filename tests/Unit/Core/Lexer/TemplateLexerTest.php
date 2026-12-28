@@ -141,6 +141,17 @@ final class TemplateLexerTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
+    public function aDirectiveInATagTooLongToReadFailsWithItsLine(): void
+    {
+        $this->expectException(TokenizationException::class);
+        $this->expectExceptionCode(7011);
+        $this->expectExceptionMessage('Tag too long to read its attributes at line 2');
+
+        (new TemplateLexer())->tokenize("\n<p t:if=\"false\" " . str_repeat('b=1 ', 500_000) . '>secret</p>');
+    }
+
+    #[Test]
     public function aTagOfAnyLengthIsTextWhenTheTemplateHasNoDirective(): void
     {
         $source = '<a ' . str_repeat('b=1 ', 500_000) . '>q</a>';

@@ -116,6 +116,21 @@ final class ConsoleCommandsTest extends TestCase
     }
 
     #[Test]
+    public function withoutAWriterFailuresGoToTheErrorStream(): void
+    {
+        $code = 'require ' . var_export(dirname(__DIR__, 2) . '/vendor/autoload.php', true) . ';'
+            . '$engine = new ' . TemplateEngine::class . '(new ' . ArrayLoader::class . '(["good" => "{{ a }}", "bad" => "{{ a|nope }}"]));'
+            . 'exit((new ' . CompileCommand::class . '($engine->compiler, $engine->loader))->run(["--verbose" => true]));';
+        exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($code) . ' 2>' . escapeshellarg($this->dir . '/errors.log'), $output, $status);
+
+        self::assertSame(1, $status);
+        self::assertContains('  ✓ good', $output);
+        self::assertContains('Compiled: 1  Errors: 1', $output);
+        self::assertStringNotContainsString('bad', implode("\n", $output));
+        self::assertStringContainsString('  ✗ bad: [TM_7017] Unknown filter at line 1 in "bad"', (string) file_get_contents($this->dir . '/errors.log'));
+    }
+
+    #[Test]
     public function compileFailsTheBuildWithCodedErrors(): void
     {
         file_put_contents($this->dir . '/broken.json', '{{ title|nosuchfilter }}');

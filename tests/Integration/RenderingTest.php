@@ -8,6 +8,8 @@ use KaririCode\Template\Contract\Extension;
 use KaririCode\Template\Core\EngineOptions;
 use KaririCode\Template\Enum\CacheStrategy;
 use KaririCode\Template\Enum\FormatType;
+use KaririCode\Template\Exception\SyntaxException;
+use KaririCode\Template\Exception\TmCode;
 use KaririCode\Template\ValueObject\TemplateName;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -248,6 +250,33 @@ final class RenderingTest extends EngineTestCase
             self::assertSame(7020, $exception->getCode());
             self::assertStringContainsString('"boom"', $exception->getMessage());
             self::assertInstanceOf(\DomainException::class, $exception->getPrevious());
+        }
+    }
+
+    /** @return iterable<string, array{string, string}> a statement whose expression is not one, and what the refusal says about it */
+    public static function brokenExpressions(): iterable
+    {
+        yield 'output'               => ['{{ a b }}', 'unexpected name token'];
+        yield 'if'                   => ['{% if a b %}x{% endif %}', 'unexpected name token'];
+        yield 'if that stays open'   => ['{% if (a %}x{% endif %}', 'unexpected end of expression expected ")"'];
+        yield 'for'                  => ['{% for i in a b %}x{% endfor %}', 'unexpected name token'];
+        yield 'set'                  => ['{% set x = a b %}', 'unexpected name token'];
+        yield 'include with'         => ['{% include "part" with a b %}', 'unexpected name token'];
+        yield 'directive'            => ['<p t:if="a b">x</p>', 'unexpected name token'];
+        yield 'component prop'       => ['<x-badge :label="a b"/>', 'unexpected name token'];
+        yield 'empty component prop' => ['<x-badge :label=""/>', 'empty expression'];
+    }
+
+    #[Test]
+    #[DataProvider('brokenExpressions')]
+    public function aBrokenExpressionIsRefusedWithItsTemplateAndLine(string $statement, string $detail): void
+    {
+        try {
+            $this->render("first line\n{$statement}", ['a' => 1, 'b' => 2], ['part' => 'x']);
+            self::fail('Rendered an expression that is not one.');
+        } catch (SyntaxException $exception) {
+            self::assertSame(TmCode::InvalidExpression, $exception->errorCode);
+            self::assertSame("[TM_7014] Invalid expression ({$detail}) at line 2 in \"main\"", $exception->getMessage());
         }
     }
 }

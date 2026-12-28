@@ -10,6 +10,7 @@ use KaririCode\Template\Exception\ComponentException;
 use KaririCode\Template\Exception\RenderException;
 use KaririCode\Template\Exception\SecurityException;
 use KaririCode\Template\Exception\SyntaxException;
+use KaririCode\Template\Exception\TemplateException;
 use KaririCode\Template\Exception\TmCode;
 use KaririCode\Template\Exception\TokenizationException;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -162,6 +163,31 @@ final class RuleConstructorsTest extends TestCase
         self::assertSame('[TM_7030] Security policy violation (rule "max-loop-depth")', $broken->getMessage());
         self::assertSame('max-loop-depth', $broken->ruleName);
         self::assertNull($broken->subject);
+    }
+
+    /** @return iterable<string, array{\Closure(): TemplateException, TmCode, string, ?string}> the call, its code, message and subject */
+    public static function deprecatedFactories(): iterable
+    {
+        yield 'importFailed' => [static fn(): TemplateException => CompilationException::importFailed('lib', 'no such file'), TmCode::ImportFailed, '[TM_7019] Cannot import macros (no such file)', 'lib'];
+        yield 'unsafeOutputPosition' => [static fn(): TemplateException => CompilationException::unsafeOutputPosition('string', 3), TmCode::UnsafeOutputPosition, '[TM_7070] Output inside a JavaScript string (values are written as JSON literals; move the output out of it) at line 3', null];
+        yield 'markupOutsideText' => [static fn(): TemplateException => CompilationException::markupOutsideText('Slot', 3), TmCode::MarkupOutsideText, '[TM_7071] Slot outside HTML text (its markup is escaped for text; place it between elements) at line 3', null];
+        yield 'unexpectedTag' => [static fn(): TemplateException => SyntaxException::unexpectedTag('frob', 3), TmCode::UnexpectedTag, '[TM_7012] Unexpected tag at line 3', 'frob'];
+        yield 'unexpectedTag with a detail' => [static fn(): TemplateException => SyntaxException::unexpectedTag('frob', 3, 'not here'), TmCode::UnexpectedTag, '[TM_7012] Unexpected tag (not here) at line 3', 'frob'];
+        yield 'invalidExpression' => [static fn(): TemplateException => SyntaxException::invalidExpression('a b', 3), TmCode::InvalidExpression, '[TM_7014] Invalid expression at line 3', 'a b'];
+        yield 'invalidExpression with a detail' => [static fn(): TemplateException => SyntaxException::invalidExpression('a b', 3, 'two values'), TmCode::InvalidExpression, '[TM_7014] Invalid expression (two values) at line 3', 'a b'];
+        yield 'invalidProps' => [static fn(): TemplateException => ComponentException::invalidProps('card', 'no title'), TmCode::InvalidComponentProps, '[TM_7051] Invalid component props: no title', 'card'];
+        yield 'contextValidationFailed' => [static fn(): TemplateException => RenderException::contextValidationFailed('page', 'no user'), TmCode::ContextValidationFailed, '[TM_7021] Context validation failed: no user', 'page'];
+        yield 'policyViolation' => [static fn(): TemplateException => SecurityException::policyViolation('too deep'), TmCode::PolicyViolation, '[TM_7030] Security policy violation (too deep)', null];
+    }
+
+    /** @param \Closure(): TemplateException $build */
+    #[Test]
+    #[DataProvider('deprecatedFactories')]
+    public function aFactoryThatTakesATextWorksUntilItIsRemoved(\Closure $build, TmCode $code, string $message, ?string $subject): void
+    {
+        $exception = $build();
+
+        self::assertSame([$code, $message, $subject], [$exception->errorCode, $exception->getMessage(), $exception->subject]);
     }
 
     #[Test]

@@ -24,23 +24,26 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(XmlCodeGenerator::class)]
 final class CodeGeneratorTest extends TestCase
 {
-    /** @return iterable<string, array{AbstractCodeGenerator}> */
+    /** @return iterable<string, array{class-string<AbstractCodeGenerator>}> */
     public static function generators(): iterable
     {
-        yield 'html' => [new HtmlCodeGenerator()];
-        yield 'json' => [new JsonCodeGenerator()];
-        yield 'text' => [new TextCodeGenerator()];
-        yield 'xml'  => [new XmlCodeGenerator()];
+        yield 'html' => [HtmlCodeGenerator::class];
+        yield 'json' => [JsonCodeGenerator::class];
+        yield 'text' => [TextCodeGenerator::class];
+        yield 'xml'  => [XmlCodeGenerator::class];
     }
 
+    /** @param class-string<AbstractCodeGenerator> $class */
     #[Test]
     #[DataProvider('generators')]
-    public function importsAreResolvedByTheCompilerAndNotByAGenerator(AbstractCodeGenerator $generator): void
+    public function importsAreResolvedByTheCompilerAndNotByAGenerator(string $class): void
     {
-        foreach (['{% import "lib" as l %}', '{% if a %}{% from "lib" import m %}{% endif %}'] as $template) {
+        foreach (['{% import "lib" as l %}', '{% if a %}{% from "lib" import m %}{% endif %}'] as $source) {
+            $template = (new TemplateParser())->parse($source);
+
             try {
-                $generator->generate((new TemplateParser())->parse($template));
-                self::fail("Generated: {$template}");
+                (new $class())->generate($template);
+                self::fail("Generated: {$source}");
             } catch (CompilationException $exception) {
                 self::assertSame([7019, 'lib'], [$exception->getCode(), $exception->subject]);
                 self::assertStringContainsString('must be resolved by TemplateCompiler', $exception->getMessage());
@@ -48,12 +51,15 @@ final class CodeGeneratorTest extends TestCase
         }
     }
 
+    /** @param class-string<AbstractCodeGenerator> $class */
     #[Test]
     #[DataProvider('generators')]
-    public function whatATemplateUsesIsForgottenBeforeTheNextOne(AbstractCodeGenerator $generator): void
+    public function whatATemplateUsesIsForgottenBeforeTheNextOne(string $class): void
     {
-        $parser = new TemplateParser();
-        $generator->generate($parser->parse('{% if a %}{% include "p" %}{% endif %}{% for i in l %}{{ i.name() }}{% endfor %}'));
+        $parser    = new TemplateParser();
+        $template  = $parser->parse('{% if a %}{% include "p" %}{% endif %}{% for i in l %}{{ i.name() }}{% endfor %}');
+        $generator = new $class();
+        $generator->generate($template);
 
         self::assertSame(['if', 'include', 'for'], $generator->usedTags);
         self::assertSame(['p'], $generator->dependencies);

@@ -43,7 +43,6 @@ final class FileLoaderTest extends TestCase
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
 
-        /** @var \SplFileInfo $file */
         foreach ($files as $file) {
             $file->isDir() && !$file->isLink() ? rmdir($file->getPathname()) : unlink($file->getPathname());
         }
