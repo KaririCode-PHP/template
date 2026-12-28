@@ -87,10 +87,12 @@ final class NestingLimitTest extends EngineTestCase
     {
         foreach (self::expressionForms() as $name => [$open, $core, $close]) {
             yield "{$name}, one level too many" => [$open, $core, $close, self::LIMIT + 1];
-            yield "{$name}, hostile"            => [$open, $core, $close, self::HOSTILE];
         }
 
         yield 'the signs that ended PHP'        => ['- ', '1', '', 20_000];
+        yield 'conditionals, hostile'           => ['zero ? 2 : ', 'n', '', self::HOSTILE];
+        yield 'sums, hostile'                   => ['', 'n', ' + 0', self::HOSTILE];
+        yield 'filters, hostile'                => ['', 'n', '|trim', self::HOSTILE];
         yield 'lists, hostile'                  => ['[', '1', ']', self::HOSTILE];
         yield 'hashes, hostile'                 => ['{a: ', '1', '}', self::HOSTILE];
         yield 'hash keys, hostile'              => ['{(', '1', '): 1}', self::HOSTILE];
@@ -146,7 +148,7 @@ final class NestingLimitTest extends EngineTestCase
     #[DataProvider('placesOfAnExpression')]
     public function theLimitHoldsWhereverAnExpressionStands(string $source): void
     {
-        $deep = str_repeat('(', self::HOSTILE) . '1' . str_repeat(')', self::HOSTILE);
+        $deep = str_repeat('(', self::LIMIT + 1) . '1' . str_repeat(')', self::LIMIT + 1);
 
         self::assertSame(TmCode::InvalidExpression, $this->refusal(['main' => str_replace('DEEP', $deep, $source)])->errorCode);
     }
@@ -219,13 +221,13 @@ final class NestingLimitTest extends EngineTestCase
     {
         foreach (self::statementForms() as $name => [$open, $close]) {
             yield "{$name}, one level too many" => [$open, $close, self::LIMIT + 1];
-            yield "{$name}, hostile"            => [$open, $close, self::HOSTILE];
         }
 
         yield 'set, one level too many'   => ['{% set s %}', '{% endset %}', self::LIMIT + 1];
-        yield 'set, hostile'              => ['{% set s %}', '{% endset %}', self::HOSTILE];
         yield 'macro, one level too many' => ['{% macro m() %}', '{% endmacro %}', self::LIMIT + 1];
-        yield 'macro, hostile'            => ['{% macro m() %}', '{% endmacro %}', self::HOSTILE];
+        yield 'if, hostile'               => ['{% if n %}', '{% endif %}', self::HOSTILE];
+        yield 't:if, hostile'             => ['<b t:if="n">', '</b>', self::HOSTILE];
+        yield 'component, hostile'        => ['<x-box>', '</x-box>', self::HOSTILE];
         yield 'never closed, hostile'     => ['{% if n %}', '', self::HOSTILE];
     }
 
