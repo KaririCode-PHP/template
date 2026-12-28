@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![ARFA](https://img.shields.io/badge/ARFA-1.3%20level%201-blue)](#conformance)
 [![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%202-blue)](SECURITY.md)
-[![Spec](https://img.shields.io/badge/Spec-4.8.1-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.8.1)
+[![Spec](https://img.shields.io/badge/Spec-4.11.0-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.11.0)
 
 Component-driven template engine with a closed expression language and context-aware escaping.
 
@@ -156,7 +156,7 @@ logger, PSR-14 dispatcher or PSR-16 cache works.
   subdirectory of a writable mount and let the engine create it ([Usage](#usage),
   [ADR-013](docs/adr/ADR-013-compiled-templates-run-from-files.md))
 - [kariricode/contract](https://github.com/KaririCode-PHP/contract) ^2.11
-- [kariricode/exception](https://github.com/KaririCode-PHP/exception) ^2.0.2 || ^3.0
+- [kariricode/exception](https://github.com/KaririCode-PHP/exception) ^3.0
 - [psr/event-dispatcher](https://packagist.org/packages/psr/event-dispatcher)
   ^1.0
 - [psr/log](https://packagist.org/packages/psr/log) ^3.0
@@ -623,7 +623,7 @@ Each failure has its own named constructor, which states its rule (`SyntaxExcept
 
 ## Conformance
 
-This revision declares KaririCode Specification 4.8.1, ARFA 1.3 level 1 and ASVS 5.0 level 2 (`composer.json`, `extra.kariricode`). Its quality record is [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md).
+This revision declares KaririCode Specification 4.11.0, ARFA 1.3 level 1 and ASVS 5.0 level 2 (`composer.json`, `extra.kariricode`). Its quality record is [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md).
 
 The records of earlier versions stay in [docs/quality](docs/quality). The ASVS 5.0 requirements, one by one, with the tests behind them, are in [SECURITY.md](SECURITY.md#asvs-50-requirement-map).
 
@@ -638,7 +638,7 @@ The records of earlier versions stay in [docs/quality](docs/quality). The ASVS 5
 
 ## Compatibility
 
-The version number covers the types tagged `@api`: within 5.x, a release does not remove or rename one of them, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.8.1 §32.3). Types tagged `@internal` may change in any release; no type is experimental. Message texts, performance, cache formats, the generated PHP and the names and content of the compiled files are not part of the promise.
+The version number covers the types tagged `@api`: within 5.x, a release does not remove or rename one of them, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.11.0 §32.3). Types tagged `@internal` may change in any release; no type is experimental. Message texts, performance, cache formats, the generated PHP and the names and content of the compiled files are not part of the promise.
 
 ## Development
 
@@ -676,10 +676,11 @@ composer perf-cachegrind  # the render lane's instructions, where Valgrind is in
 | [ADR-011](docs/adr/ADR-011-exceptions-on-the-family-bases.md) | Exceptions on the kariricode/exception bases, codes in TmCode |
 | [ADR-012](docs/adr/ADR-012-specification-4.8.1-failures-and-a-render-lane.md) | Specification 4.8.1: one rule per named constructor, typed failure data, a render lane |
 | [ADR-013](docs/adr/ADR-013-compiled-templates-run-from-files.md) | Compiled templates run from verified files, never through `eval()` |
+| [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md) | Quality record of 5.3.0, measured |
 | [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md) | the gates of Specification 4.8.1, measured |
 | [QD-V460-COMPLIANCE](docs/quality/QD-V460-COMPLIANCE.md) | the gates of Specification 4.6.0, measured |
 | [QD-V433-COMPLIANCE](docs/quality/QD-V433-COMPLIANCE.md) | the gates of Specification 4.3.3, for 4.0.0 |
-| [QD-EXCEPTION-3-COMPATIBILITY](docs/quality/QD-EXCEPTION-3-COMPATIBILITY.md) | the checks with kariricode/exception 2.x and 3.x |
+| [QD-EXCEPTION-3-COMPATIBILITY](docs/quality/QD-EXCEPTION-3-COMPATIBILITY.md) | Historical: the checks with `kariricode/exception` 2.x and 3.x, before 5.3.0 required 3.x |
 | [Deep Review R2](docs/quality/DEEP-REVIEW-R2.md) | Findings, fixes and regression tests |
 | [SECURITY](SECURITY.md) · [CONTRIBUTING](CONTRIBUTING.md) · [CHANGELOG](CHANGELOG.md) | Threat model · rules, gates, error codes · release notes |
 

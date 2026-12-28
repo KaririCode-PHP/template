@@ -5,6 +5,8 @@ All notable changes to this package are documented here. Format based on
 
 ## [Unreleased]
 
+## [5.3.0] — 2026-12-28
+
 ### Security
 
 - Compiled templates run from PHP files that the engine writes, checks and
@@ -68,10 +70,15 @@ All notable changes to this package are documented here. Format based on
 
 - `withCompiledDirectory()` on `SyncRenderer`, `StreamRenderer`,
   `SandboxRenderer` and `TemplateRuntime`, for code that builds them itself.
-- Support Exception 3.x without dropping Exception 2.x; document a runnable in-memory quickstart.
 
 ### Changed
 
+- **`kariricode/exception` ^3.0 is required.** 2.x is no longer accepted, because its support ends.
+  Exception 3.0 changes no class, family, code or message of the exceptions of this package. Only code that
+  uses `InvalidCodeBlockException`, `InvalidErrorCodeTableException` or `InvalidFailureException` of
+  `kariricode/exception` may have to change: 3.0 replaces the last two by six classes, and every one is
+  built by a named constructor. See its
+  [upgrade guide](https://github.com/KaririCode-PHP/exception/blob/main/UPGRADE.md#upgrading-from-2x-to-30).
 - `TemplateSource::$cacheKey`, and `cacheKey()` of the loaders in this package,
   hash the format and the content, no longer the content alone. **In a loader of
   your own, `cacheKey()` must return `TemplateSource::$cacheKey` of the source
@@ -80,8 +87,9 @@ All notable changes to this package are documented here. Format based on
   templates with parents or partials on every render.
 - Tests that expect a refusal form the group `fail-closed`, which
   `composer security` runs.
-- The development tools come from KaririCode DevKit 1.14.0. This does not affect
-  applications that use the package.
+- The package declares KaririCode Specification 4.11.0 (`extra.kariricode.spec`), and its quality
+  record is [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md). CI runs the gates with
+  KaririCode DevKit 1.15.0, pinned by version and SHA-256.
 
 ### Documentation
 

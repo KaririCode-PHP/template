@@ -1,7 +1,7 @@
 # Security Policy — kariricode/template
 
 Part of the KaririCode Framework. Security baseline: OWASP ASVS 5.0, target level 2
-(`extra.kariricode.asvs` in `composer.json`), KaririCode Specification V4.3.3 §20–§24.
+(`extra.kariricode.asvs` in `composer.json`), KaririCode Specification V4.11.0 §20–§24.
 
 ## Policy boundaries
 
@@ -20,6 +20,24 @@ applicable law. This policy is not permission to test any system.
 
 E-mail [security@kariricode.org](mailto:security@kariricode.org) with a description, affected version and a minimal
 template that reproduces the issue. Do not open a public issue for vulnerabilities.
+
+## Risk-based remediation targets
+
+For supported releases, a confirmed vulnerability in this package, in a runtime
+dependency or in the tools that build a release is corrected within these
+calendar days, counted from the day its severity is confirmed (ASVS 5.0 V15.1.1):
+
+| Priority | Remediation target |
+|---|---|
+| Critical or actively exploited | Immediate triage; within 7 days |
+| High | Within 30 days |
+| Medium | Within 90 days |
+| Low | Within 180 days |
+
+They are targets, not guarantees. Specification §24.6 applies as well: a report is
+acknowledged within 7 days and triaged within 14, in private, and disclosure is
+coordinated. A stricter deadline of another policy comes first. An exception
+records its reason, the mitigation, an owner and an expiry date.
 
 ## Supported versions
 
@@ -46,7 +64,7 @@ template source ──► lexer/parser ──► closed expression compiler ─�
 | Recursion and expansion | Include depth 64, inheritance depth 16, static inlining depth 8. Expressions and blocks nest at most 256 levels, checked before anything recurses over them, so the nesting of a template cannot exhaust the stack of the PHP process (`TM_7014`) | Large loops and long strings are not bounded (see sandbox row) | V15.3 Defensive Coding |
 | Information disclosure through errors | Exception messages never contain rejected values (E-047); the rejected identifier is kept in `$subject`; render logs record name, format and timings, never variables; events carry context keys, never values | `getPrevious()` keeps third-party exceptions, whose messages are outside this package's control | V16.5 Error Handling |
 | Poisoned source cache | `CachedLoader` stores lists of strings (layout, content, format, path), rebuilds and validates them on read, and discards an entry whose hash over content and format differs from the inner loader's; this package never deserializes objects from the cache | xxh128 finds changes but is no cryptographic digest: whoever can write to the PSR-16 backend may construct another source with the same hash. The backend's own deserialization is outside this package's control. Treat the cache backend as trusted storage | V1.5 Safe Deserialization |
-| Compromised dependency or build | Runtime dependencies are interfaces (`kariricode/contract`, PSR-3/14/16) and `kariricode/exception`; `composer.lock` committed; `composer audit`; CycloneDX 1.5 SBOM (`composer sbom`); CI actions pinned by commit SHA | Release tags must be signed by the maintainer (Spec V4.3.3 §32) | V15.2 Security Architecture and Dependencies |
+| Compromised dependency or build | Runtime dependencies are interfaces (`kariricode/contract`, PSR-3/14/16) and `kariricode/exception`; `composer.lock` committed; `composer audit`; CycloneDX 1.5 SBOM (`composer sbom`); CI actions pinned by commit SHA | Release tags must be signed by the maintainer (Spec V4.11.0 §32) | V15.2 Security Architecture and Dependencies |
 
 ## ASVS 5.0 requirement map
 

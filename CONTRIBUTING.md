@@ -1,7 +1,7 @@
 # Contributing to KaririCode\Template
 
 Part of the KaririCode Framework. Contributions follow **ARFA 1.3 (Level 1)** and the
-**KaririCode Specification V4.3.3**. Every rule below is checked by a tool; a pull request is
+**KaririCode Specification V4.11.0**. Every rule below is checked by a tool; a pull request is
 mergeable only when `composer check` passes.
 
 ## Requirements
