@@ -12,15 +12,15 @@ use KaririCode\Template\Core\AST\Visitor\AbstractAstTransformer;
 /**
  * Pass 1 — folds pure numeric arithmetic into text: `{{ 2 * 3 + 1 }}` → "7".
  *
- * Only digits, whitespace, `+ - * / % ( ) .` qualify; `//` (floor division
- * in the template language, a comment in PHP) and `..` (range) are
- * excluded so folding can never diverge from runtime semantics. Nodes with
- * filters are left alone — folding would silently drop the filter chain.
+ * NumericExpression decides what qualifies and calculates it as PHP does.
+ * Everything else stays for the runtime, `//` (floor division in the
+ * template language) and `..` (range) included, and so does arithmetic
+ * without a result, such as a division by zero. Nodes with filters are left
+ * alone — folding would silently drop the filter chain.
  *
- * Preconditions: only filterless expressions made of digits and arithmetic operators are
- * folded.
+ * Preconditions: none: a node that does not qualify is returned as it is.
  *
- * Side effects: none: eval() runs only on that whitelisted numeric grammar.
+ * Side effects: none.
  *
  * Example:
  *
@@ -28,7 +28,7 @@ use KaririCode\Template\Core\AST\Visitor\AbstractAstTransformer;
  *
  * ARFA 1.3 P1: Immutable State Transformation — returns a new tree; never mutates its input.
  *
- * Spec V4.3.3 §28 #7 (Keep It Simple): eval() confined to a whitelisted numeric grammar.
+ * Spec V4.3.3 §23 (Injection): the expression is calculated, never run as code.
  *
  * @see https://en.wikipedia.org/wiki/Constant_folding
  *
@@ -39,26 +39,12 @@ final class ConstantFoldingOptimizer extends AbstractAstTransformer
     #[\Override]
     public function visitVariable(VariableNode $node): Node
     {
-        if ($node->filters !== [] || !self::isFoldable($node->expression)) {
+        if ($node->filters !== []) {
             return $node;
         }
 
-        try {
-            /** @var mixed $value whitelisted numeric grammar (isFoldable); Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
-            $value = eval('return ' . $node->expression . ';');
-        } catch (\Throwable) {
-            return $node;
-        }
+        $value = NumericExpression::evaluate($node->expression);
 
-        return is_int($value) || is_float($value) ? new TextNode((string) $value, $node->line) : $node;
-    }
-
-    private static function isFoldable(string $expression): bool
-    {
-        return preg_match('/^[\d\s+\-*\/%().]+$/', $expression) === 1
-            && preg_match('/\d/', $expression) === 1
-            && !str_contains($expression, '//')
-            && !str_contains($expression, '..')
-            && !str_contains($expression, '/*');
+        return $value === null ? $node : new TextNode((string) $value, $node->line);
     }
 }

@@ -5,6 +5,13 @@ All notable changes to this package are documented here. Format based on
 
 ## [Unreleased]
 
+### Security
+
+- Arithmetic on constants, such as `{{ 2 * 3 }}`, is calculated by a small
+  evaluator during compilation, no longer with `eval()`. Results are the same.
+  A number with spaces around its point, as in `(1 . 5) * 2`, is no longer
+  read as two texts to join: it now gives what it gives without `optimize`.
+
 ### Added
 
 - Support Exception 3.x without dropping Exception 2.x; document a runnable in-memory quickstart.
