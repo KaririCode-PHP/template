@@ -19,6 +19,11 @@ All notable changes to this package are documented here. Format based on
   evaluator during compilation, no longer with `eval()`. Results are the same.
   A number with spaces around its point, as in `(1 . 5) * 2`, is no longer
   read as two texts to join: it now gives what it gives without `optimize`.
+- Nesting is limited to 256 levels, in an expression and in the blocks, `t:*`
+  elements and components around content. Deeper templates, such as an
+  expression with 20,000 signs, could end the PHP process; they now fail to
+  compile with `SyntaxException` (7014). A chain of more than 256 operators or
+  filters in one expression is refused too.
 - `is number` reads its value once. It used to write it twice into the compiled
   PHP, so about 20 of these tests in one chain exhausted the memory.
 - `composer.lock` moves to league/commonmark 2.12.0, which fixes

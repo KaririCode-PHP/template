@@ -16,6 +16,8 @@ use KaririCode\Template\Core\AST\Node\SetNode;
 use KaririCode\Template\Core\AST\Node\SlotNode;
 use KaririCode\Template\Core\AST\Node\SpacelessNode;
 use KaririCode\Template\Core\AST\Node\TemplateNode;
+use KaririCode\Template\Core\Expression\NestingLimit;
+use KaririCode\Template\Exception\SyntaxException;
 
 /**
  * Depth-first AST rewriter: rebuilds every container with visited children,
@@ -26,7 +28,7 @@ use KaririCode\Template\Core\AST\Node\TemplateNode;
  * the inheritance merger and the import resolver all build on this class.
  *
  * Preconditions: subclasses override visit*() only for the nodes they rewrite; returning
- * null deletes the node.
+ * null deletes the node. A tree that nests deeper than NestingLimit::LEVELS is refused (TM_7014).
  *
  * Side effects: none: containers are rebuilt and the input tree is never mutated.
  *
@@ -50,10 +52,24 @@ use KaririCode\Template\Core\AST\Node\TemplateNode;
  */
 abstract class AbstractAstTransformer extends AbstractAstVisitor
 {
+    /** How many nodes are being visited around the current one. */
+    private int $nesting = 0;
+
+    /** @throws SyntaxException on nesting deeper than NestingLimit::LEVELS below the root */
     #[\Override]
     public function visit(Node $node): ?Node
     {
-        return parent::visit($this->rebuild($node));
+        if ($this->nesting > NestingLimit::LEVELS + 1) {
+            throw SyntaxException::nestingTooDeep(node: $node->kind->name, line: 0);
+        }
+
+        ++$this->nesting;
+
+        try {
+            return parent::visit($this->rebuild($node));
+        } finally {
+            --$this->nesting;
+        }
     }
 
     /**

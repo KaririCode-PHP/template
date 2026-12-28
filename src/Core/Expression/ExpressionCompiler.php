@@ -123,13 +123,15 @@ final class ExpressionCompiler
         }
     }
 
-    /** @throws SyntaxException on invalid syntax, unknown filters or unknown functions */
+    /** @throws SyntaxException on invalid syntax, nesting deeper than NestingLimit::LEVELS, unknown filters or unknown functions */
     public function compile(string $expression, int $line = 0): string
     {
         $this->source = $expression;
         $this->line   = $line;
         $this->tokens = $this->lexer->tokenize($expression, $line);
         $this->pos    = 0;
+
+        NestingLimit::check(tokens: $this->tokens, expression: $expression, line: $line);
 
         if ($this->current()->type === TokenType::End) {
             throw SyntaxException::expressionEmpty(expression: $expression, line: $line);

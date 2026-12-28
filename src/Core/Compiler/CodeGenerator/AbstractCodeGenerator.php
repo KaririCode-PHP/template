@@ -22,10 +22,12 @@ use KaririCode\Template\Core\AST\Node\TextNode;
 use KaririCode\Template\Core\AST\Node\VariableNode;
 use KaririCode\Template\Core\AST\Visitor\AbstractAstVisitor;
 use KaririCode\Template\Core\Expression\ExpressionCompiler;
+use KaririCode\Template\Core\Expression\NestingLimit;
 use KaririCode\Template\Core\Extension\ExtensionRegistry;
 use KaririCode\Template\Core\Lexer\TemplateLexer;
 use KaririCode\Template\Enum\EscapeStrategy;
 use KaririCode\Template\Exception\CompilationException;
+use KaririCode\Template\Exception\SyntaxException;
 use KaririCode\Template\ValueObject\SafeString;
 
 /**
@@ -41,7 +43,8 @@ use KaririCode\Template\ValueObject\SafeString;
  *   $__ctx $__globals $__filters $__fns $__components $__includer $__access
  *
  * Preconditions: generate() expects a tree whose inheritance and imports
- * TemplateCompiler already resolved; an ImportNode left in the tree fails with TM_7019.
+ * TemplateCompiler already resolved; an ImportNode left in the tree fails with TM_7019, and
+ * nesting deeper than NestingLimit::LEVELS with TM_7014.
  *
  * Side effects: none: it returns PHP source and never evaluates it.
  *
@@ -69,6 +72,9 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     private array $dependencySet = [];
     /** @var array<int, true> */
     private array $hoisted = [];
+
+    /** How many nodes are being written around the current one. */
+    private int $nesting = 0;
 
     /** @var list<string> tags used by the last generated template */
     public array $usedTags {
@@ -101,8 +107,10 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
         $this->expressions = new ExpressionCompiler($extensions);
     }
 
+    /** @throws CompilationException on what no PHP can be written for, nesting deeper than NestingLimit::LEVELS included */
     public function generate(TemplateNode $root): string
     {
+        $this->nesting      = 0;
         $this->code         = '';
         $this->sequence     = 0;
         $this->tags          = [];
@@ -133,6 +141,20 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
         return "<?php\n" . $this->code;
     }
 
+    /** @throws CompilationException on what no PHP can be written for, nesting deeper than NestingLimit::LEVELS included */
+    #[\Override]
+    public function visit(Node $node): ?Node
+    {
+        if ($this->nesting > NestingLimit::LEVELS) {
+            throw SyntaxException::nestingTooDeep(node: $node->kind->name, line: 0);
+        }
+
+        ++$this->nesting;
+        $visited = parent::visit($node);
+        --$this->nesting;
+
+        return $visited;
+    }
 
     // ── Format hooks ─────────────────────────────────────────────────────
 

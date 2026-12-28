@@ -298,6 +298,7 @@ Keys are content hashes (xxh128), never mtimes (ADR-003). The compiled cache is 
 ## Limits
 
 - Rendering writes files. Each compiled template is a PHP file in `new EngineOptions(compiledDirectory: '/app/var/templates')`, or else in `kariricode-template-<user id>` under the system temporary directory. The directory must belong to the user of the PHP process and be writable by nobody else, or the render stops with `TM_7061`; it is created with mode 0700 when it is missing. On a read-only file system, configure a writable one. Above 4,096 files the engine removes the oldest; `clearCache()` removes none ([ADR-013](docs/adr/ADR-013-compiled-templates-run-from-files.md)).
+- Nesting stops at 256 levels (`NestingLimit::LEVELS`), or compilation fails with `TM_7014`. In one expression, each operator, bracket and filter counts, so a chain such as `a ~ b ~ c` holds at most 256 operators; items of a list and arguments of a call count separately. Around content, each block, element with a `t:*` directive and component counts; plain HTML elements do not.
 - Context-aware escaping sees only literal template text: dynamic tag or attribute names and markup emitted by `{!! !!}` are not analysed, and take the context of the surrounding text ([ADR-005](docs/adr/ADR-005-context-aware-escaping.md)).
 - Inside CSS, values are escaped but `url(...)` schemes are not validated ([ADR-005](docs/adr/ADR-005-context-aware-escaping.md)).
 - `CachedLoader` pays off only when `cacheKey()` is cheaper than `load()` ([ADR-003](docs/adr/ADR-003-content-hash-cache.md)).

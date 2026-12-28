@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Exception;
 
+use KaririCode\Template\Core\Expression\NestingLimit;
 use KaririCode\Template\Core\Lexer\TokenType;
 
 /**
@@ -283,6 +284,23 @@ final class SyntaxException extends CompilationException
     public static function parenthesesUnbalanced(string $expression, int $line): self
     {
         $exception = new self(code: TmCode::InvalidExpression, message: self::at(message: 'Invalid expression (unbalanced parentheses)', line: $line), subject: $expression);
+        $exception->position = self::position($line);
+
+        return $exception;
+    }
+
+    public static function expressionTooDeep(string $expression, int $line): self
+    {
+        $exception = new self(code: TmCode::InvalidExpression, message: self::at(message: 'Invalid expression (more than ' . NestingLimit::LEVELS . ' levels of operators, brackets and filters)', line: $line), subject: $expression);
+        $exception->position = self::position($line);
+
+        return $exception;
+    }
+
+    /** @param string $node the kind of node or token that stands too deep */
+    public static function nestingTooDeep(string $node, int $line): self
+    {
+        $exception = new self(code: TmCode::InvalidExpression, message: self::at(message: 'Nesting too deep (content inside more than ' . NestingLimit::LEVELS . ' blocks, elements and components)', line: $line), subject: $node);
         $exception->position = self::position($line);
 
         return $exception;

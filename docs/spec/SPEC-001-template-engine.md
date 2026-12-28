@@ -41,9 +41,9 @@ Component/ Context/ Extension/ ValueObject/ Enum/ Exception/ Attribute/ Console/
 |---|---|---|---|
 | 1 | `TemplateLexer` | source → template tokens | 7010, 7011, 7013 |
 | 2 | `TemplateParser` | tokens → `TemplateNode` | 7012, 7013, 7014 |
-| 3 | Inheritance merge | child + parents → one tree | 7001, 7015, 7016 |
-| 4 | Import resolution | imports → namespaced `MacroNode`s | 7016, 7019 |
-| 5 | `StaticIncludeOptimizer` | literal same-format includes → inlined bodies (depth ≤ 8) | — |
+| 3 | Inheritance merge | child + parents → one tree | 7001, 7014, 7015, 7016 |
+| 4 | Import resolution | imports → namespaced `MacroNode`s | 7014, 7016, 7019 |
+| 5 | `StaticIncludeOptimizer` | literal same-format includes → inlined bodies (depth ≤ 8) | 7014 |
 | 6 | `ConstantFoldingOptimizer` | numeric literals → text | — |
 | 7 | `DeadCodeOptimizer` | comments, constant branches removed | — |
 | 8 | `WhitespaceOptimizer` (html, email) | inter-line indentation → `\n` (never inside `<pre>`/`<textarea>`) | — |
@@ -95,6 +95,13 @@ lists `[a, b]`, hashes `{k: v, "k": v, (expr): v, k}`. `$name` is an alias of `n
 Tests: `defined`, `null`, `none`, `empty`, `even`, `odd`, `iterable`, `string`, `number`,
 `divisible by(n)`, `same as(x)`. Any other character is a syntax error (`TM_7014`).
 
+Nesting is limited by one constant, `NestingLimit::LEVELS` = 256, before anything recurses over
+the template. An expression has at most 256 levels: each operator, bracket and filter is one level
+above what it applies to, the operators of one chain included, and a comma inside brackets starts
+again. Content stands inside at most 256 blocks, `t:*` elements and components; the tree is
+measured again after inheritance, inlining and AST processors. More of either is a syntax error
+(`TM_7014`). Elements without a directive are text and have no limit.
+
 ### 4.3 Runtime contract
 
 Compiled code runs from a PHP file, never from a string (ADR-013). `CompiledFiles` writes it to
@@ -139,7 +146,7 @@ from CODE-BLOCKS.md of kariricode/exception.
 | 7011 | `TokenizationException::malformedTag()` | Configuration |
 | 7012 | `SyntaxException::tagUnexpected()`, `extendsNotFirst()`, `tagUnknown()` | Configuration |
 | 7013 | `SyntaxException::unclosedBlock()` | Configuration |
-| 7014 | `SyntaxException::expressionInvalid()`, `tokenUnexpected()`, `openingParenthesisMissing()`, `closingParenthesisMissing()`, `closingBracketMissing()`, `closingBraceMissing()`, `colonMissing()` and one for each rule of the grammar, from `expressionEmpty()` to `parenthesesUnbalanced()` | Configuration |
+| 7014 | `SyntaxException::expressionInvalid()`, `tokenUnexpected()`, `openingParenthesisMissing()`, `closingParenthesisMissing()`, `closingBracketMissing()`, `closingBraceMissing()`, `colonMissing()` and one for each rule of the grammar, from `expressionEmpty()` to `parenthesesUnbalanced()`; `expressionTooDeep()` and `nestingTooDeep()` for the nesting limit | Configuration |
 | 7015 | `CompilationException::inheritanceRequiresLoader()` | Configuration |
 | 7016 | `CompilationException::circularInheritance()` | Configuration |
 | 7017 | `SyntaxException::unknownFilter()` | Configuration |
@@ -195,7 +202,7 @@ context comes from application code, so the failure is a defect, not client inpu
 3. **Sandbox.** `SecurityPolicy::enforce()` checks tags, filters, functions and method calls against compilation metadata before execution; `MemberAccess` restricts property and method access at runtime; no include resolver is wired.
 4. **Names.** `TemplateName` rejects traversal, absolute paths and illegal characters (7002).
 5. **Compiled files.** The engine runs only files that it wrote, in a directory that no other user can change (§4.3, 7061).
-6. **Limits.** Include depth 64; inheritance depth 16; static inlining depth 8. CPU and memory are not bounded by the engine (see `SECURITY.md`).
+6. **Limits.** Include depth 64; inheritance depth 16; static inlining depth 8; nesting 256 levels (§4.2). CPU and memory are not bounded by the engine (see `SECURITY.md`).
 
 ## 9. Positioning (measured against primary documentation)
 
@@ -266,7 +273,7 @@ The tools come from `devkit.php` through KaririCode Devkit (ADR-010).
 | `Core/Component/` | 3 | ComponentDefinition, ComponentRegistry, TemplateBackedComponent |
 | `Core/Console/` | 1 | CompileCommand |
 | `Core/Context/` | 3 | ContextSchema, DpoContextAdapter, TemplateContext |
-| `Core/Expression/` | 2 | ExpressionCompiler, ExpressionLexer |
+| `Core/Expression/` | 3 | ExpressionCompiler, ExpressionLexer, NestingLimit |
 | `Core/Extension/` | 2 | CoreExtension, ExtensionRegistry |
 | `Core/Lexer/` | 3 | TemplateLexer, Token, TokenType |
 | `Core/Loader/` | 4 | ArrayLoader, CachedLoader, ChainLoader, FileLoader |
@@ -280,7 +287,7 @@ The tools come from `devkit.php` through KaririCode Devkit (ADR-010).
 | `Provider/` | 1 | TemplateServiceProvider |
 | `ValueObject/` | 6 | CompilationResult, RenderResult, SafeString, SourcePosition, TemplateName, TemplateSource |
 
-Total: **105 source files**. Generated from the source tree on 2026-12-28.
+Total: **106 source files**. Generated from the source tree on 2026-12-28.
 
 ## 14. Metrics
 

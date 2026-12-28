@@ -23,6 +23,7 @@ use KaririCode\Template\Core\AST\Node\TemplateNode;
 use KaririCode\Template\Core\AST\Node\TextNode;
 use KaririCode\Template\Core\AST\Node\VariableNode;
 use KaririCode\Template\Core\Expression\ExpressionLexer;
+use KaririCode\Template\Core\Expression\NestingLimit;
 use KaririCode\Template\Core\Lexer\TemplateLexer;
 use KaririCode\Template\Core\Lexer\Token;
 use KaririCode\Template\Core\Lexer\TokenType;
@@ -66,16 +67,20 @@ final class TemplateParser
     private array $tokens = [];
     private int $pos = 0;
 
+    /** How many blocks, elements and components are open around the current statement. */
+    private int $depth = 0;
+
     public function __construct(
         private readonly TemplateLexer $lexer = new TemplateLexer(),
         private readonly ExpressionLexer $expressionLexer = new ExpressionLexer(),
     ) {}
 
-    /** @throws SyntaxException on grammar errors */
+    /** @throws SyntaxException on grammar errors and on nesting deeper than NestingLimit::LEVELS */
     public function parse(string $source): TemplateNode
     {
         $this->tokens = $this->lexer->tokenize($source);
         $this->pos    = 0;
+        $this->depth  = 0;
         $parent       = null;
         $body         = [];
 
@@ -119,6 +124,19 @@ final class TemplateParser
     {
         $token = $this->current();
 
+        if ($this->depth > NestingLimit::LEVELS) {
+            throw SyntaxException::nestingTooDeep(node: $token->type->name, line: $token->line);
+        }
+
+        ++$this->depth;
+        $node = $this->statement($token);
+        --$this->depth;
+
+        return $node;
+    }
+
+    private function statement(Token $token): Node
+    {
         switch ($token->type) {
             case TokenType::Text:
                 ++$this->pos;
@@ -169,6 +187,8 @@ final class TemplateParser
     {
         $tokens = $this->expressionLexer->tokenize($source, $line);
         $depth  = 0;
+
+        NestingLimit::check(tokens: $tokens, expression: $source, line: $line);
 
         foreach ($tokens as $index => $token) {
             $depth += self::depthDelta($token);
