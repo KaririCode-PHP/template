@@ -20,15 +20,28 @@ use KaririCode\Template\Exception\TokenizationException;
  *
  * Preconditions: none.
  *
+ * Thread-safety: stateless.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     $tokens = (new ExpressionLexer())->tokenize('price * qty');
+ * ```php
+ * use KaririCode\Template\Core\Expression\ExpressionLexer;
+ * use KaririCode\Template\Core\Lexer\TokenType;
+ *
+ * $tokens = (new ExpressionLexer())->tokenize('price * qty');
+ *
+ * assert($tokens[0]->is(TokenType::Name, 'price'));
+ * assert($tokens[1]->value === '*');
+ * assert($tokens[2]->is(TokenType::Name, 'qty'));
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — pure function from source to immutable tokens.
  *
  * Spec V4.3.3 §28 #1 (Single Responsibility): tokenizing only; no state survives between calls.
+ *
+ * References: ADR-008; SPEC-001 §4.2.
  *
  * @see https://twig.symfony.com/doc/3.x/templates.html#expressions
  *

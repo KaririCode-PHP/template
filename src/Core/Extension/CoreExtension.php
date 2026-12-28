@@ -35,17 +35,30 @@ use League\CommonMark\CommonMarkConverter;
  *
  * Preconditions: registered by TemplateEngine by default.
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: filters are pure, except that random() reads the CSPRNG and date() reads
  * the system clock.
  *
  * Example:
  *
- *     $upper = (new CoreExtension())->filters['upper'];
- *     $upper('ação'); // AÇÃO
+ * ```php
+ * use KaririCode\Template\Core\Extension\CoreExtension;
+ *
+ * $core = new CoreExtension();
+ *
+ * $upper = $core->filters['upper'];
+ * $truncate = $core->filters['truncate'];
+ *
+ * assert($upper('ação') === 'AÇÃO');
+ * assert(str_starts_with($truncate('Wireless keyboard', 8), 'Wireless'));
+ * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — filters are format-independent values.
  *
  * Spec V4.3.3 §28 #11 (Immutability by Default): pure closures, no shared mutable state.
+ *
+ * References: SPEC-001 §4.
  *
  * @see https://twig.symfony.com/doc/3.x/filters/index.html
  *

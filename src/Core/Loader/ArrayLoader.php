@@ -14,6 +14,11 @@ use KaririCode\Template\ValueObject\TemplateSource;
 /**
  * In-memory template loader for testing and dynamic templates.
  *
+ * Thread-safety: mutable through set(); one instance per thread if templates
+ * change.
+ *
+ * References: ADR-003; SPEC-001 §2.
+ *
  * @param array<string, string> $templates name → raw source
  *
  * Preconditions: keys are logical template names; set() replaces the content and
@@ -23,7 +28,19 @@ use KaririCode\Template\ValueObject\TemplateSource;
  *
  * Example:
  *
- *     $loader = new ArrayLoader(['page' => 'Hi {{ name }}']);
+ * ```php
+ * use KaririCode\Template\Core\Loader\ArrayLoader;
+ * use KaririCode\Template\ValueObject\TemplateName;
+ *
+ * $loader = new ArrayLoader(['welcome' => 'Hi {{ name }}']);
+ * $name = TemplateName::of('welcome');
+ * $before = $loader->cacheKey($name);
+ *
+ * $loader->set('welcome', 'Hello {{ name }}');
+ *
+ * assert($loader->load($name)->content === 'Hello {{ name }}');
+ * assert($loader->cacheKey($name) !== $before);
+ * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — in-memory adapter behind the Loader port.
  *

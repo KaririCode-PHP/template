@@ -27,17 +27,38 @@ use KaririCode\Template\ValueObject\TemplateSource;
  * Preconditions: the loader must implement TemplateCatalog so that templates can be
  * enumerated.
  *
+ * Thread-safety: no state of its own; the compiler and loader set the limit.
+ *
  * Side effects: reads every template through the loader and writes one line per template
  * to the output closure (STDOUT/STDERR by default).
  *
  * Example:
  *
- *     $command = new CompileCommand($engine->compiler, $engine->loader);
- *     exit($command->run(['--verbose' => true]));
+ * ```php
+ * use KaririCode\Template\Core\Compiler\TemplateCompiler;
+ * use KaririCode\Template\Core\Console\CompileCommand;
+ * use KaririCode\Template\Core\Extension\ExtensionRegistry;
+ * use KaririCode\Template\Core\Loader\ArrayLoader;
+ *
+ * $loader = new ArrayLoader(['invoice' => 'Total: {{ total }}', 'receipt' => '{{ total|money }}']);
+ * $lines = [];
+ * $command = new CompileCommand(
+ *     new TemplateCompiler(loader: $loader, extensions: new ExtensionRegistry()),
+ *     $loader,
+ *     static function (string $line, bool $isError) use (&$lines): void {
+ *         $lines[] = $line;
+ *     },
+ * );
+ *
+ * assert($command->run() === 1);   // `money` is not a registered filter
+ * assert(end($lines) === 'Compiled: 1  Errors: 1');
+ * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — CLI adapter over the Compiler port.
  *
  * Spec V4.3.3 §28 #13 (Fail Fast): exit code 1 when any template fails, each failure with its TM code.
+ *
+ * References: ADR-007; SPEC-001 §3.
  *
  * @see \KaririCode\Template\Core\Compiler\TemplateCompiler
  *

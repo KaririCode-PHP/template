@@ -27,15 +27,33 @@ use KaririCode\Template\Exception\SyntaxException;
  * Preconditions: with an ExtensionRegistry, filter and function names are validated at
  * compile time (TM_7017, TM_7018).
  *
+ * Thread-safety: mutable while compiling; one instance per thread.
+ *
  * Side effects: records the names it compiles as metadata for the security policy.
  *
  * Example:
  *
- *     $php = (new ExpressionCompiler($extensions))->compile('user.name|upper', line: 3);
+ * ```php
+ * use KaririCode\Template\Core\Expression\ExpressionCompiler;
+ * use KaririCode\Template\Core\Extension\CoreExtension;
+ * use KaririCode\Template\Core\Extension\ExtensionRegistry;
+ *
+ * $extensions = new ExtensionRegistry();
+ * $extensions->register(new CoreExtension());
+ * $compiler = new ExpressionCompiler($extensions);
+ *
+ * $php = $compiler->compile('customer.name|upper', line: 3);
+ *
+ * assert(str_contains($php, "\$__filters['upper']"));
+ * assert($compiler->usedFilters === ['upper']);
+ * assert($compiler->literalString('"footer"') === 'footer');
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — generated PHP is a pure function of the source.
  *
  * Spec V4.3.3 §28 #13 (Fail Fast): invalid expressions fail at compile time with line info.
+ *
+ * References: ADR-008; SPEC-001 §4.2.
  *
  * @see https://twig.symfony.com/doc/3.x/templates.html#expressions
  *

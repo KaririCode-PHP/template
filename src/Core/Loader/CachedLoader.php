@@ -29,16 +29,51 @@ use Psr\SimpleCache\CacheInterface;
  * Preconditions: the inner cacheKey() is the `$cacheKey` of the source that load()
  * returns; a loader that hashes the content only never gets a cached source.
  *
+ * Thread-safety: no state of its own; the inner loader and pool set the limit.
+ *
  * Side effects: reads and writes the PSR-16 pool; a failed write throws
  * CacheException (TM_7060), as Twig does for unwritable caches.
  *
  * Example:
  *
- *     $loader = new CachedLoader(new DatabaseLoader($pdo), $psr16Pool, ttlSeconds: 3600);
+ * ```php
+ * use KaririCode\Template\Core\Loader\ArrayLoader;
+ * use KaririCode\Template\Core\Loader\CachedLoader;
+ * use KaririCode\Template\ValueObject\TemplateName;
+ * use Psr\SimpleCache\CacheInterface;
+ *
+ * $pool = new class implements CacheInterface {
+ *     public array $items = [];
+ *     public function get(string $key, mixed $default = null): mixed
+ *     {
+ *         return $this->items[$key] ?? $default;
+ *     }
+ *     public function set(string $key, mixed $value, mixed $ttl = null): bool
+ *     {
+ *         $this->items[$key] = $value;
+ *
+ *         return true;
+ *     }
+ *     public function delete(string $key): bool { unset($this->items[$key]); return true; }
+ *     public function clear(): bool { $this->items = []; return true; }
+ *     public function has(string $key): bool { return isset($this->items[$key]); }
+ *     public function getMultiple(iterable $keys, mixed $default = null): iterable { return []; }
+ *     public function setMultiple(iterable $values, mixed $ttl = null): bool { return false; }
+ *     public function deleteMultiple(iterable $keys): bool { return false; }
+ * };
+ * $loader = new CachedLoader(new ArrayLoader(['invoice' => 'Total: {{ total }}']), $pool, 3600);
+ *
+ * assert($loader->load(TemplateName::of('invoice'))->content === 'Total: {{ total }}');
+ * assert(count($pool->items) === 1);
+ * $loader->forget(TemplateName::of('invoice'));
+ * assert($pool->items === []);
+ * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — cache adapter decorating any Loader.
  *
  * Spec V4.3.3 §31 (Ecosystem): cache between packages goes through PSR-16.
+ *
+ * References: ADR-003; SPEC-001 §2.
  *
  * @see https://www.php-fig.org/psr/psr-16/
  *

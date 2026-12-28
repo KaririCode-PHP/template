@@ -20,15 +20,31 @@ use KaririCode\Template\Core\AST\Visitor\AbstractAstTransformer;
  *
  * Preconditions: none: a node that does not qualify is returned as it is.
  *
+ * Thread-safety: keeps the depth of its walk; one instance per thread.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     $ast = (new ConstantFoldingOptimizer())->visit($ast); // {{ 2 * 3 }} becomes the text 6
+ * ```php
+ * use KaririCode\Template\Core\AST\Node\TemplateNode;
+ * use KaririCode\Template\Core\AST\Node\TextNode;
+ * use KaririCode\Template\Core\Compiler\Optimizer\ConstantFoldingOptimizer;
+ * use KaririCode\Template\Core\Parser\TemplateParser;
+ *
+ * $ast = (new TemplateParser())->parse('Boxes: {{ 2 * 3 + 1 }}');
+ *
+ * $folded = (new ConstantFoldingOptimizer())->visit($ast);
+ *
+ * assert($folded instanceof TemplateNode);
+ * assert($folded->body[1] instanceof TextNode && $folded->body[1]->content === '7');
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — returns a new tree; never mutates its input.
  *
  * Spec V4.3.3 §23 (Injection): the expression is calculated, never run as code.
+ *
+ * References: SPEC-001 §3.
  *
  * @see https://en.wikipedia.org/wiki/Constant_folding
  *

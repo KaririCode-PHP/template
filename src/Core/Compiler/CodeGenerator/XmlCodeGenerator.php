@@ -13,15 +13,32 @@ use KaririCode\Template\ValueObject\SafeString;
  *
  * Preconditions: none.
  *
+ * Thread-safety: keeps state while generating; one instance per thread.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     $php = (new XmlCodeGenerator())->generate($ast); // ENT_XML1-escaped output
+ * ```php
+ * use KaririCode\Template\Core\Compiler\CodeGenerator\XmlCodeGenerator;
+ * use KaririCode\Template\Core\Parser\TemplateParser;
+ *
+ * $ast = (new TemplateParser())->parse('<title>{{ title }}</title>');
+ * $php = (new XmlCodeGenerator())->generate($ast);
+ *
+ * $title = 'Tom & "Jerry"';
+ * $__ctx = ['title' => $title];
+ * ob_start();
+ * eval('?>' . $php);   // the generated file starts with the PHP open tag
+ *
+ * assert(ob_get_clean() === '<title>Tom &amp; &quot;Jerry&quot;</title>');
+ * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — XML encoding rules stay inside this adapter.
  *
  * Spec V4.3.3 §28 #1 (Single Responsibility): output hooks only; control flow lives in AbstractCodeGenerator.
+ *
+ * References: ADR-004; SPEC-001 §3.
  *
  * @see https://www.w3.org/TR/xml/#syntax
  *

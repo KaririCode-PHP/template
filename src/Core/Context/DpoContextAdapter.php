@@ -21,17 +21,37 @@ use KaririCode\Template\ValueObject\SafeString;
  * Preconditions: only public, initialized properties are read; virtual properties are
  * read through their hooks.
  *
+ * Thread-safety: stateless.
+ *
  * Side effects: reads properties through Reflection and never writes them.
  *
  * Example:
  *
- *     $context = DpoContextAdapter::merge($userView, TemplateContext::empty(), 'user'); // {{ user.displayName }}
+ * ```php
+ * use KaririCode\Template\Core\Context\DpoContextAdapter;
+ * use KaririCode\Template\Core\Context\TemplateContext;
+ *
+ * final readonly class UserView
+ * {
+ *     public function __construct(public string $displayName, public object $address) {}
+ * }
+ *
+ * $user = new UserView('Ana Souza', new class {
+ *     public string $city = 'Recife';
+ * });
+ *
+ * $context = DpoContextAdapter::merge($user, TemplateContext::empty(), 'user');
+ *
+ * assert($context->get('user') === ['displayName' => 'Ana Souza', 'address' => ['city' => 'Recife']]);
+ * ```
  *
  * ARFA 1.3 DPO pattern: DPOs pass through this adapter before render,
  * enabling {{ user.name }}, {{ order.total }} etc. from typed PHP objects.
  * (Raw objects placed directly in the context also work — the renderer's
  * $__access accessor walks objects too — but the adapter applies #[TemplateVar]
  * opt-in/opt-out and aliasing semantics.)
+ *
+ * References: SPEC-001 §5.
  *
  * @see TemplateVar — marks a property for context export
  *

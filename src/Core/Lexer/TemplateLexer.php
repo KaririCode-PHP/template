@@ -26,15 +26,29 @@ use KaririCode\Template\Exception\TokenizationException;
  * Preconditions: the input is a complete template source; every delimiter must be closed
  * (TM_7010).
  *
+ * Thread-safety: mutable while tokenizing; one instance per thread.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     $tokens = (new TemplateLexer())->tokenize('Hi {{ name }}');
+ * ```php
+ * use KaririCode\Template\Core\Lexer\TemplateLexer;
+ * use KaririCode\Template\Core\Lexer\TokenType;
+ *
+ * $tokens = (new TemplateLexer())->tokenize('Hi {{ name }}');
+ *
+ * assert($tokens[0]->is(TokenType::Text, 'Hi '));
+ * assert($tokens[1]->is(TokenType::Output, 'name'));
+ * assert(TemplateLexer::parseAttributes('type="warning" closable')
+ *     === ['type' => 'warning', 'closable' => null]);
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — produces immutable tokens; no state survives between calls.
  *
  * Spec V4.3.3 §28 #1 (Single Responsibility): tokenizing only.
+ *
+ * References: ADR-008; SPEC-001 §4.1.
  *
  * @see https://twig.symfony.com/doc/3.x/templates.html#whitespace-control
  *

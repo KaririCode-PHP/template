@@ -14,16 +14,28 @@ namespace KaririCode\Template\Core\Lexer;
  *
  * Preconditions: none.
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     $token = new Token(TokenType::Tag, 'endif', line: 4);
- *     $token->is(TokenType::Tag, 'endif'); // true
+ * ```php
+ * use KaririCode\Template\Core\Lexer\Token;
+ * use KaririCode\Template\Core\Lexer\TokenType;
+ *
+ * $token = new Token(TokenType::Tag, 'endif', line: 4);
+ *
+ * assert($token->is(TokenType::Tag));
+ * assert($token->is(TokenType::Tag, 'endif'));
+ * assert(!$token->is(TokenType::Tag, 'endfor'));
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — tokens are never modified after creation.
  *
  * Spec V4.3.3 §5.2 (Value Object, E-008): compared by value, not identity.
+ *
+ * References: SPEC-001 §4.1.
  *
  * @see \KaririCode\Template\Core\Lexer\TemplateLexer
  *

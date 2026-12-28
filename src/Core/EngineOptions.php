@@ -27,19 +27,41 @@ use Psr\Log\LoggerInterface;
  * writable by nobody else; it is created with mode 0700 when it is missing, and checked
  * when a template renders.
  *
+ * Thread-safety: immutable; the objects it holds set the limit.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     $engine = new TemplateEngine($loader, new EngineOptions(
- *         cache: CacheStrategy::Smart,
- *         events: $psr14Dispatcher,
- *         logger: $psr3Logger,
- *     ));
+ * ```php
+ * use KaririCode\Template\Core\EngineOptions;
+ * use KaririCode\Template\Core\Loader\ArrayLoader;
+ * use KaririCode\Template\Core\TemplateEngine;
+ * use KaririCode\Template\Enum\CacheStrategy;
+ * use Psr\EventDispatcher\EventDispatcherInterface;
+ *
+ * $events = new class implements EventDispatcherInterface {
+ *     public int $count = 0;
+ *
+ *     public function dispatch(object $event): object
+ *     {
+ *         ++$this->count;
+ *
+ *         return $event;
+ *     }
+ * };
+ * $options = new EngineOptions(cache: CacheStrategy::Smart, events: $events);
+ * $engine = new TemplateEngine(new ArrayLoader(['hello' => 'Hi {{ name }}']), $options);
+ *
+ * assert($engine->render('hello', ['name' => 'Ana'])->output === 'Hi Ana');
+ * assert($events->count > 0);
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — options are an immutable value; withers return copies.
  *
  * Spec V4.3.3 §13 (Complexity Budgets): Parameter Object replacing a ten-argument constructor.
+ *
+ * References: ADR-009; ADR-013; SPEC-001 §2.
  *
  * @see \KaririCode\Template\Core\TemplateEngine
  *

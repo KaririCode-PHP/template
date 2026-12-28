@@ -35,15 +35,29 @@ use KaririCode\Template\ValueObject\SafeString;
  *
  * Preconditions: none.
  *
+ * Thread-safety: stateless.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     (new EscaperService())->escape('<b>', EscapeStrategy::Html); // &lt;b&gt;
+ * ```php
+ * use KaririCode\Template\Core\Security\EscaperService;
+ * use KaririCode\Template\Enum\EscapeStrategy;
+ * use KaririCode\Template\Enum\HtmlContext;
+ *
+ * $escaper = new EscaperService();
+ *
+ * assert($escaper->escape('<b>', EscapeStrategy::Html) === '&lt;b&gt;');
+ * assert($escaper->escapeForContext('javascript:alert(1)', HtmlContext::Url) === '');
+ * assert($escaper->escapeForContext('/orders?id=7', HtmlContext::Url) === '/orders?id=7');
+ * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — encoding per output context at the edge.
  *
  * Spec V4.3.3 §28 #14 (Type Safety over Runtime Checks): code-point escaping, never byte-wise.
+ *
+ * References: ADR-005; SPEC-001 §8.
  *
  * @see https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
  *

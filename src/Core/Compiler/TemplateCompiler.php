@@ -55,18 +55,35 @@ use KaririCode\Template\ValueObject\TemplateSource;
  * Preconditions: templates that extend, import or include literal partials need a
  * Loader; an AST processor, when configured, must return a TemplateNode (TM_7043).
  *
+ * Thread-safety: reuses one parser; do not enter an instance twice at once.
+ *
  * Side effects: reads parents, macro libraries and partials through the Loader and calls
  * the optional AST processor.
  *
  * Example:
  *
- *     $compiler = new TemplateCompiler(loader: $loader);
- *     $compiled = $compiler->compile(TemplateSource::fromString('page', 'Hi {{ name|upper }}'));
- *     $compiled->usedFilters; // ['upper']
+ * ```php
+ * use KaririCode\Template\Core\Compiler\TemplateCompiler;
+ * use KaririCode\Template\Core\Loader\ArrayLoader;
+ * use KaririCode\Template\ValueObject\TemplateSource;
+ *
+ * $loader = new ArrayLoader(['layout' => '<main>{% block body %}{% endblock %}</main>']);
+ * $compiler = new TemplateCompiler(loader: $loader);
+ *
+ * $compiled = $compiler->compile(TemplateSource::fromString(
+ *     'order',
+ *     '{% extends "layout" %}{% block body %}Hi {{ name|upper }}{% endblock %}',
+ * ));
+ *
+ * assert($compiled->usedFilters === ['upper']);
+ * assert($compiled->dependencies === ['layout']);
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — every pass returns a new tree (synchronous composition, Level 1).
  *
  * Spec V4.3.3 §28 #13 (Fail Fast): failures carry the template name and line.
+ *
+ * References: ADR-003; ADR-007; SPEC-001 §3.
  *
  * @see https://twig.symfony.com/doc/3.x/tags/extends.html
  *

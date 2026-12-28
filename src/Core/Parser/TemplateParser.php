@@ -47,15 +47,28 @@ use KaririCode\Template\Exception\SyntaxException;
  *
  * Preconditions: the input is a complete template source.
  *
+ * Thread-safety: mutable while parsing; one instance per thread.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     $ast = (new TemplateParser())->parse('{% if user %}Hi{% endif %}');
+ * ```php
+ * use KaririCode\Template\Core\AST\Node\IfNode;
+ * use KaririCode\Template\Core\Parser\TemplateParser;
+ *
+ * $ast = (new TemplateParser())->parse('{% extends "layout" %}{% if vip %}Free shipping{% endif %}');
+ *
+ * assert($ast->parent === 'layout');
+ * assert($ast->body[0] instanceof IfNode);
+ * assert($ast->body[0]->branches[0]['condition'] === 'vip');
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — tokens in, immutable AST out.
  *
  * Spec V4.3.3 §28 #13 (Fail Fast): every failure is a coded, line-accurate exception.
+ *
+ * References: ADR-008; SPEC-001 §4.
  *
  * @see https://twig.symfony.com/doc/3.x/tags/index.html
  *

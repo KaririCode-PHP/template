@@ -30,17 +30,31 @@ use KaririCode\Template\Enum\HtmlContext;
  * Preconditions: literal text is fed in document order, and markValueEmitted() is called
  * after each output.
  *
+ * Thread-safety: mutable; one instance per template being compiled.
+ *
  * Side effects: mutates only its own state.
  *
  * Example:
  *
- *     $detector = new EscapeContextDetector();
- *     $detector->process('<a href="');
- *     $detector->currentContext(); // HtmlContext::Url
+ * ```php
+ * use KaririCode\Template\Core\Security\EscapeContextDetector;
+ * use KaririCode\Template\Enum\HtmlContext;
+ *
+ * $detector = new EscapeContextDetector();
+ * $detector->process('<a href="');
+ * assert($detector->currentContext() === HtmlContext::Url);
+ *
+ * $detector->process('/orders"><script>let id = "');
+ *
+ * assert($detector->currentContext() === HtmlContext::Script);
+ * assert($detector->javaScriptEnclosure() === 'string');
+ * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — HTML encoding decisions confined to the HTML adapter.
  *
  * Spec V4.3.3 §28 #14 (Type Safety over Runtime Checks): contexts are resolved at compile time, not per render.
+ *
+ * References: ADR-005; SPEC-001 §8.
  *
  * @see https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
  *

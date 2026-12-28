@@ -21,15 +21,31 @@ use KaririCode\Template\Core\AST\Visitor\AbstractAstTransformer;
  *
  * Preconditions: a constant condition is the literal true, false, 1 or 0.
  *
+ * Thread-safety: keeps the depth of its walk; one instance per thread.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     $ast = (new DeadCodeOptimizer())->visit($ast);
+ * ```php
+ * use KaririCode\Template\Core\AST\Node\TemplateNode;
+ * use KaririCode\Template\Core\AST\Node\TextNode;
+ * use KaririCode\Template\Core\Compiler\Optimizer\DeadCodeOptimizer;
+ * use KaririCode\Template\Core\Parser\TemplateParser;
+ *
+ * $ast = (new TemplateParser())->parse('{# draft #}{% if false %}Old price{% endif %}Total');
+ *
+ * $lean = (new DeadCodeOptimizer())->visit($ast);
+ *
+ * assert($lean instanceof TemplateNode && count($lean->body) === 1);
+ * assert($lean->body[0] instanceof TextNode && $lean->body[0]->content === 'Total');
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — returns a new tree; never mutates its input.
  *
  * Spec V4.3.3 §28 #7 (Keep It Simple): behaviour-preserving removals only.
+ *
+ * References: SPEC-001 §3.
  *
  * @see https://en.wikipedia.org/wiki/Dead-code_elimination
  *

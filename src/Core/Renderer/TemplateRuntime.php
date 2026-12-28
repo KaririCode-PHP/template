@@ -33,17 +33,38 @@ use KaririCode\Template\ValueObject\CompilationResult;
  *
  * Preconditions: the compiled code must come from TemplateCompiler, because it runs.
  *
+ * Thread-safety: keeps compiled templates in memory; one instance per thread.
+ *
  * Side effects: writes compiled PHP to files in the compiled directory (ADR-013), includes
  * them, and calls the registered filters, functions and include resolver under output
  * buffering.
  *
  * Example:
  *
- *     $html = $runtime->execute($compiled, TemplateContext::of(['name' => 'Ana']));
+ * ```php
+ * use KaririCode\Template\Core\Compiler\TemplateCompiler;
+ * use KaririCode\Template\Core\Component\ComponentRegistry;
+ * use KaririCode\Template\Core\Context\TemplateContext;
+ * use KaririCode\Template\Core\Extension\CoreExtension;
+ * use KaririCode\Template\Core\Extension\ExtensionRegistry;
+ * use KaririCode\Template\Core\Renderer\TemplateRuntime;
+ * use KaririCode\Template\ValueObject\TemplateSource;
+ *
+ * $extensions = new ExtensionRegistry();
+ * $extensions->register(new CoreExtension());
+ * $runtime = new TemplateRuntime($extensions, new ComponentRegistry());
+ * $compiled = (new TemplateCompiler(extensions: $extensions))->compile(
+ *     TemplateSource::fromString('hello', 'Hi {{ name|upper }}'),
+ * );
+ *
+ * assert($runtime->execute($compiled, TemplateContext::of(['name' => 'Ana'])) === 'Hi ANA');
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — the caller's context is copied into the closure, never mutated.
  *
  * Spec V4.3.3 §28 #6 (Don't Repeat Yourself): single execution path shared by every Renderer.
+ *
+ * References: ADR-013; SPEC-001 §4.3.
  *
  * @see https://www.php.net/manual/en/function.ob-get-level.php
  *

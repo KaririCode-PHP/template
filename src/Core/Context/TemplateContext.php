@@ -16,6 +16,10 @@ use KaririCode\Template\Exception\RenderException;
  * DPO integration: DPO/readonly objects are flattened into the context
  * automatically via DpoContextAdapter before validation.
  *
+ * Thread-safety: immutable.
+ *
+ * References: SPEC-001 §5.
+ *
  * @see DpoContextAdapter — bridges readonly/DPO objects into context
  * @see ContextSchema     — typed schema contract
  *
@@ -26,8 +30,16 @@ use KaririCode\Template\Exception\RenderException;
  *
  * Example:
  *
- *     $context = TemplateContext::of(['name' => 'Ana'])->with('page', 2);
- *     $context->get('page'); // 2
+ * ```php
+ * use KaririCode\Template\Core\Context\TemplateContext;
+ *
+ * $first = TemplateContext::of(['customer' => 'Ana']);
+ * $second = $first->with('page', 2);
+ *
+ * assert($second->get('page') === 2);
+ * assert($first->has('page') === false);
+ * assert($second->without('customer')->get('customer', 'guest') === 'guest');
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — derivations return new, re-validated instances.
  *
