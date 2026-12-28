@@ -30,6 +30,10 @@ All notable changes to this package are documented here. Format based on
   Whoever could write to the PSR-16 pool could turn `html` into `text`, and the
   template lost its escaping. Entries of 5.2.0 are read again from the inner
   loader.
+- The sandbox policy sees `import` and `from` wherever they stand. Inside a block,
+  a condition, a loop or another tag they were resolved, but
+  `CompilationResult::$usedTags` did not name them, so a template in the sandbox
+  could call the macros of every template that the loader reaches.
 - `composer.lock` moves to league/commonmark 2.12.0, which fixes
   GHSA-5gh6-chcf-gvwv. The `markdown` filter does not load the Embed extension
   that the advisory names; an application that does should update the package.

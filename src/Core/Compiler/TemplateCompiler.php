@@ -112,11 +112,11 @@ final class TemplateCompiler implements Compiler
         $dependencies = [];
 
         try {
-            $ast        = $this->parser->parse($source->content);
-            $extends    = $ast->parent !== null;
-            $ast        = $this->resolveInheritance(ast: $ast, dependencies: $dependencies, chain: [$name]);
-            $hasImports = self::containsImports($ast->body);
-            $ast        = $this->resolveImports(ast: $ast, dependencies: $dependencies, chain: [$name]);
+            $ast             = $this->parser->parse($source->content);
+            $extends         = $ast->parent !== null;
+            $ast             = $this->resolveInheritance(ast: $ast, dependencies: $dependencies, chain: [$name]);
+            [$ast, $imports] = self::detachImports($ast);
+            $ast             = $this->resolveImports(ast: $ast, imports: $imports, dependencies: $dependencies, chain: [$name]);
 
             if ($this->optimize) {
                 $ast = $this->optimizeAst(ast: $ast, format: $source->format, dependencies: $dependencies);
@@ -135,7 +135,7 @@ final class TemplateCompiler implements Compiler
             $tags[] = 'extends';
         }
 
-        if ($hasImports) {
+        if ($imports !== []) {
             $tags[] = 'import';
         }
 
@@ -263,10 +263,12 @@ final class TemplateCompiler implements Compiler
     // ── Imports ──────────────────────────────────────────────────────────
 
     /**
-     * @param array<string, string> $dependencies
-     * @param list<string>          $chain
+     * Takes the imports out of the tree, at any depth: all of them are resolved, so all of
+     * them must reach the `import` tag that a SecurityPolicy checks.
+     *
+     * @return array{0: TemplateNode, 1: list<ImportNode>} the tree without imports, the imports
      */
-    private function resolveImports(TemplateNode $ast, array &$dependencies, array $chain): TemplateNode
+    private static function detachImports(TemplateNode $ast): array
     {
         $remover = new class extends AbstractAstTransformer {
             /** @var list<ImportNode> */
@@ -283,15 +285,25 @@ final class TemplateCompiler implements Compiler
 
         $stripped = $remover->visit($ast);
 
-        if ($remover->imports === [] || !$stripped instanceof TemplateNode) {
+        return [$stripped instanceof TemplateNode ? $stripped : new TemplateNode([]), $remover->imports];
+    }
+
+    /**
+     * @param list<ImportNode>      $imports      detached from $ast
+     * @param array<string, string> $dependencies
+     * @param list<string>          $chain
+     */
+    private function resolveImports(TemplateNode $ast, array $imports, array &$dependencies, array $chain): TemplateNode
+    {
+        if ($imports === []) {
             return $ast;
         }
 
-        $local    = self::topLevelMacros($stripped->body);
+        $local    = self::topLevelMacros($ast->body);
         $imported = [];
         $hidden   = 0;
 
-        foreach ($remover->imports as $import) {
+        foreach ($imports as $import) {
             $library = $import->template === '_self'
                 ? $local
                 : $this->importLibrary(template: $import->template, dependencies: $dependencies, chain: $chain);
@@ -315,7 +327,7 @@ final class TemplateCompiler implements Compiler
             }
         }
 
-        return new TemplateNode(body: [...$imported, ...$stripped->body], parent: $stripped->parent, line: $stripped->line);
+        return new TemplateNode(body: [...$imported, ...$ast->body], parent: $ast->parent, line: $ast->line);
     }
 
     /**
@@ -345,7 +357,8 @@ final class TemplateCompiler implements Compiler
             throw CompilationException::circularInheritance(implode(' → ', [...$chain, $template]));
         }
 
-        $ast = $this->resolveImports(ast: $this->loadAst($template, $dependencies), dependencies: $dependencies, chain: [...$chain, $template]);
+        [$ast, $imports] = self::detachImports($this->loadAst($template, $dependencies));
+        $ast             = $this->resolveImports(ast: $ast, imports: $imports, dependencies: $dependencies, chain: [...$chain, $template]);
 
         return self::topLevelMacros($ast->body);
     }
@@ -373,18 +386,6 @@ final class TemplateCompiler implements Compiler
         $inner = $macro->namespace === '' ? $namespace : $namespace . '.' . $macro->namespace;
 
         return new MacroNode(name: $name, parameters: $macro->parameters, body: $macro->body, line: $macro->line, namespace: $inner);
-    }
-
-    /** @param list<Node> $nodes */
-    private static function containsImports(array $nodes): bool
-    {
-        foreach ($nodes as $node) {
-            if ($node instanceof ImportNode) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     // ── Optimisation ─────────────────────────────────────────────────────

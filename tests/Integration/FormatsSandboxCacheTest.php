@@ -84,6 +84,19 @@ final class FormatsSandboxCacheTest extends EngineTestCase
         yield 'dump function' => ['{{ dump(x) }}', 7031];
         yield 'method call'   => ['{{ x.delete() }}', 7034];
         yield 'import tag'    => ['{% import "t" as m %}', 7033];
+
+        foreach (['import' => '{% import "t" as m %}', 'from' => '{% from "t" import shared %}'] as $tag => $import) {
+            yield "{$tag} at the top"      => [$import, 7033];
+            yield "{$tag} in a block"      => ["{% block b %}{$import}{% endblock %}", 7033];
+            yield "{$tag} in an if"        => ["{% if x %}{$import}{% endif %}", 7033];
+            yield "{$tag} in a dead if"    => ["{% if false %}{$import}{% endif %}", 7033];
+            yield "{$tag} in an else"      => ["{% if x %}{% else %}{$import}{% endif %}", 7033];
+            yield "{$tag} in a for"        => ["{% for i in x %}{$import}{% endfor %}", 7033];
+            yield "{$tag} in a macro"      => ["{% macro m() %}{$import}{% endmacro %}", 7033];
+            yield "{$tag} in a capture"    => ["{% set s %}{$import}{% endset %}", 7033];
+            yield "{$tag} in a component"  => ["<x-box>{$import}</x-box>", 7033];
+            yield "{$tag} in an element"   => ["<p t:if=\"x\">{$import}</p>", 7033];
+        }
     }
 
     #[Test]
@@ -91,7 +104,7 @@ final class FormatsSandboxCacheTest extends EngineTestCase
     #[DataProvider('sandboxViolations')]
     public function sandboxRejectsDisallowedConstructsBeforeExecution(string $template, int $code): void
     {
-        $engine = $this->engine(['bad' => $template, 't' => ''], options: self::sandbox());
+        $engine = $this->engine(['bad' => $template, 't' => '{% macro shared() %}internal{% endmacro %}'], options: self::sandbox());
 
         $this->expectException(SecurityException::class);
         $this->expectExceptionCode($code);
