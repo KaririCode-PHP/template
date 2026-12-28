@@ -504,7 +504,7 @@ assert($refused === 7031);
 - **Custom policies.** `new DefaultSecurityPolicy(allowedFilters: [...DefaultSecurityPolicy::FILTERS, 'raw'])`, or your own `Contract\SecurityPolicy`, given as `EngineOptions::$securityPolicy`.
 - **What the template can read.** Every public property of the objects in the context. Pass only the data its author may see.
 - **What it can print.** Any markup, scripts included: the author writes the HTML, and `{!! !!}` prints a value unescaped. The sandbox protects your server, not the visitors of the page: show the result in an isolated frame, or clean it, when they are not the author.
-- **Not bounded:** CPU time and memory. Set PHP limits for processes that render untrusted templates ([SECURITY.md](SECURITY.md)).
+- **Not bounded:** CPU time and memory. A template can end the PHP process, even below `memory_limit`: render untrusted templates in a separate process whose end the application survives, with PHP limits set ([SECURITY.md](SECURITY.md)).
 
 ## Caching
 
@@ -536,7 +536,7 @@ exit((new CompileCommand($engine->compiler, $engine->loader))->run(['--verbose' 
 ## Limits
 
 - **Rendering writes files.** Each compiled template is a PHP file in `new EngineOptions(compiledDirectory: '/app/var/templates')`, or else in `kariricode-template-<user id>` under the system temporary directory. The directory must belong to the user of the PHP process and be writable by nobody else, or the render stops with `TM_7061`; it is created with mode 0700 when it is missing. On a read-only file system, configure a subdirectory of a writable mount, so that the engine creates it with the right owner and mode. Two system users cannot share one: a deployment tool and PHP-FPM each need their own. On Windows, where PHP reports neither owner nor permissions, only links are refused. Above 4,096 files the engine removes the oldest; `clearCache()` removes none ([ADR-013](docs/adr/ADR-013-compiled-templates-run-from-files.md)).
-- **Compiled templates are not shared.** Each engine compiles for itself and keeps the result in memory, with no size limit; in a long-running worker whose templates keep changing, call `clearCache()`. Use one engine for each worker or coroutine ([ADR-003](docs/adr/ADR-003-content-hash-cache.md)).
+- **Compiled templates are not shared.** Each engine compiles for itself and keeps the result in memory, with no size limit; in a long-running worker whose templates keep changing, call `clearCache()`. PHP itself keeps about 300 bytes for each time that the engine includes a compiled file, until the process ends, so do not use `CacheStrategy::Never`, which includes one on every render, in such a worker. Use one engine for each worker or coroutine ([ADR-003](docs/adr/ADR-003-content-hash-cache.md)).
 - **A partial keeps its own format.** A partial of another format than the page, and the template of a component, are rendered as their loader says. A partial from a `Text` loader puts unescaped values into an HTML page, and an HTML partial puts HTML escaping into JSON. Give a page and its partials one format ([ADR-004](docs/adr/ADR-004-multi-format.md)).
 - **The sandbox bounds neither CPU nor memory**, and its output is markup that you should not trust ([Sandbox mode](#sandbox-mode), [SECURITY.md](SECURITY.md)).
 - `stream()` renders everything first, so it saves no memory; it also sends no `TemplateRendered` event and writes no log record.

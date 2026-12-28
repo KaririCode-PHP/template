@@ -65,16 +65,18 @@ All notable changes to this package are documented here. Format based on
   templates with parents or partials on every render.
 - Tests that expect a refusal form the group `fail-closed`, which
   `composer security` runs.
-- Adopt signed KaririCode DevKit 1.14.0 and its first-party cognitive complexity rule
-  (Specification 4.10.1, §13, E-099), replacing the abandoned dependency without
-  changing the remaining locked tools or existing quality thresholds. No runtime
-  or performance baseline changes.
+- The development tools come from KaririCode DevKit 1.14.0. This does not affect
+  applications that use the package.
 
 ### Documentation
 
 - The README opens with what the library is for, its use cases and its feature
   families (Specification 4.11.0 §17.2, E-101), and says before the first
   production render who must own the directory of the compiled templates.
+- SECURITY.md and the README say that a sandboxed template can crash PHP below
+  `memory_limit`, so untrusted templates need a process of their own, and name the
+  positions in a URL that the engine does not check: a literal colon after an output, a
+  value after a branch or a loop, and an output inside a literal `javascript:` URL.
 
 ## [5.2.0] — 2026-12-22
 
