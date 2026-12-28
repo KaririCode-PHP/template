@@ -15,7 +15,6 @@ use KaririCode\Template\Core\Component\TemplateBackedComponent;
 use KaririCode\Template\Core\EngineOptions;
 use KaririCode\Template\Core\Expression\ExpressionCompiler;
 use KaririCode\Template\Core\Expression\NestingLimit;
-use KaririCode\Template\Core\Loader\ArrayLoader;
 use KaririCode\Template\Core\Parser\TemplateParser;
 use KaririCode\Template\Core\TemplateEngine;
 use KaririCode\Template\Enum\RenderMode;
@@ -40,15 +39,6 @@ final class NestingLimitTest extends EngineTestCase
     private const int HOSTILE = 6_000;
 
     private const array CONTEXT = ['n' => 1, 'zero' => 0, 'ones' => [0, 1], 'one' => [1]];
-
-    /**
-     * PHP compiles a call of a class that is already loaded to other opcodes. A page rendered first gives the parser and the
-     * compiler the same form in every test, also when a test runs alone, and a branch report counts each of their branches once.
-     */
-    public static function setUpBeforeClass(): void
-    {
-        (new TemplateEngine(new ArrayLoader(['page' => '{{ n }}'])))->render('page', self::CONTEXT);
-    }
 
     /** @return iterable<string, array{string, string, string, string}> what opens one level, the innermost part, what closes it, the output at the limit */
     public static function expressionForms(): iterable
