@@ -52,7 +52,7 @@ Current limits: compiled templates are cached per process (no shared on-disk cac
 - `ext-ctype`
 - `ext-mbstring`
 - [kariricode/contract](https://github.com/KaririCode-PHP/contract) ^2.11
-- [kariricode/exception](https://github.com/KaririCode-PHP/exception) ^2.0.2
+- [kariricode/exception](https://github.com/KaririCode-PHP/exception) ^2.0.2 || ^3.0
 - [psr/event-dispatcher](https://packagist.org/packages/psr/event-dispatcher)
   ^1.0
 - [psr/log](https://packagist.org/packages/psr/log) ^3.0
@@ -64,7 +64,24 @@ Current limits: compiled templates are cached per process (no shared on-disk cac
 composer require kariricode/template
 ```
 
-Requirements: PHP 8.4+, `ext-mbstring`, `ext-ctype`, `kariricode/contract` ^2.11, `kariricode/exception` ^2.0.2 (the exception bases, which build on the contract alone) and the PSR-3, PSR-14 and PSR-16 interface packages.
+Requirements: PHP 8.4+, `ext-mbstring`, `ext-ctype`, `kariricode/contract` ^2.11, `kariricode/exception` ^2.0.2 || ^3.0 (the exception bases, which build on the contract alone) and the PSR-3, PSR-14 and PSR-16 interface packages.
+
+## Quickstart
+
+After installation, save the following as `quickstart.php` in the Composer project root and run `php quickstart.php`.
+The in-memory loader needs no template directory.
+
+```php
+<?php
+require_once getcwd() . '/vendor/autoload.php';
+
+use KaririCode\Template\Core\Loader\ArrayLoader;
+use KaririCode\Template\Core\TemplateEngine;
+
+$engine = new TemplateEngine(new ArrayLoader(['welcome' => 'Hello {{ name }}!']));
+echo $engine->render('welcome', ['name' => 'Ana'])->output;
+// Hello Ana!
+```
 
 ## Usage
 

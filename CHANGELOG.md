@@ -5,6 +5,10 @@ All notable changes to this package are documented here. Format based on
 
 ## [Unreleased]
 
+### Added
+
+- Support Exception 3.x without dropping Exception 2.x; document a runnable in-memory quickstart.
+
 ### Changed
 
 - Adopt signed KaririCode DevKit 1.14.0 and its first-party cognitive complexity rule
