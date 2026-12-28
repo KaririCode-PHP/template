@@ -13,16 +13,30 @@ namespace KaririCode\Template\ValueObject;
  *
  * Preconditions: none.
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     $position = SourcePosition::fromOffset($source, 42, 'emails/welcome');
- *     echo $position; // emails/welcome:3:7
+ * ```php
+ * use KaririCode\Template\ValueObject\SourcePosition;
+ *
+ * $source = "Hi {{ name }},\nyour total is {{ total }}.";
+ * $offset = strpos($source, 'total }}');
+ * assert($offset !== false);
+ *
+ * $position = SourcePosition::fromOffset($source, $offset, 'emails/receipt');
+ *
+ * assert($position->toString() === 'emails/receipt:2:18');
+ * assert($position->excerpt === 'your total is {{ total }}.');
+ * ```
  *
  * ARFA 1.3 P5: Continuous Observability — errors point to file, line and column.
  *
  * Spec V4.3.3 §5.2 (Value Object, E-008): immutable diagnostic location.
+ *
+ * References: SPEC-001 §3.
  *
  * @see \KaririCode\Template\Exception\CompilationException
  *

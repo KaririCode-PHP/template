@@ -13,15 +13,32 @@ use KaririCode\Exception\ValidationException;
  * Preconditions: thrown only through the named factories; the rejected identifier stays
  * in $subject for programmatic handling and never enters the message (E-047).
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     $format = FormatType::tryFrom($option) ?? throw UnsupportedFormatException::forFormat($option);
+ * ```php
+ * use KaririCode\Template\Enum\FormatType;
+ * use KaririCode\Template\Exception\UnsupportedFormatException;
+ *
+ * $option = 'pdf';   // from the command line
+ *
+ * try {
+ *     FormatType::tryFrom($option) ?? throw UnsupportedFormatException::forFormat($option);
+ * } catch (UnsupportedFormatException $e) {
+ *     $refused = $e->subject;
+ * }
+ *
+ * assert(isset($refused) && $refused === 'pdf');
+ * ```
  *
  * ARFA 1.3 P5: Continuous Observability — explicit, coded failure.
  *
  * Spec V4.3.3 §8.4 (Exception Families): Validation family.
+ *
+ * References: ADR-004; SPEC-001 §6.
  *
  * @see \KaririCode\Template\Enum\FormatType
  *

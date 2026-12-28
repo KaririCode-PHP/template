@@ -18,19 +18,34 @@ use KaririCode\Template\Core\Lexer\TokenType;
  * Preconditions: thrown only through the named factories; the rejected identifier stays
  * in $subject for programmatic handling and never enters the message (E-047).
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     try {
- *         $engine->render('emails/welcome');
- *     } catch (SyntaxException $e) {
- *         $where = $e->position; // template and line; $e->subject holds the rejected name
- *     }
+ * ```php
+ * use KaririCode\Template\Core\Loader\ArrayLoader;
+ * use KaririCode\Template\Core\TemplateEngine;
+ * use KaririCode\Template\Exception\SyntaxException;
+ *
+ * $engine = new TemplateEngine(new ArrayLoader(['emails/welcome' => "Hi\n{% unles vip %}"]));
+ *
+ * try {
+ *     $engine->render('emails/welcome');
+ * } catch (SyntaxException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused) && $refused->subject === 'unles');
+ * assert($refused->position?->file === 'emails/welcome' && $refused->position->line === 2);
+ * ```
  *
  * ARFA 1.3 P5: Continuous Observability — line-accurate diagnostics.
  *
  * Spec V4.3.3 §28 #13 (Fail Fast): one named factory per failure mode.
+ *
+ * References: ADR-008; SPEC-001 §6.
  *
  * @see https://twig.symfony.com/doc/3.x/api.html#exceptions
  *

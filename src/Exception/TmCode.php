@@ -26,19 +26,28 @@ use KaririCode\Exception\ErrorCode;
  * Preconditions: a code is stable API (registry rule 4): a case is never
  * renumbered and a retired value is never reused.
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     try {
- *         $engine->render('page');
- *     } catch (SyntaxException $e) {
- *         $unknownTag = $e->errorCode === TmCode::UnexpectedTag;
- *     }
+ * ```php
+ * use KaririCode\Template\Exception\TemplateNotFoundException;
+ * use KaririCode\Template\Exception\TmCode;
+ *
+ * $code = TmCode::from(7001);
+ *
+ * assert($code === TmCode::TemplateNotFound);
+ * assert(TmCode::prefix() === 'TM');
+ * assert(str_starts_with(TemplateNotFoundException::forName('refund')->getMessage(), '[TM_7001]'));
+ * ```
  *
  * ARFA 1.3 P5: Continuous Observability — stable, machine-readable codes.
  *
  * Spec V4.3.3 §8.4 (Exception Families): codes from the registry block of kariricode/exception (ADR-011).
+ *
+ * References: ADR-011; SPEC-001 §6.
  *
  * @see https://github.com/KaririCode-PHP/exception/blob/main/CODE-BLOCKS.md
  *

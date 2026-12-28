@@ -28,17 +28,31 @@ namespace KaririCode\Template\Core\Security;
  *
  * Preconditions: source is fed in order; valueEmitted() is called after each output.
  *
+ * Thread-safety: mutable; use one per script being read.
+ *
  * Side effects: mutates only its own state.
  *
  * Example:
  *
- *     $scanner = new JavaScriptScanner();
- *     $scanner->feed('let name = "');
- *     $scanner->enclosure(); // 'string'
+ * ```php
+ * use KaririCode\Template\Core\Security\JavaScriptScanner;
+ *
+ * $scanner = new JavaScriptScanner();
+ * $scanner->feed('let greeting = "Hello, ');
+ * assert($scanner->enclosure() === 'string');   // an output here would be refused
+ *
+ * $scanner->reset();
+ * $scanner->feed('const half = ');
+ * $scanner->valueEmitted();                     // an output: the "/" after it divides
+ * $scanner->feed(' / ');
+ * assert($scanner->enclosure() === null);
+ * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — JavaScript lexing stays inside the HTML adapter.
  *
  * Spec V4.3.3 §28 #13 (Fail Fast): positions no escaper makes safe are found at compile time.
+ *
+ * References: ADR-005; SPEC-001 §8.
  *
  * @see https://go.googlesource.com/go/+/HEAD/src/html/template/js.go
  *

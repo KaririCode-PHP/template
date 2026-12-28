@@ -18,19 +18,39 @@ use KaririCode\Exception\ValidationException;
  * Preconditions: thrown only through the named factories; the rejected identifier stays
  * in $subject for programmatic handling and never enters the message (E-047).
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     try {
- *         $sandboxEngine->render('user-page');
- *     } catch (SecurityException $e) {
- *         $rejected = $e->subject; // the disallowed filter, function, tag or method
- *     }
+ * ```php
+ * use KaririCode\Template\Core\EngineOptions;
+ * use KaririCode\Template\Core\Loader\ArrayLoader;
+ * use KaririCode\Template\Core\TemplateEngine;
+ * use KaririCode\Template\Enum\RenderMode;
+ * use KaririCode\Template\Exception\SecurityException;
+ * use KaririCode\Template\Exception\TmCode;
+ *
+ * $loader = new ArrayLoader(['user-page' => '{{ name|shout }}']);
+ * $engine = new TemplateEngine($loader, new EngineOptions(mode: RenderMode::Sandbox));
+ * $engine->addFilter('shout', strtoupper(...));   // registered, but not on the policy's list
+ *
+ * try {
+ *     $engine->render('user-page', ['name' => 'Ana']);
+ * } catch (SecurityException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused) && $refused->subject === 'shout');
+ * assert($refused->errorCode === TmCode::DisallowedFilter);
+ * ```
  *
  * ARFA 1.3 P5: Continuous Observability — sandbox rejections carry stable codes.
  *
  * Spec V4.3.3 §8.4 (Exception Families): Validation family.
+ *
+ * References: ADR-012; SPEC-001 §8.
  *
  * @see https://twig.symfony.com/doc/3.x/sandbox.html
  *

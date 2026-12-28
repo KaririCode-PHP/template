@@ -18,16 +18,28 @@ use KaririCode\Template\Exception\TemplateNotFoundException;
  *
  * Preconditions: fromFile() requires a readable file.
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: fromFile() reads one file; nothing else performs I/O.
  *
  * Example:
  *
- *     $source = TemplateSource::fromString('emails/welcome', 'Hi {{ name }}', FormatType::Text);
- *     $source->cacheKey;   // xxh128 of "text\0Hi {{ name }}"
+ * ```php
+ * use KaririCode\Template\Enum\FormatType;
+ * use KaririCode\Template\ValueObject\TemplateSource;
+ *
+ * $html = TemplateSource::fromString('emails/welcome', 'Hi {{ name }}');
+ * $text = TemplateSource::fromString('emails/welcome', 'Hi {{ name }}', FormatType::Text);
+ *
+ * assert($html->cacheKey === hash('xxh128', "html\0Hi {{ name }}"));
+ * assert($html->cacheKey !== $text->cacheKey);   // the format changes how it compiles
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — no writable state after construction.
  *
  * Spec V4.3.3 §11 (Property Hooks, E-007, E-040): computed get hook on a non-readonly class.
+ *
+ * References: ADR-003; SPEC-001 §3.
  *
  * @see https://www.php.net/manual/en/language.oop5.property-hooks.php
  *

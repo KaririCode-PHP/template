@@ -16,19 +16,39 @@ use KaririCode\Exception\RuntimeException;
  * Preconditions: thrown only through the named factories; the directory stays in
  * $subject for programmatic handling and never enters the message (E-047).
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     try {
- *         $engine->render('page');
- *     } catch (CompiledFileException $e) {
- *         $directory = $e->subject; // give EngineOptions a private, writable one
- *     }
+ * ```php
+ * use KaririCode\Template\Core\EngineOptions;
+ * use KaririCode\Template\Core\Loader\ArrayLoader;
+ * use KaririCode\Template\Core\TemplateEngine;
+ * use KaririCode\Template\Exception\CompiledFileException;
+ *
+ * $shared = sys_get_temp_dir() . '/shared-views-' . bin2hex(random_bytes(4));
+ * mkdir($shared);
+ * chmod($shared, 0o777);   // any user could swap the compiled PHP
+ * $loader = new ArrayLoader(['page' => 'Hello']);
+ *
+ * try {
+ *     (new TemplateEngine($loader, new EngineOptions(compiledDirectory: $shared)))->render('page');
+ * } catch (CompiledFileException $e) {
+ *     $refused = $e->subject;
+ * } finally {
+ *     rmdir($shared);
+ * }
+ *
+ * assert(isset($refused) && $refused === $shared);
+ * ```
  *
  * ARFA 1.3 P5: Continuous Observability — coded failure that names the condition the directory breaks.
  *
  * Spec V4.3.3 §8.4 (Exception Families): Runtime family.
+ *
+ * References: ADR-013; SPEC-001 §6.
  *
  * @see \KaririCode\Template\Core\EngineOptions
  *

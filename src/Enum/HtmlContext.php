@@ -28,15 +28,28 @@ namespace KaririCode\Template\Enum;
  *
  * Preconditions: none.
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     (new EscaperService())->escapeForContext($value, HtmlContext::Attribute);
+ * ```php
+ * use KaririCode\Template\Core\Security\EscaperService;
+ * use KaririCode\Template\Enum\HtmlContext;
+ *
+ * $escaper = new EscaperService();
+ * $name = 'Ana "Bia"';
+ *
+ * assert($escaper->escapeForContext($name, HtmlContext::Attribute) === 'Ana &quot;Bia&quot;');
+ * assert($escaper->escapeForContext($name, HtmlContext::Script) === '"Ana \u0022Bia\u0022"');
+ * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — HTML output contexts drive encoding at the edge.
  *
  * Spec V4.3.3 §10 (Enums, E-003): pure enum for an internal choice.
+ *
+ * References: ADR-005; SPEC-001 §8.
  *
  * @see https://html.spec.whatwg.org/multipage/parsing.html#tokenization
  *

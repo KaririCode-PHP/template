@@ -39,14 +39,28 @@ use KaririCode\Template\ValueObject\TemplateSource;
  * the include depth are instance state. Configure filters, functions and
  * components at boot, before the first render.
  *
+ * Thread-safety: mutable (compiled cache, include depth); one engine per worker
+ * or coroutine.
+ *
  * Side effects: reads templates through the Loader; writes the PHP of each
  * compiled template to a file and includes it (ADR-013); when configured,
  * dispatches PSR-14 lifecycle events and writes one PSR-3 record per render.
  *
  * Example:
  *
- *     $engine = new TemplateEngine(new FileLoader([__DIR__ . '/templates']));
- *     echo $engine->render('emails/welcome', ['name' => 'Ana'])->output;
+ * ```php
+ * use KaririCode\Template\Core\Loader\ArrayLoader;
+ * use KaririCode\Template\Core\TemplateEngine;
+ *
+ * $engine = new TemplateEngine(new ArrayLoader([
+ *     'emails/welcome' => 'Hi {{ name }}, you have {{ orders|length }} orders.',
+ * ]));
+ *
+ * $result = $engine->render('emails/welcome', ['name' => 'Ana', 'orders' => [101, 102]]);
+ *
+ * assert($result->output === 'Hi Ana, you have 2 orders.');
+ * assert($engine->exists('emails/welcome') && !$engine->exists('../secrets'));
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — sources, results and contexts are immutable values.
  * ARFA 1.3 P4: Protocol Agnosticism — composes ports (Loader, Compiler, Renderer) with optional adapters.
@@ -54,6 +68,8 @@ use KaririCode\Template\ValueObject\TemplateSource;
  * P2 and P3 are not claimed: this is a Level 1 (structural) component (§4, E-009).
  *
  * Spec V4.3.3 §31 (Ecosystem): integrations typed against PSR-3, PSR-14 and kariricode/contract.
+ *
+ * References: ADR-009; ADR-013; SPEC-001 §2.
  *
  * @see \KaririCode\Template\Core\Compiler\TemplateCompiler
  *

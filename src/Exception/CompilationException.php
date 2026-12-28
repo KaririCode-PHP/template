@@ -19,19 +19,37 @@ use KaririCode\Template\ValueObject\SourcePosition;
  * Preconditions: thrown only through the named factories; the rejected identifier stays
  * in $subject for programmatic handling and never enters the message (E-047).
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     try {
- *         $engine->render('page');
- *     } catch (CompilationException $e) {
- *         $logger->error($e->getMessage(), ['line' => $e->position?->line]);
- *     }
+ * ```php
+ * use KaririCode\Template\Core\Loader\ArrayLoader;
+ * use KaririCode\Template\Core\TemplateEngine;
+ * use KaririCode\Template\Exception\CompilationException;
+ * use KaririCode\Template\Exception\TmCode;
+ *
+ * $engine = new TemplateEngine(new ArrayLoader([
+ *     'page' => '<script>let name = "{{ name }}";</script>',
+ * ]));
+ *
+ * try {
+ *     $engine->render('page', ['name' => 'Ana']);
+ * } catch (CompilationException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused) && $refused->errorCode === TmCode::UnsafeOutputPosition);
+ * assert($refused->position?->file === 'page' && $refused->position->line === 1);
+ * ```
  *
  * ARFA 1.3 P5: Continuous Observability — errors pinpoint template and line.
  *
  * Spec V4.3.3 §8.4 (Exception Families): Configuration family; subclasses inherit it.
+ *
+ * References: ADR-005; ADR-011; SPEC-001 §6.
  *
  * @see \KaririCode\Template\Core\Compiler\TemplateCompiler
  *

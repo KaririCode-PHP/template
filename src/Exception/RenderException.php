@@ -16,19 +16,35 @@ use KaririCode\Exception\RuntimeException;
  * Preconditions: thrown only through the named factories; the rejected identifier stays
  * in $subject for programmatic handling and never enters the message (E-047).
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     try {
- *         $engine->render('page');
- *     } catch (RenderException $e) {
- *         $cause = $e->getPrevious(); // the exception thrown while the template ran
- *     }
+ * ```php
+ * use KaririCode\Template\Core\Loader\ArrayLoader;
+ * use KaririCode\Template\Core\TemplateEngine;
+ * use KaririCode\Template\Exception\RenderException;
+ *
+ * $engine = new TemplateEngine(new ArrayLoader(['order' => '{{ id|lookup }}']));
+ * $engine->addFilter('lookup', static fn(int $id) => throw new UnexpectedValueException('gone'));
+ *
+ * try {
+ *     $engine->render('order', ['id' => 101]);
+ * } catch (RenderException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused) && $refused->subject === 'order');
+ * assert($refused->getPrevious() instanceof UnexpectedValueException);
+ * ```
  *
  * ARFA 1.3 P5: Continuous Observability — wraps the original throwable.
  *
  * Spec V4.3.3 §8.4 (Exception Families): Runtime family.
+ *
+ * References: ADR-012; SPEC-001 §6.
  *
  * @see \KaririCode\Template\Core\Renderer\TemplateRuntime
  *

@@ -10,19 +10,35 @@ namespace KaririCode\Template\Exception;
  * Preconditions: thrown only through the named factories; the rejected identifier stays
  * in $subject for programmatic handling and never enters the message (E-047).
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     try {
- *         $engine->render('page');
- *     } catch (TokenizationException $e) {
- *         $line = $e->position?->line; // TM_7010 or TM_7011
- *     }
+ * ```php
+ * use KaririCode\Template\Core\Loader\ArrayLoader;
+ * use KaririCode\Template\Core\TemplateEngine;
+ * use KaririCode\Template\Exception\TmCode;
+ * use KaririCode\Template\Exception\TokenizationException;
+ *
+ * $engine = new TemplateEngine(new ArrayLoader(['receipt' => "Total:\n{{ total"]));
+ *
+ * try {
+ *     $engine->render('receipt');
+ * } catch (TokenizationException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused) && $refused->errorCode === TmCode::UnclosedDelimiter);
+ * assert($refused->position?->line === 2);
+ * ```
  *
  * ARFA 1.3 P5: Continuous Observability — line-accurate diagnostics.
  *
  * Spec V4.3.3 §28 #13 (Fail Fast): one named factory per failure mode.
+ *
+ * References: ADR-008; SPEC-001 §6.
  *
  * @see \KaririCode\Template\Core\Lexer\TemplateLexer
  *
