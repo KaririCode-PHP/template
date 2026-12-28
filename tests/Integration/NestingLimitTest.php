@@ -184,6 +184,8 @@ final class NestingLimitTest extends EngineTestCase
         self::assertSame('1', $this->render("{{ max({$deep}, n" . str_repeat(' + 0', 200) . ') }}', self::CONTEXT));
         self::assertSame('1', $this->render("{{ {$deep} == ({$deep}) }}", self::CONTEXT));
         self::assertSame('2', $this->render("{{ {a: {$deep}, b: {$deep}}|length }}", self::CONTEXT));
+        self::assertSame('1', $this->render('{{ ' . str_repeat('n|default(default=', 128) . 'n' . str_repeat(')', 128) . ' }}', self::CONTEXT));
+        self::assertSame('1', $this->render('{{ [' . str_repeat('{a: 1}, ', 300) . ' n]|last }}', self::CONTEXT));
     }
 
     /** @return iterable<string, array{string, string}> what opens and closes one level around a text */
@@ -274,7 +276,10 @@ final class NestingLimitTest extends EngineTestCase
         ];
 
         foreach ([true, false] as $optimize) {
-            self::assertStringContainsString('Nesting too deep', $this->refusal($templates, new EngineOptions(optimize: $optimize))->getMessage());
+            self::assertSame(
+                '[TM_7014] Nesting too deep (content inside more than 256 blocks, elements and components) in "main"',
+                $this->refusal($templates, new EngineOptions(optimize: $optimize))->getMessage(),
+            );
         }
     }
 

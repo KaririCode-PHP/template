@@ -150,6 +150,36 @@ final class CachedLoaderTest extends TestCase
         self::assertSame('real', $loader->load(TemplateName::of('a'))->content);
     }
 
+    /** @return iterable<string, array{mixed}> */
+    public static function damagedEntries(): iterable
+    {
+        yield 'not a list'        => [['layout' => '5.3', 'content' => 'real', 'format' => 'html', 'path' => '']];
+        yield 'a field missing'   => [['5.3', 'real', 'html']];
+        yield 'a field too many'  => [['5.3', 'real', 'html', '', '']];
+        yield 'another layout'    => [['5.2', 'real', 'html', '']];
+        yield 'content, no text'  => [['5.3', ['real'], 'html', '']];
+        yield 'format, no text'   => [['5.3', 'real', 1, '']];
+        yield 'path, no text'     => [['5.3', 'real', 'html', null]];
+        yield 'an unknown format' => [['5.3', 'real', 'php', '']];
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('damagedEntries')]
+    public function aDamagedEntryIsReadAgainFromTheInnerLoader(mixed $entry): void
+    {
+        $pool   = new ArrayPool();
+        $loader = new CachedLoader(new ArrayLoader(['a' => 'real']), $pool);
+        $loader->load(TemplateName::of('a'));
+
+        foreach (array_keys($pool->items) as $key) {
+            $pool->items[$key] = $entry;
+        }
+
+        self::assertSame('real', $loader->load(TemplateName::of('a'))->content);
+        self::assertSame(2, $pool->sets);
+    }
+
     #[Test]
     #[Group('fail-closed')]
     public function aSourceInjectedIntoTheCacheIsNotServed(): void
