@@ -89,6 +89,7 @@ final class ExpressionLanguageEdgesTest extends TestCase
         yield 'minus then plus'        => ['2 - 1 + 1', 2];
         yield 'hash shorthand pair'    => ['{a, b}', ['a' => 1, 'b' => 2], ['a' => 1, 'b' => 2]];
         yield 'hash string and number' => ['{"b": 2, 3: 4}', ['b' => 2, 3 => 4]];
+        yield 'hash computed keys'     => ['{(k): 1, ("a" ~ "b"): 2, (3): 4}', ['x' => 1, 'ab' => 2, 3 => 4], ['k' => 'x']];
         yield 'list with hash entries' => ['["x": 1]', ['x' => 1]];
         yield 'named function args'    => ['range(end=3, start=1)', [1, 2, 3]];
         yield 'numeric member'         => ['items.0', 'z', ['items' => ['z']]];

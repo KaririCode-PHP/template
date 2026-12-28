@@ -37,6 +37,9 @@ All notable changes to this package are documented here. Format based on
 - A value that starts with `:` is left out at the start of a URL attribute. Two
   outputs side by side, as in `href="{{ a }}{{ b }}"`, could join `javascript` and
   `:alert(1)` into a working link.
+- A hash with an array as computed key, such as `{([1]): 2}`, fails the render with
+  `RenderException` (7020). It ended the PHP process with an error that no `catch`
+  receives.
 - `composer.lock` moves to league/commonmark 2.12.0, which fixes
   GHSA-5gh6-chcf-gvwv. The `markdown` filter does not load the Embed extension
   that the advisory names; an application that does should update the package.

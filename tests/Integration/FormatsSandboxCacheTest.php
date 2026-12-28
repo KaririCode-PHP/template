@@ -157,6 +157,28 @@ final class FormatsSandboxCacheTest extends EngineTestCase
         }
     }
 
+    /** @return iterable<string, array{string}> */
+    public static function keysNoArrayCanHave(): iterable
+    {
+        yield 'constant list'  => ['{ ([1]): 2 }'];
+        yield 'constant hash'  => ['{ ({a: 1}): 2 }'];
+        yield 'after a name'   => ['[a: 1, ([1]): 2]'];
+        yield 'list in the context' => ['{ (x): 2 }'];
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('keysNoArrayCanHave')]
+    public function aHashWithAnArrayAsKeyFailsTheRenderAndNotTheProcess(string $hash): void
+    {
+        $engine = $this->engine(['bad' => "{{ {$hash}|json }}"], options: self::sandbox());
+
+        $this->expectException(RenderException::class);
+        $this->expectExceptionCode(7020);
+
+        $engine->render('bad', ['x' => [1]]);
+    }
+
     #[Test]
     #[Group('fail-closed')]
     public function theSandboxHasNoIncludesEvenWhenAPolicyAllowsTheTag(): void

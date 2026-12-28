@@ -541,8 +541,10 @@ final class ExpressionCompiler
             ++$this->pos;
             $key = var_export($token->value, true);
         } elseif ($this->isPunct('(')) {
+            // Through a call: PHP reads a constant key while it compiles the file, and an array
+            // there is a fatal error that nothing can catch.
             ++$this->pos;
-            $key = $this->parseExpression();
+            $key = '(static fn(mixed $key): mixed => $key)(' . $this->parseExpression() . ')';
             $this->expectPunct(')');
         } else {
             throw SyntaxException::tokenUnexpected(expression: $this->source, line: $this->line, found: $this->current()->type);
