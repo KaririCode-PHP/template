@@ -16,15 +16,30 @@ use KaririCode\Template\ValueObject\TemplateSource;
  * Preconditions: names arrive validated as TemplateName; load() throws
  * TemplateNotFoundException (TM_7001) for unknown names.
  *
+ * Thread-safety: an interface; the guarantee is that of the implementation.
+ *
  * Side effects: implementations read their storage (filesystem, memory or cache).
  *
  * Example:
  *
- *     $source = $loader->load(TemplateName::of('emails/welcome'));
+ * ```php
+ * use KaririCode\Template\Core\Loader\ArrayLoader;
+ * use KaririCode\Template\ValueObject\TemplateName;
+ *
+ * $loader = new ArrayLoader(['emails/welcome' => 'Hello, {{ name }}']);
+ * $name = TemplateName::of('emails/welcome');
+ * $source = $loader->load($name);
+ *
+ * assert($loader->exists($name));
+ * assert($source->content === 'Hello, {{ name }}');
+ * assert($loader->cacheKey($name) === $source->cacheKey);   // what the caches compare
+ * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — File, Array, Chain and Cached loaders are adapters behind this port.
  *
  * Spec V4.3.3 §18 (Prohibited Antipatterns): contract named by role, without an `Interface` suffix.
+ *
+ * References: ADR-003; SPEC-001 §2.
  *
  * @see \KaririCode\Template\Core\Loader\FileLoader
  *

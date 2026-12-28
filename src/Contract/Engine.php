@@ -15,18 +15,33 @@ use KaririCode\Template\ValueObject\TemplateName;
  * Preconditions: template names follow TemplateName rules and formats are FormatType
  * cases.
  *
+ * Thread-safety: an interface; TemplateEngine is mutable, so use one per
+ * thread.
+ *
  * Side effects: rendering may dispatch PSR-14 events, write PSR-3 log entries, cache
  * compiled templates in memory and write their PHP to files, which it runs.
  *
  * Example:
  *
- *     $html = $engine->render('emails/welcome', ['name' => 'Ana'])->output;
+ * ```php
+ * use KaririCode\Template\Core\Loader\ArrayLoader;
+ * use KaririCode\Template\Core\TemplateEngine;
+ *
+ * $engine = new TemplateEngine(new ArrayLoader(['welcome' => 'Hello, {{ name }}!']));
+ *
+ * assert($engine->exists('welcome'));
+ * assert($engine->render('welcome', ['name' => 'Ana'])->output === 'Hello, Ana!');
+ * $chunks = $engine->stream('welcome', ['name' => 'Bo'], 4);
+ * assert(implode('', iterator_to_array($chunks)) === 'Hello, Bo!');
+ * ```
  *
  * ARFA 1.3): the same engine instance renders HTML, JSON, Email, and Text.
  *
  * ARFA 1.3 P4: Protocol Agnosticism — loaders, renderers and bridges are adapters behind this port.
  *
  * Spec V4.3.3 §18 (Prohibited Antipatterns): contract named by role, without an `Interface` suffix.
+ *
+ * References: ADR-009; SPEC-001 §2.
  *
  * @see \KaririCode\Template\Core\TemplateEngine
  *

@@ -27,15 +27,29 @@ use KaririCode\Template\Exception\CompilationException;
  * Preconditions: each branch of a conditional should keep its markup balanced, because
  * contexts are detected over literal text in document order (ADR-005).
  *
+ * Thread-safety: mutable during generate(); use one instance per compilation.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     $php = (new HtmlCodeGenerator($extensions))->generate($ast); // context-escaped echo statements
+ * ```php
+ * use KaririCode\Template\Core\Compiler\CodeGenerator\HtmlCodeGenerator;
+ * use KaririCode\Template\Core\Parser\TemplateParser;
+ *
+ * $ast = (new TemplateParser())->parse('<a title="{{ label }}">{{ label }}</a>');
+ * $generator = new HtmlCodeGenerator();
+ * $php = $generator->generate($ast);
+ *
+ * assert(str_contains($php, 'htmlspecialchars'));
+ * assert(str_starts_with($php, '<?php'));
+ * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — HTML encoding decisions stay inside this adapter.
  *
  * Spec V4.3.3 §28 #1 (Single Responsibility): output hooks only; control flow lives in AbstractCodeGenerator.
+ *
+ * References: ADR-004; ADR-005.
  *
  * @see https://latte.nette.org/en/safety-first#toc-context-aware-escaping
  *

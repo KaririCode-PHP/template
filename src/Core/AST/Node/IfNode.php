@@ -15,15 +15,29 @@ use KaririCode\Template\Enum\NodeKind;
  * Preconditions: none beyond the constructor types; expressions are stored as source and
  * compiled later by ExpressionCompiler.
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     new IfNode([['condition' => 'user.admin', 'body' => [new TextNode('Admin')]]], elseBranch: [new TextNode('User')]);
+ * ```php
+ * use KaririCode\Template\Core\AST\Node\IfNode;
+ * use KaririCode\Template\Core\Parser\TemplateParser;
+ *
+ * $ast = (new TemplateParser())->parse('{% if user.admin %}Admin{% else %}Guest{% endif %}');
+ * $if = $ast->body[0];
+ *
+ * assert($if instanceof IfNode);
+ * assert($if->branches[0]['condition'] === 'user.admin');
+ * assert($if->elseBranch !== null);
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — promoted readonly properties only.
  *
  * Spec V4.3.3 §5.2 (Value Object, E-008): structural value type of the template AST.
+ *
+ * References: SPEC-001 §4.
  *
  * @see \KaririCode\Template\Core\Parser\TemplateParser
  *

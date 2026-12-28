@@ -17,15 +17,27 @@ use KaririCode\Template\Enum\NodeKind;
  * Preconditions: none beyond the constructor types; expressions are stored as source and
  * compiled later by ExpressionCompiler.
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     new TemplateNode([new TextNode('Hi ')], parent: 'layouts/base');
+ * ```php
+ * use KaririCode\Template\Core\AST\Node\TemplateNode;
+ * use KaririCode\Template\Core\Parser\TemplateParser;
+ *
+ * $ast = (new TemplateParser())->parse('{% extends "layouts/base" %}');
+ *
+ * assert($ast instanceof TemplateNode);
+ * assert($ast->parent === 'layouts/base');   // null once TemplateCompiler has merged the chain
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — promoted readonly properties only.
  *
  * Spec V4.3.3 §5.2 (Value Object, E-008): structural value type of the template AST.
+ *
+ * References: ADR-007; SPEC-001 §3.
  *
  * @see \KaririCode\Template\Core\Parser\TemplateParser
  *

@@ -17,15 +17,29 @@ use KaririCode\Template\Enum\NodeKind;
  * Preconditions: none beyond the constructor types; expressions are stored as source and
  * compiled later by ExpressionCompiler.
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     new VariableNode('user.name', [new FilterNode('upper')], EscapeStrategy::Html, line: 5);
+ * ```php
+ * use KaririCode\Template\Core\AST\Node\VariableNode;
+ * use KaririCode\Template\Core\Parser\TemplateParser;
+ * use KaririCode\Template\Enum\EscapeStrategy;
+ *
+ * $ast = (new TemplateParser())->parse('{{ user.name }}{!! banner !!}');
+ * [$name, $banner] = $ast->body;
+ *
+ * assert($name instanceof VariableNode && $name->escape === EscapeStrategy::Html);
+ * assert($banner instanceof VariableNode && $banner->escape === EscapeStrategy::None);
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — promoted readonly properties only.
  *
  * Spec V4.3.3 §5.2 (Value Object, E-008): structural value type of the template AST.
+ *
+ * References: ADR-005; SPEC-001 §4.
  *
  * @see \KaririCode\Template\Core\Parser\TemplateParser
  *

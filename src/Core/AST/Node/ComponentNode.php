@@ -16,15 +16,30 @@ use KaririCode\Template\Enum\NodeKind;
  * Preconditions: none beyond the constructor types; expressions are stored as source and
  * compiled later by ExpressionCompiler.
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     new ComponentNode('alert', ['type' => 'info', ':count' => 'n + 1'], ['default' => [new TextNode('Saved')]]);
+ * ```php
+ * use KaririCode\Template\Core\AST\Node\ComponentNode;
+ * use KaririCode\Template\Core\Parser\TemplateParser;
+ *
+ * $ast = (new TemplateParser())->parse('<x-alert type="info" :count="n + 1">Saved</x-alert>');
+ * $alert = $ast->body[0];
+ *
+ * assert($alert instanceof ComponentNode);
+ * assert($alert->componentName === 'alert');
+ * assert($alert->props === ['type' => 'info', ':count' => 'n + 1']);
+ * assert(isset($alert->slots['default']));
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — promoted readonly properties only.
  *
  * Spec V4.3.3 §5.2 (Value Object, E-008): structural value type of the template AST.
+ *
+ * References: SPEC-001 §4.
  *
  * @see \KaririCode\Template\Core\Parser\TemplateParser
  *

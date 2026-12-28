@@ -33,25 +33,40 @@ use KaririCode\Template\Core\AST\Node\VariableNode;
  * Preconditions: dispatch is by instanceof; node types without a visit*() override are
  * returned unchanged.
  *
+ * Thread-safety: the base class holds no state; subclasses may.
+ *
  * Side effects: none in the base class; subclasses may accumulate state of their own.
  *
  * Example:
  *
- *     final class TextCounter extends AbstractAstVisitor
+ * ```php
+ * use KaririCode\Template\Core\AST\Node\VariableNode;
+ * use KaririCode\Template\Core\AST\Node;
+ * use KaririCode\Template\Core\AST\Visitor\AbstractAstVisitor;
+ * use KaririCode\Template\Core\Parser\TemplateParser;
+ *
+ * $counter = new class extends AbstractAstVisitor {
+ *     public int $variables = 0;
+ *
+ *     public function visitVariable(VariableNode $node): ?Node
  *     {
- *         public int $count = 0;
+ *         ++$this->variables;
  *
- *         public function visitText(TextNode $node): ?Node
- *         {
- *             ++$this->count;
- *
- *             return $node;
- *         }
+ *         return $node;
  *     }
+ * };
+ * foreach ((new TemplateParser())->parse('{{ sku }}: {{ price }}')->body as $node) {
+ *     $counter->visit($node);   // dispatches only: the caller walks the tree
+ * }
+ *
+ * assert($counter->variables === 2);
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — visits map nodes to nodes without mutating them.
  *
  * Spec V4.3.3 §28 #2 (Open/Closed): extended by overriding precisely typed visit methods.
+ *
+ * References: ADR-007.
  *
  * @see https://refactoring.guru/design-patterns/visitor
  *

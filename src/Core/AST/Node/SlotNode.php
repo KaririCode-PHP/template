@@ -14,15 +14,29 @@ use KaririCode\Template\Enum\NodeKind;
  * Preconditions: none beyond the constructor types; expressions are stored as source and
  * compiled later by ExpressionCompiler.
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     new SlotNode('footer', defaultBody: [new TextNode('no footer')]);
+ * ```php
+ * use KaririCode\Template\Core\AST\Node\SlotNode;
+ * use KaririCode\Template\Core\Parser\TemplateParser;
+ *
+ * $ast = (new TemplateParser())->parse('{% slot "footer" %}No footer{% endslot %}');
+ * $slot = $ast->body[0];
+ *
+ * assert($slot instanceof SlotNode);
+ * assert($slot->name === 'footer');
+ * assert($slot->defaultBody !== null);
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — promoted readonly properties only.
  *
  * Spec V4.3.3 §5.2 (Value Object, E-008): structural value type of the template AST.
+ *
+ * References: SPEC-001 §4.
  *
  * @see \KaririCode\Template\Core\Parser\TemplateParser
  *

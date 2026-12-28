@@ -13,21 +13,34 @@ namespace KaririCode\Template\Contract;
  *
  * Preconditions: the properties are read once, when the extension is registered.
  *
+ * Thread-safety: an interface; the engine reads it once, at registration.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     final class MoneyExtension implements Extension
- *     {
- *         public string $name { get => 'money'; }
- *         public array $filters { get => ['brl' => fn(mixed $v): string => 'R$ ' . number_format((float) $v, 2, ',', '.')]; }
- *         public array $functions { get => []; }
- *         public array $globals { get => []; }
- *     }
+ * ```php
+ * use KaririCode\Template\Contract\Extension;
+ * use KaririCode\Template\Core\Loader\ArrayLoader;
+ * use KaririCode\Template\Core\TemplateEngine;
+ *
+ * $money = new class implements Extension {
+ *     public string $name { get => 'money'; }
+ *     public array $filters { get => ['usd' => static fn(int $cents): string => '$' . $cents / 100]; }
+ *     public array $functions { get => []; }
+ *     public array $globals { get => ['shop' => 'Acme']; }
+ * };
+ * $engine = new TemplateEngine(new ArrayLoader(['total' => '{{ shop }}: {{ cents|usd }}']));
+ * $engine->addExtension($money);
+ *
+ * assert($engine->render('total', ['cents' => 1250])->output === 'Acme: $12.5');
+ * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — filters and functions are format-independent.
  *
  * Spec V4.3.3 §18 (Prohibited Antipatterns): contract named by role, without an `Interface` suffix.
+ *
+ * References: ADR-008; SPEC-001 §4.
  *
  * @see \KaririCode\Template\Core\Extension\CoreExtension
  *

@@ -15,15 +15,32 @@ use KaririCode\Template\Enum\EscapeStrategy;
  * Preconditions: structural JSON (separators, brackets) must be literal text or {!! !!};
  * {{ }} always emits a JSON value.
  *
+ * Thread-safety: mutable during generate(); use one instance per compilation.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     $php = (new JsonCodeGenerator())->generate((new TemplateParser())->parse('{"name": {{ name }}}'));
+ * ```php
+ * use KaririCode\Template\Core\Compiler\CodeGenerator\JsonCodeGenerator;
+ * use KaririCode\Template\Core\Loader\ArrayLoader;
+ * use KaririCode\Template\Core\Parser\TemplateParser;
+ * use KaririCode\Template\Core\TemplateEngine;
+ * use KaririCode\Template\Enum\FormatType;
+ *
+ * $loader = new ArrayLoader(['order' => '{"customer": {{ name }}}'], FormatType::Json);
+ * $engine = new TemplateEngine($loader);
+ * $php = (new JsonCodeGenerator())->generate((new TemplateParser())->parse('{{ name }}'));
+ *
+ * assert(str_contains($php, 'json_encode'));
+ * assert($engine->render('order', ['name' => 'Ana "A"'])->output === '{"customer": "Ana \"A\""}');
+ * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — JSON encoding rules stay inside this adapter.
  *
  * Spec V4.3.3 §28 #1 (Single Responsibility): output hooks only; control flow lives in AbstractCodeGenerator.
+ *
+ * References: ADR-004.
  *
  * @see https://www.rfc-editor.org/rfc/rfc8259
  *

@@ -19,15 +19,29 @@ use KaririCode\Template\Enum\NodeKind;
  * Preconditions: none beyond the constructor types; expressions are stored as source and
  * compiled later by ExpressionCompiler.
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     new DirectiveNode('li', ['if' => 'item.visible'], body: [new VariableNode('item.name')]);
+ * ```php
+ * use KaririCode\Template\Core\AST\Node\DirectiveNode;
+ * use KaririCode\Template\Core\Parser\TemplateParser;
+ *
+ * $ast = (new TemplateParser())->parse('<li t:if="item.visible">{{ item.name }}</li>');
+ * $item = $ast->body[0];
+ *
+ * assert($item instanceof DirectiveNode);
+ * assert($item->tag === 'li');
+ * assert($item->directives === ['if' => 'item.visible']);
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — promoted readonly properties only.
  *
  * Spec V4.3.3 §5.2 (Value Object, E-008): structural value type of the template AST.
+ *
+ * References: ADR-006; SPEC-001 §4.
  *
  * @see \KaririCode\Template\Core\Parser\TemplateParser
  *

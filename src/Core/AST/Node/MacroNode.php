@@ -18,15 +18,31 @@ use KaririCode\Template\Enum\NodeKind;
  * Preconditions: none beyond the constructor types; expressions are stored as source and
  * compiled later by ExpressionCompiler.
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     new MacroNode('input', ['name' => null, 'type' => '"text"'], [new VariableNode('name')]);
+ * ```php
+ * use KaririCode\Template\Core\AST\Node\MacroNode;
+ * use KaririCode\Template\Core\Parser\TemplateParser;
+ *
+ * $ast = (new TemplateParser())->parse(
+ *     '{% macro input(name, type = "text") %}{{ name }}{% endmacro %}',
+ * );
+ * $macro = $ast->body[0];
+ *
+ * assert($macro instanceof MacroNode);
+ * assert($macro->name === 'input');
+ * assert($macro->parameters === ['name' => null, 'type' => '"text"']);
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — promoted readonly properties only.
  *
  * Spec V4.3.3 §5.2 (Value Object, E-008): structural value type of the template AST.
+ *
+ * References: ADR-007; SPEC-001 §4.
  *
  * @see \KaririCode\Template\Core\Parser\TemplateParser
  *

@@ -46,15 +46,38 @@ use KaririCode\Template\ValueObject\SafeString;
  * TemplateCompiler already resolved; an ImportNode left in the tree fails with TM_7019, and
  * nesting deeper than NestingLimit::LEVELS with TM_7014.
  *
+ * Thread-safety: mutable during generate(); use one instance per compilation.
+ *
  * Side effects: none: it returns PHP source and never evaluates it.
  *
  * Example:
  *
- *     $php = (new HtmlCodeGenerator($extensions))->generate($ast);
+ * ```php
+ * use KaririCode\Template\Core\Compiler\CodeGenerator\AbstractCodeGenerator;
+ * use KaririCode\Template\Core\Parser\TemplateParser;
+ * use KaririCode\Template\Enum\EscapeStrategy;
+ *
+ * $upperCase = new class extends AbstractCodeGenerator {
+ *     protected function emitText(string $text): void
+ *     {
+ *         $this->line('echo ' . var_export(strtoupper($text), true) . ';');
+ *     }
+ *
+ *     protected function emitOutput(string $value, EscapeStrategy $escape, int $line): void
+ *     {
+ *         $this->line("echo {$value};");
+ *     }
+ * };
+ * $php = $upperCase->generate((new TemplateParser())->parse('total: {{ total }}'));
+ *
+ * assert(str_contains($php, "echo 'TOTAL: ';"));
+ * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — one grammar; formats differ only in two output hooks.
  *
  * Spec V4.3.3 §28 #12 (Composition over Inheritance, max 2 levels): template method; generators sit one level below.
+ *
+ * References: ADR-004; SPEC-001 §3.
  *
  * @see https://twig.symfony.com/doc/3.x/tags/for.html#the-loop-variable
  *

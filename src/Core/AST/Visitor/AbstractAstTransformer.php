@@ -30,21 +30,37 @@ use KaririCode\Template\Exception\SyntaxException;
  * Preconditions: subclasses override visit*() only for the nodes they rewrite; returning
  * null deletes the node. A tree that nests deeper than NestingLimit::LEVELS is refused (TM_7014).
  *
+ * Thread-safety: keeps a depth counter; do not share one between concurrent
+ * visits.
+ *
  * Side effects: none: containers are rebuilt and the input tree is never mutated.
  *
  * Example:
  *
- *     $upper = new class extends AbstractAstTransformer {
- *         public function visitText(TextNode $node): ?Node
- *         {
- *             return new TextNode(strtoupper($node->content), $node->line);
- *         }
- *     };
- *     $ast = $upper->visit($ast);
+ * ```php
+ * use KaririCode\Template\Core\AST\Node\TextNode;
+ * use KaririCode\Template\Core\AST\Node;
+ * use KaririCode\Template\Core\AST\Visitor\AbstractAstTransformer;
+ * use KaririCode\Template\Core\Parser\TemplateParser;
+ *
+ * $shout = new class extends AbstractAstTransformer {
+ *     public function visitText(TextNode $node): ?Node
+ *     {
+ *         return new TextNode(strtoupper($node->content), $node->line);
+ *     }
+ * };
+ * $ast = (new TemplateParser())->parse('{% if paid %}thank you{% endif %}');
+ * $result = $shout->visit($ast);
+ *
+ * assert($result->body[0]->branches[0]['body'][0]->content === 'THANK YOU');
+ * assert($ast->body[0]->branches[0]['body'][0]->content === 'thank you');   // input untouched
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — transformations return new trees; the input is never mutated.
  *
  * Spec V4.3.3 §28 #12 (Composition over Inheritance, max 2 levels): one level below AbstractAstVisitor.
+ *
+ * References: ADR-007.
  *
  * @see \KaririCode\Template\Core\AST\Visitor\AbstractAstVisitor
  *
