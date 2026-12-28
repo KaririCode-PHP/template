@@ -31,6 +31,12 @@ final class CoreFiltersTest extends TestCase
         // Strings
         yield 'lower mb'                 => ['lower', ['AÇÃO'], 'ação'];
         yield 'upper of null'            => ['upper', [null], ''];
+        yield 'text of true'             => ['upper', [true], '1'];
+        yield 'text of false'            => ['upper', [false], ''];
+        yield 'text of a number'         => ['upper', [1.5], '1.5'];
+        yield 'text of a list'           => ['upper', [['a', ['b', null], true]], 'A, B, , 1'];
+        yield 'text of a stringable'     => ['upper', [new SafeString('<b>')], '<B>'];
+        yield 'text of another object'   => ['upper', [new \stdClass()], ''];
         yield 'title mb'                 => ['title', ['ação é'], 'Ação É'];
         yield 'trim default set'         => ['trim', ["  x \n"], 'x'];
         yield 'trim given characters'    => ['trim', ['xxaxx', 'x'], 'a'];
@@ -50,6 +56,9 @@ final class CoreFiltersTest extends TestCase
         yield 'camel mb'                 => ['camel', ['olá mundo'], 'oláMundo'];
         yield 'kebab acronym'            => ['kebab', ['XMLHttpRequest'], 'xmlhttp-request'];
         yield 'snake idempotent'         => ['snake', ['already_snake'], 'already_snake'];
+        yield 'kebab of broken UTF-8'    => ['kebab', ["caf\xE9 au lait"], ''];
+        yield 'pascal of broken UTF-8'   => ['pascal', ["caf\xE9 au lait"], ''];
+        yield 'kebab without a word'     => ['kebab', [' - '], ''];
 
         // Numbers
         yield 'number_format defaults'   => ['number_format', [1234.5], '1,235'];
@@ -91,6 +100,7 @@ final class CoreFiltersTest extends TestCase
         yield 'rsort'                    => ['rsort', [[3, 1, 2]], [3, 2, 1]];
         yield 'unique reindexes'         => ['unique', [[1, 1, 2, 1]], [1, 2]];
         yield 'reverse keeps keys'       => ['reverse', [['a' => 1, 'b' => 2]], ['b' => 2, 'a' => 1]];
+        yield 'reverse of an iterator'   => ['reverse', [new \ArrayIterator([1, 2])], [1 => 2, 0 => 1]];
         yield 'merge'                    => ['merge', [[1], [2]], [1, 2]];
         yield 'merge with null'          => ['merge', [null, ['x' => 1]], ['x' => 1]];
         yield 'join default glue'        => ['join', [[1, 2]], '12'];

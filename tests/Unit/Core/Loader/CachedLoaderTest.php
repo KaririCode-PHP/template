@@ -290,6 +290,24 @@ final class CachedLoaderTest extends TestCase
     }
 
     #[Test]
+    public function existenceAndKeysComeFromTheLoaderInsideItAndNeverFromThePool(): void
+    {
+        $pool   = new ArrayPool();
+        $inner  = new ArrayLoader(['a' => 'v1']);
+        $loader = new CachedLoader($inner, $pool);
+        $key    = $loader->load(TemplateName::of('a'))->cacheKey;
+
+        self::assertTrue($loader->exists(TemplateName::of('a')));
+        self::assertFalse($loader->exists(TemplateName::of('b')));
+        self::assertSame($key, $loader->cacheKey(TemplateName::of('a')));
+
+        $inner->set('a', 'v2');
+
+        self::assertNotSame($key, $loader->cacheKey(TemplateName::of('a')));
+        self::assertSame(1, $pool->sets);
+    }
+
+    #[Test]
     public function refusedWritesRaise7060(): void
     {
         $pool               = new ArrayPool();

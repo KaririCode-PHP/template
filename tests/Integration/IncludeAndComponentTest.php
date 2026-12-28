@@ -7,6 +7,7 @@ namespace KaririCode\Template\Tests\Integration;
 use KaririCode\Template\Core\Component\ComponentDefinition;
 use KaririCode\Template\Core\Context\TemplateContext;
 use KaririCode\Template\Contract\Component;
+use KaririCode\Template\Contract\Extension;
 use KaririCode\Template\Exception\CompilationException;
 use KaririCode\Template\Exception\ComponentException;
 use KaririCode\Template\Exception\InvalidTemplateNameException;
@@ -40,6 +41,33 @@ final class IncludeAndComponentTest extends EngineTestCase
     public function onlyIsolatesTheContext(): void
     {
         self::assertSame('a=1 b=', $this->render('{% include "p" with {a: 1} only %}', ['b' => 2], ['p' => 'a={{ a }} b={{ b }}']));
+    }
+
+    /** @return iterable<string, array{string, string}> the include, output of `[{{ a }}{{ b }}{{ site }}]` */
+    public static function variablesOfAnInclude(): iterable
+    {
+        foreach (['inlined' => '"p"', 'at run time' => 'name'] as $when => $template) {
+            yield "all, {$when}" => ["{% include {$template} %}", '[1-Kariri]'];
+            yield "all and more, {$when}" => ["{% include {$template} with {b: 2} %}", '[12Kariri]'];
+            yield "replaced, {$when}" => ["{% include {$template} with {a: 3} %}", '[3-Kariri]'];
+            yield "only the given, {$when}" => ["{% include {$template} with {b: 2} only %}", '[2Kariri]'];
+            yield "none, {$when}" => ["{% include {$template} only %}", '[Kariri]'];
+        }
+    }
+
+    #[Test]
+    #[DataProvider('variablesOfAnInclude')]
+    public function anIncludeSeesTheVariablesItIsGivenAndTheGlobals(string $include, string $output): void
+    {
+        $engine = $this->engine(['main' => $include, 'p' => '[{{ a }}{{ b }}{{ site }}]']);
+        $engine->addExtension(new class implements Extension {
+            public string $name = 'site';
+            public array $filters = [];
+            public array $functions = [];
+            public array $globals = ['site' => 'Kariri'];
+        });
+
+        self::assertSame($output, $engine->render('main', ['name' => 'p', 'a' => 1, 'b' => '-'])->output);
     }
 
     #[Test]
@@ -197,6 +225,32 @@ final class IncludeAndComponentTest extends EngineTestCase
                 ['items' => [1, 2, 3], 'show' => true],
             ),
         );
+    }
+
+    /** @return iterable<string, array{string, string}> template, output */
+    public static function elementsWithDirectives(): iterable
+    {
+        yield 'element without a closing tag' => ['<br t:if="show">a', '<br>a'];
+        yield 'its attributes stay' => ['<img t:if="show" src="{{ url }}">b', '<img src="/x">b'];
+        yield 'it is repeated' => ['<input t:foreach="items as i" name="{{ i }}">', '<input name="a"><input name="b">'];
+        yield 'it is left out' => ['a<br t:if="hide">b', 'ab'];
+        yield 'it takes classes' => ['<hr t:class="{wide: show}">', '<hr class="wide">'];
+        yield 'classes that apply' => ['<p t:class="{on: show, off: hide, new: show}">x</p>', '<p class="on new">x</p>'];
+        yield 'classes from a list' => ['<p t:class="names">x</p>', '<p class="m n&quot;">x</p>'];
+        yield 'classes after a written value' => ['<p t:class="{on: show}" class="card {{ url }}">x</p>', '<p class="card /x on">x</p>'];
+    }
+
+    #[Test]
+    #[DataProvider('elementsWithDirectives')]
+    public function anElementKeepsItsFormUnderDirectives(string $template, string $output): void
+    {
+        self::assertSame($output, $this->render($template, [
+            'show'  => true,
+            'hide'  => false,
+            'url'   => '/x',
+            'items' => ['a', 'b'],
+            'names' => ['m', null, '', false, 'n"'],
+        ]));
     }
 
     #[Test]

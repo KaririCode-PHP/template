@@ -16,6 +16,7 @@ use KaririCode\Template\Event\TemplateCompilationStarted;
 use KaririCode\Template\Event\TemplateCompiled;
 use KaririCode\Template\Event\TemplateRendered;
 use KaririCode\Template\Event\TemplateRenderStarted;
+use KaririCode\Template\Enum\FormatType;
 use KaririCode\Template\Exception\ExtensionException;
 use KaririCode\Template\Core\Loader\ArrayLoader;
 use KaririCode\Template\Provider\TemplateServiceProvider;
@@ -24,6 +25,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\Log\AbstractLogger;
+use Psr\SimpleCache\CacheInterface;
 
 final class RecordingDispatcher implements EventDispatcherInterface
 {
@@ -47,6 +49,72 @@ final class RecordingLogger extends AbstractLogger
     public function log($level, string|\Stringable $message, array $context = []): void
     {
         $this->records[] = [$level, (string) $message, $context];
+    }
+}
+
+/** Minimal PSR-16 pool. */
+final class ArrayCache implements CacheInterface
+{
+    /** @var array<string, mixed> */
+    public array $items = [];
+
+    public function get(string $key, mixed $default = null): mixed
+    {
+        return $this->items[$key] ?? $default;
+    }
+
+    public function set(string $key, mixed $value, int|\DateInterval|null $ttl = null): bool
+    {
+        $this->items[$key] = $value;
+
+        return true;
+    }
+
+    public function delete(string $key): bool
+    {
+        unset($this->items[$key]);
+
+        return true;
+    }
+
+    public function clear(): bool
+    {
+        $this->items = [];
+
+        return true;
+    }
+
+    /** @param iterable<string> $keys */
+    public function getMultiple(iterable $keys, mixed $default = null): iterable
+    {
+        foreach ($keys as $key) {
+            yield $key => $this->get($key, $default);
+        }
+    }
+
+    /** @param iterable<string, mixed> $values */
+    public function setMultiple(iterable $values, int|\DateInterval|null $ttl = null): bool
+    {
+        foreach ($values as $key => $value) {
+            $this->set($key, $value, $ttl);
+        }
+
+        return true;
+    }
+
+    /** @param iterable<string> $keys */
+    public function deleteMultiple(iterable $keys): bool
+    {
+        foreach ($keys as $key) {
+            $this->delete($key);
+        }
+
+        return true;
+    }
+
+    public function has(string $key): bool
+    {
+        return array_key_exists($key, $this->items);
     }
 }
 
@@ -236,6 +304,34 @@ final class IntegrationsTest extends TestCase
     }
 
     #[Test]
+    public function severalDirectoriesAreSearchedInOrderAndABoundCacheKeepsTheSources(): void
+    {
+        $dir = sys_get_temp_dir() . '/kc-provider-' . bin2hex(random_bytes(4));
+        mkdir($dir . '/theme', 0o700, true);
+        mkdir($dir . '/base', 0o700);
+        file_put_contents($dir . '/theme/hello.txt', 'Theme {{ name }}');
+        file_put_contents($dir . '/base/hello.txt', 'Base {{ name }}');
+        file_put_contents($dir . '/base/bye.txt', 'Bye {{ name }}');
+
+        try {
+            $cache     = new ArrayCache();
+            $container = new ArrayContainer();
+            $container->instance(CacheInterface::class, $cache);
+            (new TemplateServiceProvider([$dir . '/theme', $dir . '/base'], format: FormatType::Text, extension: '.txt'))->register($container);
+
+            $engine = $container->get(TemplateEngine::class);
+            self::assertInstanceOf(TemplateEngine::class, $engine);
+            self::assertSame([], $cache->items);
+            self::assertSame('Theme <Ana>', $engine->render('hello', ['name' => '<Ana>'])->output);
+            self::assertSame('Bye <Ana>', $engine->render('bye', ['name' => '<Ana>'])->output);
+            self::assertCount(2, $cache->items);
+        } finally {
+            array_map(unlink(...), glob($dir . '/*/*') ?: []);
+            array_map(rmdir(...), [$dir . '/theme', $dir . '/base', $dir]);
+        }
+    }
+
+    #[Test]
     public function anEntryTheGivenOptionsReplaceIsNotRead(): void
     {
         $container = new ArrayContainer();
@@ -250,7 +346,7 @@ final class IntegrationsTest extends TestCase
     /** @return iterable<string, array{class-string}> */
     public static function integrations(): iterable
     {
-        yield 'cache' => [\Psr\SimpleCache\CacheInterface::class];
+        yield 'cache' => [CacheInterface::class];
         yield 'events' => [EventDispatcherInterface::class];
         yield 'logger' => [\Psr\Log\LoggerInterface::class];
     }

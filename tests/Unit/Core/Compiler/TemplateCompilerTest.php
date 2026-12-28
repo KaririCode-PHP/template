@@ -170,6 +170,59 @@ final class TemplateCompilerTest extends TestCase
         }
     }
 
+    /** @return iterable<string, array{string}> */
+    public static function importsOfALibrary(): iterable
+    {
+        yield 'import' => ['{% import "lib" as l %}'];
+        yield 'from' => ['{% from "lib" import m %}'];
+        yield 'import in a block' => ['{% block b %}{% import "lib" as l %}{% endblock %}'];
+    }
+
+    #[Test]
+    #[DataProvider('importsOfALibrary')]
+    public function anImportNeedsALoader(string $template): void
+    {
+        try {
+            self::compile(['main' => $template], withLoader: false);
+            self::fail('no compilation error');
+        } catch (CompilationException $e) {
+            self::assertSame(7019, $e->getCode());
+            self::assertSame('lib', $e->subject);
+            self::assertSame('[TM_7019] Cannot import macros (imports require a Loader) in "main"', $e->getMessage());
+        }
+    }
+
+    #[Test]
+    public function macrosOfTheTemplateItselfNeedNoLoader(): void
+    {
+        $result = self::compile(['main' => '{% import _self as own %}{% macro m() %}M{% endmacro %}{{ own.m() }}'], withLoader: false);
+
+        self::assertSame([], $result->dependencies);
+        self::assertSame(['macro', 'import'], $result->usedTags);
+    }
+
+    /** @return iterable<string, array{string}> what merges the template `part` */
+    public static function merges(): iterable
+    {
+        yield 'parent' => ['{% extends "part" %}'];
+        yield 'library' => ['{% import "part" as l %}'];
+        yield 'partial' => ['{% include "part" %}'];
+    }
+
+    #[Test]
+    #[DataProvider('merges')]
+    public function aSyntaxErrorInAMergedTemplateNamesThatTemplateAndItsLine(string $merge): void
+    {
+        try {
+            self::compile(['main' => $merge, 'part' => "first line\n\n{% nope %}"]);
+            self::fail('no syntax error');
+        } catch (SyntaxException $e) {
+            self::assertSame(7012, $e->getCode());
+            self::assertSame('nope', $e->subject);
+            self::assertStringEndsWith(' at line 3 in "part" in "main"', $e->getMessage());
+        }
+    }
+
     #[Test]
     public function aMissingImportedMacroIsReported(): void
     {
@@ -262,6 +315,8 @@ final class TemplateCompilerTest extends TestCase
     #[DataProvider('formats')]
     public function everyFormatCompilesAndOnlyMarkupCollapsesBlankLines(FormatType $format, bool $collapsed): void
     {
+        self::assertTrue((new TemplateCompiler())->supportsFormat($format));
+
         $result = self::compile(['main' => "{{ a }}\n\t\t\n{{ b }}"], format: $format);
 
         self::assertSame($format, $result->format);

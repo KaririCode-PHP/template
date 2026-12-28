@@ -53,6 +53,15 @@ final class InheritanceAndMacrosTest extends EngineTestCase
     }
 
     #[Test]
+    public function aMacroOfABlockCanBeCalledBeforeAndInsideTheBlock(): void
+    {
+        self::assertSame(
+            '<i>a</i>[<i>b</i>]',
+            $this->render('{{ m("a") }}{% block b %}{% macro m(x) %}<i>{{ x }}</i>{% endmacro %}[{{ m("b") }}]{% endblock %}'),
+        );
+    }
+
+    #[Test]
     public function importAsAliasCallsSiblingMacros(): void
     {
         self::assertSame(

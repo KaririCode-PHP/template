@@ -145,6 +145,43 @@ final class OptimizerTest extends TestCase
         self::assertInstanceOf(TemplateNode::class, $result->body[0]);
     }
 
+    /** @return iterable<string, array{string, ?string}> template, the text that is left, or null when the condition must stay */
+    public static function conditions(): iterable
+    {
+        yield 'false' => ['{% if false %}A{% endif %}', ''];
+        yield 'false with an else' => ['{% if false %}A{% else %}B{% endif %}', 'B'];
+        yield 'zero' => ['{% if 0 %}A{% else %}B{% endif %}', 'B'];
+        yield 'true' => ['{% if true %}A{% endif %}', 'A'];
+        yield 'true with an else' => ['{% if true %}A{% else %}B{% endif %}', 'A'];
+        yield 'one' => ['{% if 1 %}A{% else %}B{% endif %}', 'A'];
+        yield 'upper case' => ['{% if TRUE %}A{% else %}B{% endif %}', 'A'];
+
+        yield 'name' => ['{% if a %}A{% endif %}', null];
+        yield 'calculation' => ['{% if 1 + 1 %}A{% endif %}', null];
+        yield 'text that reads false' => ['{% if "false" %}A{% endif %}', null];
+        yield 'second condition' => ['{% if false %}A{% elseif a %}B{% endif %}', null];
+    }
+
+    #[Test]
+    #[DataProvider('conditions')]
+    public function onlyAConstantConditionIsDecidedBeforeTheRender(string $template, ?string $text): void
+    {
+        $before = self::parse($template);
+        $result = (new DeadCodeOptimizer())->visit($before);
+
+        self::assertInstanceOf(TemplateNode::class, $result);
+
+        if ($text === null) {
+            self::assertEquals($before->body, $result->body);
+
+            return;
+        }
+
+        $left = array_merge(...array_map(static fn(TemplateNode $part): array => $part->body, $result->body));
+
+        self::assertSame($text, implode('', array_map(static fn(TextNode $node): string => $node->content, $left)));
+    }
+
     #[Test]
     public function whitespaceOptimizerPreservesInlineSpacesAndPreformattedText(): void
     {

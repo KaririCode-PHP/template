@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Tests\Integration;
 
+use KaririCode\Template\Contract\Loader;
 use KaririCode\Template\Core\Console\CompileCommand;
 use KaririCode\Template\Core\TemplateEngine;
 use KaririCode\Template\Enum\FormatType;
+use KaririCode\Template\Core\Loader\ArrayLoader;
+use KaririCode\Template\Core\Loader\CachedLoader;
 use KaririCode\Template\Core\Loader\FileLoader;
+use KaririCode\Template\ValueObject\TemplateName;
+use KaririCode\Template\ValueObject\TemplateSource;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -32,9 +37,9 @@ final class ConsoleCommandsTest extends TestCase
         rmdir($this->dir);
     }
 
-    private function command(): CompileCommand
+    private function command(?Loader $loader = null): CompileCommand
     {
-        $engine = new TemplateEngine(new FileLoader([$this->dir], '.json', FormatType::Json));
+        $engine = new TemplateEngine($loader ?? new FileLoader([$this->dir], '.json', FormatType::Json));
 
         return new CompileCommand($engine->compiler, $engine->loader, function (string $line, bool $isError): void {
             $this->lines[] = ($isError ? 'ERR ' : '') . $line;
@@ -46,6 +51,68 @@ final class ConsoleCommandsTest extends TestCase
     {
         self::assertSame(0, $this->command()->run(['--verbose' => true]));
         self::assertContains('Compiled: 2  Errors: 0', $this->lines);
+    }
+
+    #[Test]
+    public function theReportNamesEachCompiledTemplateOnlyWhenAsked(): void
+    {
+        $loader = new ArrayLoader(['layout' => 'A', 'page' => '{{ title }}']);
+        $rule   = str_repeat('─', 50);
+
+        self::assertSame(0, $this->command($loader)->run());
+        self::assertSame(['KaririCode\Template — compile check', $rule, $rule, 'Compiled: 2  Errors: 0'], $this->lines);
+
+        $this->lines = [];
+
+        self::assertSame(0, $this->command($loader)->run(['--verbose' => true]));
+        self::assertSame(['KaririCode\Template — compile check', $rule, '  ✓ layout', '  ✓ page', $rule, 'Compiled: 2  Errors: 0'], $this->lines);
+    }
+
+    #[Test]
+    public function theFormatOptionReplacesTheFormatOfEveryTemplate(): void
+    {
+        $loader = new ArrayLoader(['plain' => '{{ title }}', 'quoted' => '<script>let s = "{{ title }}";</script>'], FormatType::Text);
+
+        self::assertSame(0, $this->command($loader)->run(['--format' => 'text']));
+        self::assertSame(0, $this->command($loader)->run(['--format' => 'markdown']));
+
+        $this->lines = [];
+
+        self::assertSame(1, $this->command($loader)->run(['--format' => 'html', '--verbose' => true]));
+        self::assertContains('  ✓ plain', $this->lines);
+        self::assertContains('Compiled: 1  Errors: 1', $this->lines);
+        self::assertCount(1, array_filter($this->lines, static fn(string $line): bool => str_starts_with($line, 'ERR   ✗ quoted: [TM_7070] ')));
+    }
+
+    #[Test]
+    public function theTemplatesOfACachedLoaderAreThoseOfTheLoaderInsideIt(): void
+    {
+        self::assertSame(0, $this->command(new CachedLoader(new ArrayLoader(['a' => 'A', 'b' => 'B'])))->run());
+        self::assertContains('Compiled: 2  Errors: 0', $this->lines);
+    }
+
+    #[Test]
+    public function aLoaderWithoutACatalogHasNothingToCheck(): void
+    {
+        $loader = new class implements Loader {
+            public function load(TemplateName $name): TemplateSource
+            {
+                return TemplateSource::fromString($name->value, '{{ broken');
+            }
+
+            public function exists(TemplateName $name): bool
+            {
+                return true;
+            }
+
+            public function cacheKey(TemplateName $name): string
+            {
+                return $this->load($name)->cacheKey;
+            }
+        };
+
+        self::assertSame(0, $this->command($loader)->run());
+        self::assertContains('Compiled: 0  Errors: 0', $this->lines);
     }
 
     #[Test]

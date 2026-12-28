@@ -66,6 +66,36 @@ final class FormatsSandboxCacheTest extends EngineTestCase
         self::assertSame('"<b>"', $engine->render('t', ['v' => '<b>'], FormatType::Json)->output);
     }
 
+    /** @return iterable<string, array{string, string, string}> template, its text output, its feed output */
+    public static function constructsInOtherFormats(): iterable
+    {
+        yield 'capture' => ['{% set s %}a {{ v }}{% endset %}{{ s }}', 'a <b> & "x"', 'a &lt;b&gt; &amp; &quot;x&quot;'];
+        yield 'macro' => ['{% macro m(v) %}<i>{{ v }}</i>{% endmacro %}{{ m(v) }}', '<i><b> & "x"</i>', '<i>&lt;b&gt; &amp; &quot;x&quot;</i>'];
+        yield 'raw output' => ['{!! v !!}{{ v|raw }}', '<b> & "x"<b> & "x"', '<b> & "x"<b> & "x"'];
+        yield 'include at run time' => ['{% include name %}', '(<b> & "x")', '(&lt;b&gt; &amp; &quot;x&quot;)'];
+        yield 'component with a slot' => ['<x-box :label="v">in {{ v }}</x-box>', '<b> & "x": in <b> & "x"', '&lt;b&gt; &amp; &quot;x&quot;: in &lt;b&gt; &amp; &quot;x&quot;'];
+        yield 'component without its slot' => ['<x-box label="a"/>', 'a: none', 'a: none'];
+        yield 'conditions and loops' => ['{% if v %}{% for i in [1, 2] %}{{ i }}{% else %}-{% endfor %}{% endif %}', '12', '12'];
+    }
+
+    #[Test]
+    #[DataProvider('constructsInOtherFormats')]
+    public function everyConstructEscapesForItsFormat(string $template, string $text, string $feed): void
+    {
+        foreach ([[FormatType::Text, $text], [FormatType::Markdown, $text], [FormatType::Rss, $feed], [FormatType::Atom, $feed]] as [$format, $output]) {
+            $engine = $this->engine(['main' => $template, 'p' => '({{ v }})', 'box' => '{{ label }}: {% slot default %}none{% endslot %}'], $format);
+            $engine->addComponentTemplate('box', 'box');
+
+            self::assertSame($output, $engine->render('main', ['v' => '<b> & "x"', 'name' => 'p'])->output, $format->value);
+        }
+    }
+
+    #[Test]
+    public function aJsonValueOfAnIncludeAtRunTimeStaysOneValue(): void
+    {
+        self::assertSame('{"p": "<b> & \\"x\\""}', $this->render('{"p": {% include name %}}', ['name' => 'p', 'v' => '<b> & "x"'], ['p' => '{{ v }}'], FormatType::Json));
+    }
+
     // ── Sandbox ───────────────────────────────────────────────────────
 
     #[Test]
@@ -122,6 +152,15 @@ final class FormatsSandboxCacheTest extends EngineTestCase
         $this->expectExceptionCode(7032);
 
         iterator_to_array($engine->stream('bad', ['x' => '<i>']), false);
+    }
+
+    #[Test]
+    public function theSandboxStreamsInChunksOfTheGivenSize(): void
+    {
+        $engine = $this->engine(['t' => 'ab{{ x }}e', 'nothing' => '{{ missing }}'], options: self::sandbox());
+
+        self::assertSame(['ab', 'cd', 'e'], iterator_to_array($engine->stream('t', ['x' => 'cd'], 2), false));
+        self::assertSame('', implode('', iterator_to_array($engine->stream('nothing'), false)));
     }
 
     #[Test]
