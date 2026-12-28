@@ -9,6 +9,7 @@ use KaririCode\Template\Core\AST\Node\TextNode;
 use KaririCode\Template\Core\AST\Node\VariableNode;
 use KaririCode\Template\Core\Compiler\Optimizer\ConstantFoldingOptimizer;
 use KaririCode\Template\Core\Compiler\Optimizer\DeadCodeOptimizer;
+use KaririCode\Template\Core\Compiler\Optimizer\NumericExpression;
 use KaririCode\Template\Core\Compiler\Optimizer\StaticIncludeOptimizer;
 use KaririCode\Template\Core\Compiler\Optimizer\WhitespaceOptimizer;
 use KaririCode\Template\Core\Parser\TemplateParser;
@@ -18,6 +19,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(ConstantFoldingOptimizer::class)]
+#[CoversClass(NumericExpression::class)]
 #[CoversClass(DeadCodeOptimizer::class)]
 #[CoversClass(WhitespaceOptimizer::class)]
 #[CoversClass(StaticIncludeOptimizer::class)]

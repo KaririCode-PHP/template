@@ -4,9 +4,17 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Tests\Integration;
 
+use KaririCode\Template\Core\Component\ComponentRegistry;
+use KaririCode\Template\Core\Context\TemplateContext;
 use KaririCode\Template\Core\EngineOptions;
+use KaririCode\Template\Core\Extension\ExtensionRegistry;
+use KaririCode\Template\Core\Renderer\SandboxRenderer;
+use KaririCode\Template\Core\Renderer\StreamRenderer;
+use KaririCode\Template\Core\Renderer\SyncRenderer;
+use KaririCode\Template\Enum\FormatType;
 use KaririCode\Template\Enum\RenderMode;
 use KaririCode\Template\Exception\CompiledFileException;
+use KaririCode\Template\ValueObject\CompilationResult;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
@@ -67,6 +75,25 @@ final class CompiledDirectoryTest extends EngineTestCase
 
         self::assertSame($level, ob_get_level());
         self::assertSame([], glob($this->directory . '/*'));
+    }
+
+    #[Test]
+    public function choosingADirectoryLeavesTheOriginalAsItWas(): void
+    {
+        $extensions = new ExtensionRegistry();
+        $components = new ComponentRegistry();
+        $compiled   = new CompilationResult(compiledCode: "<?php\necho 'x';", sourceHash: '', format: FormatType::Html);
+
+        foreach ([new SyncRenderer($extensions, $components), new StreamRenderer($extensions, $components), new SandboxRenderer($extensions, $components)] as $renderer) {
+            $inDirectory = $renderer->withCompiledDirectory($this->directory);
+
+            self::assertSame('x', $renderer->render($compiled, TemplateContext::of([]))->output);
+            self::assertSame([], glob($this->directory . '/*'));
+            self::assertSame('x', $inDirectory->render($compiled, TemplateContext::of([]))->output);
+            self::assertCount(1, glob($this->directory . '/*') ?: []);
+
+            array_map(unlink(...), glob($this->directory . '/*') ?: []);
+        }
     }
 
     #[Test]
