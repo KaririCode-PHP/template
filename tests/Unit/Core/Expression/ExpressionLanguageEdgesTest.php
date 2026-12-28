@@ -134,6 +134,25 @@ final class ExpressionLanguageEdgesTest extends TestCase
         self::assertSame('v', self::evaluate('forms', ['forms' => 'v'], ['forms.input' => $echo]));
     }
 
+    #[Test]
+    public function aNumberTestReadsItsSubjectOnce(): void
+    {
+        $counter = new class {
+            public int $reads = 0;
+
+            public function next(): int
+            {
+                return ++$this->reads;
+            }
+        };
+
+        self::assertTrue(self::evaluate('counter.next() is number', ['counter' => $counter]));
+        self::assertFalse(self::evaluate('counter.next() is not number', ['counter' => $counter]));
+        self::assertTrue(self::evaluate('1.5 is number'));
+        self::assertFalse(self::evaluate('"1" is number'));
+        self::assertSame(2, $counter->reads);
+    }
+
     /** @return iterable<string, array{0: string, 1: string}> */
     public static function malformed(): iterable
     {

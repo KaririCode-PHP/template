@@ -19,6 +19,8 @@ All notable changes to this package are documented here. Format based on
   evaluator during compilation, no longer with `eval()`. Results are the same.
   A number with spaces around its point, as in `(1 . 5) * 2`, is no longer
   read as two texts to join: it now gives what it gives without `optimize`.
+- `is number` reads its value once. It used to write it twice into the compiled
+  PHP, so about 20 of these tests in one chain exhausted the memory.
 - `composer.lock` moves to league/commonmark 2.12.0, which fixes
   GHSA-5gh6-chcf-gvwv. The `markdown` filter does not load the Embed extension
   that the advisory names; an application that does should update the package.

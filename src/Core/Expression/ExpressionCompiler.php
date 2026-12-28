@@ -63,6 +63,8 @@ final class ExpressionCompiler
         . ' ? in_array($needle, $haystack) : (is_string($haystack) ? str_contains($haystack, (string) $needle)'
         . ' : ($haystack instanceof \Traversable && in_array($needle, iterator_to_array($haystack, false)))))';
 
+    private const string NUMBER_HELPER = '(static fn(mixed $v): bool => is_int($v) || is_float($v))';
+
     private const string EMPTY_HELPER = '(static fn(mixed $v): bool => $v === null || $v === \'\''
         . ' || $v === false || $v === [] || ($v instanceof \Countable && count($v) === 0))';
 
@@ -637,7 +639,7 @@ final class ExpressionCompiler
             'odd'          => "(((int) {$subject}) % 2 !== 0)",
             'iterable'     => "is_iterable({$subject})",
             'string'       => "is_string({$subject})",
-            'number'       => "(is_int({$subject}) || is_float({$subject}))",
+            'number'       => self::NUMBER_HELPER . "({$subject})",
             'divisible by' => "(((int) {$subject}) % ((int) {$argument}) === 0)",
             'same as'      => "({$subject} === {$argument})",
             default        => throw SyntaxException::testUnknown(expression: $this->source, line: $this->line),
