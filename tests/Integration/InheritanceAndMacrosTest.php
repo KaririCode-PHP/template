@@ -8,6 +8,7 @@ use KaririCode\Template\Core\Compiler\TemplateCompiler;
 use KaririCode\Template\Exception\CompilationException;
 use KaririCode\Template\Exception\TemplateNotFoundException;
 use KaririCode\Template\ValueObject\TemplateSource;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 
 final class InheritanceAndMacrosTest extends EngineTestCase
@@ -76,6 +77,7 @@ final class InheritanceAndMacrosTest extends EngineTestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function circularInheritanceIsDetected(): void
     {
         $this->expectException(CompilationException::class);

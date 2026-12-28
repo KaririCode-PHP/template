@@ -14,7 +14,7 @@ mergeable only when `composer check` passes.
 composer install     # the runtime, from composer.lock
 kcode init           # the toolchain pinned in devkit.php, into .kcode/ (ADR-010)
 composer check       # cs-check, phpstan, psalm, complexity, the three suites, mutation
-composer security    # validate, audit of both locks, secret scan
+composer security    # validate, audit of both locks, secret scan, fail-closed tests
 ```
 
 | Gate | Command | Must report |
@@ -26,7 +26,8 @@ composer security    # validate, audit of both locks, secret scan
 | PER Coding Style | `composer cs-check` | 0 files to fix |
 | Complexity (§13) | `composer complexity` | cyclomatic ≤ 10, nesting ≤ 3, parameters ≤ 4; `tools/complexity-baseline.json` may only shrink |
 | Mutation testing | `composer mutation` | MSI ≥ 80 and covered MSI ≥ 80 |
-| Core\Security | `composer security` | valid manifest, no advisories in either lock, no secrets |
+| Core\Security | `composer security` | valid manifest, no advisories in either lock, no secrets, the fail-closed tests pass |
+| Fail-closed tests: faults and hostile input in a security path end in a refusal | `kcode test --group=fail-closed` | OK, at least one test |
 | SBOM | `composer sbom` | CycloneDX 1.5 written to `sbom.cdx.json` |
 
 ## Code rules (enforced by the conformance suite)

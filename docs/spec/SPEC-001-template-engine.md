@@ -245,7 +245,7 @@ discovery are composed by the application (`addFilter()`, `ContextSchema`, `addC
 | PER Coding Style | `composer cs-check` |
 | Complexity: cyclomatic ≤ 10, nesting ≤ 3, parameters ≤ 4 | `composer complexity` |
 | Mutation testing, MSI ≥ 80 | `composer mutation` |
-| Security: manifest, audit of both locks, secret scan | `composer security` |
+| Security: manifest, audit of both locks, secret scan, fail-closed tests | `composer security` |
 | SBOM (CycloneDX 1.5) | `composer sbom` |
 
 The tools come from `devkit.php` through KaririCode Devkit (ADR-010).

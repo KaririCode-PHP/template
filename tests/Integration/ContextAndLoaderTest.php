@@ -14,6 +14,7 @@ use KaririCode\Template\Exception\RenderException;
 use KaririCode\Template\Exception\TemplateNotFoundException;
 use KaririCode\Template\Core\Loader\FileLoader;
 use KaririCode\Template\ValueObject\SafeString;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 
 final class ContextAndLoaderTest extends EngineTestCase
@@ -52,6 +53,7 @@ final class ContextAndLoaderTest extends EngineTestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function fileLoaderRejectsTraversal(): void
     {
         $this->expectException(InvalidTemplateNameException::class);

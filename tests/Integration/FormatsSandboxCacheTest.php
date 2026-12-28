@@ -9,10 +9,12 @@ use KaririCode\Template\Core\TemplateEngine;
 use KaririCode\Template\Enum\CacheStrategy;
 use KaririCode\Template\Enum\FormatType;
 use KaririCode\Template\Enum\RenderMode;
+use KaririCode\Template\Exception\RenderException;
 use KaririCode\Template\Exception\SecurityException;
 use KaririCode\Template\Core\Loader\ArrayLoader;
 use KaririCode\Template\Core\Security\DefaultSecurityPolicy;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 
 final class FormatsSandboxCacheTest extends EngineTestCase
@@ -85,6 +87,7 @@ final class FormatsSandboxCacheTest extends EngineTestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('sandboxViolations')]
     public function sandboxRejectsDisallowedConstructsBeforeExecution(string $template, int $code): void
     {
@@ -97,6 +100,7 @@ final class FormatsSandboxCacheTest extends EngineTestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function sandboxAlsoGuardsStreaming(): void
     {
         $engine = $this->engine(['bad' => '{{ x|raw }}'], options: self::sandbox());
@@ -108,6 +112,7 @@ final class FormatsSandboxCacheTest extends EngineTestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function sandboxNeverUsesGetterFallback(): void
     {
         $engine = $this->engine(['t' => '[{{ u.secret }}]'], options: self::sandbox(new DefaultSecurityPolicy(allowedMethods: ['getSecret'])));
@@ -119,6 +124,37 @@ final class FormatsSandboxCacheTest extends EngineTestCase
         };
 
         self::assertSame('[]', $engine->render('t', ['u' => $user])->output);
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function aRefusedTemplateRunsNothing(): void
+    {
+        $calls  = 0;
+        $engine = $this->engine(['bad' => '{{ probe() }}{{ x|raw }}'], options: self::sandbox(new DefaultSecurityPolicy(allowedFunctions: ['probe'])));
+        $engine->addFunction('probe', static function () use (&$calls): string {
+            return (string) ++$calls;
+        });
+
+        try {
+            $engine->render('bad', ['x' => '<i>']);
+            self::fail('The template rendered.');
+        } catch (SecurityException $exception) {
+            self::assertSame([7032, 'raw', 0], [$exception->getCode(), $exception->subject, $calls]);
+        }
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function theSandboxHasNoIncludesEvenWhenAPolicyAllowsTheTag(): void
+    {
+        $policy = new DefaultSecurityPolicy(allowedTags: [...DefaultSecurityPolicy::TAGS, 'include']);
+        $engine = $this->engine(['page' => '{% include name %}', 'part' => 'secret'], options: self::sandbox($policy));
+
+        $this->expectException(RenderException::class);
+        $this->expectExceptionCode(7023);
+
+        $engine->render('page', ['name' => 'part']);
     }
 
     #[Test]

@@ -18,7 +18,7 @@ use KaririCode\Template\ValueObject\CompilationResult;
  * Methods:   none — templates read data, they do not call into objects.
  *
  * Constructor arguments replace the defaults, e.g. to allow `raw` for a
- * trusted editor role: `new DefaultSecurityPolicy(filters: [...DefaultSecurityPolicy::FILTERS, 'raw'])`.
+ * trusted editor role: `new DefaultSecurityPolicy(allowedFilters: [...DefaultSecurityPolicy::FILTERS, 'raw'])`.
  *
  * Preconditions: allow-lists name tags, filters, functions and methods exactly as the
  * compiler records them.

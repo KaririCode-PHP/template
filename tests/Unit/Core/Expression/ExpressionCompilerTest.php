@@ -11,6 +11,7 @@ use KaririCode\Template\Core\Extension\CoreExtension;
 use KaririCode\Template\Core\Extension\ExtensionRegistry;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -99,6 +100,7 @@ final class ExpressionCompilerTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('injectionAttempts')]
     public function rawPhpIsNotPartOfTheLanguage(string $expression): void
     {
@@ -108,6 +110,7 @@ final class ExpressionCompilerTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function unknownFunctionsFailAtCompileTime(): void
     {
         $registry = new ExtensionRegistry();
@@ -120,6 +123,7 @@ final class ExpressionCompilerTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function unknownFiltersFailAtCompileTime(): void
     {
         $registry = new ExtensionRegistry();

@@ -28,6 +28,8 @@ All notable changes to this package are documented here. Format based on
 
 ### Changed
 
+- Tests that expect a refusal form the group `fail-closed`, which
+  `composer security` runs.
 - Adopt signed KaririCode DevKit 1.14.0 and its first-party cognitive complexity rule
   (Specification 4.10.1, §13, E-099), replacing the abandoned dependency without
   changing the remaining locked tools or existing quality thresholds. No runtime

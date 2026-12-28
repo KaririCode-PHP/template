@@ -71,6 +71,9 @@ reasoning. Requirement texts:
 | V16.2.5 sensitive data in logs | 2 | render logs record template name, format, timing, memory and the cache flag; events carry context keys, never values | — | `IntegrationsTest` |
 | V16.5.1 generic error messages | 2 | messages name the failure, line and template, never the rejected identifier or render data (E-047); the identifier goes to `$subject` | answer clients without exception messages | `ErrorCodesTest` |
 
+The tests of the group `fail-closed` inject faults and hostile input into these controls and expect a
+refusal: `kcode test --group=fail-closed`, part of `composer security`.
+
 ## Hardening checklist for applications
 
 - Render user-authored templates only with `RenderMode::Sandbox` and the narrowest `DefaultSecurityPolicy` that works.

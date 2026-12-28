@@ -26,6 +26,7 @@ use KaririCode\Template\Exception\TmCode;
 use KaririCode\Template\Exception\TokenizationException;
 use KaririCode\Template\Exception\UnsupportedFormatException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -95,6 +96,7 @@ final class ErrorCodesTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function rejectedValuesStayOutOfMessages(): void
     {
         foreach (self::allFactories() as $name => [$exception, $value]) {

@@ -17,6 +17,7 @@ use KaririCode\Template\ValueObject\TemplateName;
 use KaririCode\Template\ValueObject\TemplateSource;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -109,6 +110,7 @@ final class TemplateCompilerTest extends TestCase
 
     /** @param array<string, string> $templates */
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('cycles')]
     public function cyclesAreReportedWithTheirChain(array $templates, string $chain): void
     {
@@ -123,6 +125,7 @@ final class TemplateCompilerTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function inheritanceStopsAtSixteenLevels(): void
     {
         $templates = ['t15' => 'end'];

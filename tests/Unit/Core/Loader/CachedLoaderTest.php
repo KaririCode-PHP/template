@@ -9,6 +9,7 @@ use KaririCode\Template\Core\Loader\ArrayLoader;
 use KaririCode\Template\Core\Loader\CachedLoader;
 use KaririCode\Template\ValueObject\TemplateName;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\SimpleCache\CacheInterface;
@@ -131,6 +132,7 @@ final class CachedLoaderTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function foreignOrDamagedEntriesAreIgnored(): void
     {
         $pool   = new ArrayPool();
@@ -139,6 +141,21 @@ final class CachedLoaderTest extends TestCase
 
         foreach (array_keys($pool->items) as $key) {
             $pool->items[$key] = new \ArrayObject(['injected']);
+        }
+
+        self::assertSame('real', $loader->load(TemplateName::of('a'))->content);
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function aSourceInjectedIntoTheCacheIsNotServed(): void
+    {
+        $pool   = new ArrayPool();
+        $loader = new CachedLoader(new ArrayLoader(['a' => 'real']), $pool);
+        $loader->load(TemplateName::of('a'));
+
+        foreach (array_keys($pool->items) as $key) {
+            $pool->items[$key] = ['{!! injected !!}', 'html', ''];
         }
 
         self::assertSame('real', $loader->load(TemplateName::of('a'))->content);

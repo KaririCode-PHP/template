@@ -9,9 +9,11 @@ use KaririCode\Template\Core\Context\TemplateContext;
 use KaririCode\Template\Contract\Component;
 use KaririCode\Template\Exception\CompilationException;
 use KaririCode\Template\Exception\ComponentException;
+use KaririCode\Template\Exception\InvalidTemplateNameException;
 use KaririCode\Template\Exception\TmCode;
 use KaririCode\Template\Exception\RenderException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 
 final class IncludeAndComponentTest extends EngineTestCase
@@ -50,12 +52,37 @@ final class IncludeAndComponentTest extends EngineTestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function recursiveIncludesAreStopped(): void
     {
         $this->expectException(RenderException::class);
         $this->expectExceptionCode(7022);
 
         $this->engine(['loop' => '{% include "loop" %}'])->render('loop');
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function includesOfAnyName(): iterable
+    {
+        yield 'include' => ['{% include name %}'];
+        yield 'include that may be missing' => ['{% include name ignore missing %}'];
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('includesOfAnyName')]
+    public function anIncludedNameFromAValueCannotLeaveTheLoader(string $template): void
+    {
+        $engine = $this->engine(['page' => $template]);
+
+        foreach (['../../etc/passwd', '/etc/passwd', 'a/../../b', '..\\secret', "page\0.txt"] as $name) {
+            try {
+                $engine->render('page', ['name' => $name]);
+                self::fail("Included: {$name}");
+            } catch (InvalidTemplateNameException $exception) {
+                self::assertSame([7002, $name], [$exception->getCode(), $exception->subject]);
+            }
+        }
     }
 
     /** @return iterable<string, array{0: array<string, string>, 1: string}> templates, the construct named */
@@ -70,6 +97,7 @@ final class IncludeAndComponentTest extends EngineTestCase
 
     /** @param array<string, string> $templates */
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('markupOutsideText')]
     public function markupCompiledElsewhereMustLandInText(array $templates, string $construct): void
     {

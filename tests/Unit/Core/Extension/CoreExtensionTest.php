@@ -8,6 +8,7 @@ use KaririCode\Template\Core\Extension\CoreExtension;
 use KaririCode\Template\ValueObject\SafeString;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -83,6 +84,7 @@ final class CoreExtensionTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function markdownNeverPassesRawHtmlThrough(): void
     {
         $html = (string) self::filter('markdown', "**bold**\n<script>x</script>");

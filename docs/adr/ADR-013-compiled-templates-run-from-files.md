@@ -67,7 +67,9 @@ that user first (CWE-377, CWE-379).
 
 - `src/` has no `eval()`. A stack trace names a real file and line.
 - A template compiles to opcodes once for each compilation, not on each
-  render, and OPcache can hold the file.
+  render, and OPcache can hold the file. The lane of ADR-012 went from
+  117,215,486 to 69,149,666 instructions per steady pass with OPcache and from
+  106,145,880 to 52,208,713 with JIT (`kcode perf:cachegrind`, PHP 8.4.28).
 
 ### Negative
 

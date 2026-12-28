@@ -6,7 +6,9 @@ namespace KaririCode\Template\Tests\Integration;
 
 use KaririCode\Template\Exception\CompilationException;
 use KaririCode\Template\Exception\TmCode;
+use KaririCode\Template\ValueObject\SafeString;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 
 final class EscapingTest extends EngineTestCase
@@ -49,6 +51,31 @@ final class EscapingTest extends EngineTestCase
         self::assertSame($expected, $this->render($template, ['v' => $value]));
     }
 
+    /** @return iterable<string, array{string}> */
+    public static function hostileUrls(): iterable
+    {
+        yield 'javascript'                     => ['javascript:alert(1)'];
+        yield 'mixed case'                     => ['JaVaScRiPt:alert(1)'];
+        yield 'space before'                   => [' javascript:alert(1)'];
+        yield 'tab inside'                     => ["java\tscript:alert(1)"];
+        yield 'line break inside'              => ["java\nscript:alert(1)"];
+        yield 'control character before'       => ["\x01javascript:alert(1)"];
+        yield 'data'                           => ['data:text/html,<script>alert(1)</script>'];
+        yield 'vbscript'                       => ['vbscript:msgbox(1)'];
+        yield 'file'                           => ['file:///etc/passwd'];
+        yield 'scheme no browser knows'        => ['x-app:open'];
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('hostileUrls')]
+    public function aUrlWithASchemeOutsideTheListIsLeftOut(string $url): void
+    {
+        self::assertSame('<a href="">', $this->render('<a href="{{ v }}">', ['v' => $url]));
+        self::assertSame('<a href="">', $this->render('<a href="{{ v }}">', ['v' => new SafeString($url)]));
+        self::assertSame('<form action="">', $this->render('<form action="{{ v }}">', ['v' => $url]));
+    }
+
     /** @return iterable<string, array{0: string, 1: string}> template, enclosure named in the message */
     public static function javaScriptLiterals(): iterable
     {
@@ -63,6 +90,7 @@ final class EscapingTest extends EngineTestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('javaScriptLiterals')]
     public function anOutputInsideAJavaScriptLiteralFailsCompilation(string $template, string $enclosure): void
     {
@@ -101,6 +129,7 @@ final class EscapingTest extends EngineTestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function templateCodeInjectionIsImpossible(): void
     {
         foreach (['{{ system("id") }}', '{{ `id` }}', '{{ a; phpinfo() }}', '{{ constant("PHP_VERSION") }}'] as $template) {
@@ -114,6 +143,7 @@ final class EscapingTest extends EngineTestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function contextValuesAreNeverEvaluated(): void
     {
         self::assertSame('{{ 7 * 7 }}', $this->render('{{ v }}', ['v' => '{{ 7 * 7 }}']));
