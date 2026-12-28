@@ -24,8 +24,13 @@ use KaririCode\Template\Exception\CompilationException;
  * for text, so outside text or a comment it fails compilation (TM_7071);
  * static includes are inlined and follow the context.
  *
- * Preconditions: each branch of a conditional should keep its markup balanced, because
- * contexts are detected over literal text in document order (ADR-005).
+ * Each branch of a condition, and the body of a loop, is read from the place where the
+ * construct stands. Where literal text of a part may or may not have written the start of a
+ * URL, the compiled code keeps a flag and checks the scheme of a value only while the flag
+ * says so.
+ *
+ * Preconditions: the parts of a conditional or loop end at the same place of the markup;
+ * where they do not, what follows is escaped for one of the places (ADR-005).
  *
  * Thread-safety: mutable during generate(); use one instance per compilation.
  *
@@ -60,7 +65,13 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
     private EscapeContextDetector $detector;
     private readonly EscaperService $escaper;
 
-    /** @var list<EscapeContextDetector> the markup around each isolated body being compiled */
+    /** The variable of the compiled code that tells whether the URL value being written is still at its start; null while the compiler knows. */
+    private ?string $startFlag = null;
+
+    /** @var list<array{before: EscapeContextDetector, ends: list<EscapeContextDetector>}> the alternatives being compiled, innermost last */
+    private array $alternatives = [];
+
+    /** @var list<array{EscapeContextDetector, string|null, list<array{before: EscapeContextDetector, ends: list<EscapeContextDetector>}>}> the markup around each isolated body being compiled */
     private array $suspended = [];
 
     public function __construct(?ExtensionRegistry $extensions = null)
@@ -74,19 +85,84 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
     protected function beginDocument(): void
     {
         $this->detector->reset();
+        $this->startFlag    = null;
+        $this->alternatives = [];
+        $this->suspended    = [];
     }
 
     #[\Override]
     protected function enterIsolatedMarkup(): void
     {
-        $this->suspended[] = clone $this->detector;
+        $this->enterCapture();
         $this->detector->reset();
     }
 
     #[\Override]
     protected function leaveIsolatedMarkup(): void
     {
-        $this->detector = array_pop($this->suspended) ?? $this->detector;
+        $this->leaveCapture();
+    }
+
+    #[\Override]
+    protected function enterCapture(): void
+    {
+        $this->suspended[]  = [clone $this->detector, $this->startFlag, $this->alternatives];
+        $this->startFlag    = null;
+        $this->alternatives = [];
+
+        if ($this->detector->urlStart() === null) {
+            $this->detector->assumeUrlStart(true);
+        }
+    }
+
+    #[\Override]
+    protected function leaveCapture(): void
+    {
+        [$this->detector, $this->startFlag, $this->alternatives] = array_pop($this->suspended) ?? [$this->detector, null, []];
+    }
+
+    #[\Override]
+    protected function openAlternatives(): void
+    {
+        if ($this->startFlag === null && $this->detector->urlStart() === true) {
+            $this->startFlag = $this->tmp('start');
+            $this->line("{$this->startFlag} = true;");
+        }
+
+        $this->alternatives[] = ['before' => clone $this->detector, 'ends' => []];
+    }
+
+    #[\Override]
+    protected function enterAlternative(bool $repeats): void
+    {
+        $this->detector = clone $this->alternatives[array_key_last($this->alternatives) ?? 0]['before'];
+
+        if ($repeats && $this->startFlag !== null && $this->detector->urlStart() === true) {
+            $this->detector->assumeUrlStart(null);
+        }
+    }
+
+    #[\Override]
+    protected function leaveAlternative(): void
+    {
+        $open = array_pop($this->alternatives) ?? ['before' => $this->detector, 'ends' => []];
+
+        $this->alternatives[] = ['before' => $open['before'], 'ends' => [...$open['ends'], $this->detector]];
+    }
+
+    #[\Override]
+    protected function closeAlternatives(bool $always): void
+    {
+        $closed = array_pop($this->alternatives) ?? ['before' => $this->detector, 'ends' => []];
+        $ends   = $always ? $closed['ends'] : [...$closed['ends'], $closed['before']];
+
+        $this->detector = $ends === [] ? $closed['before'] : EscapeContextDetector::afterOneOf($closed['before'], $ends);
+
+        if ($this->detector->urlStart() !== null) {
+            $this->startFlag = $this->alternatives === [] ? null : $this->startFlag;
+        } elseif ($this->startFlag === null) {
+            $this->detector->assumeUrlStart(true);
+        }
     }
 
     /**
@@ -111,8 +187,20 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
     #[\Override]
     protected function emitText(string $text): void
     {
+        $before = $this->detector->urlStart();
         $this->detector->process($text);
         $this->line('echo ' . var_export($text, true) . ';');
+        $start = $this->detector->urlStart();
+
+        if ($this->startFlag === null || $start === null || $start === $before) {
+            return;
+        }
+
+        if ($this->alternatives === []) {
+            $this->startFlag = null;
+        } else {
+            $this->line("{$this->startFlag} = " . var_export($start, true) . ';');
+        }
     }
 
     #[\Override]
@@ -128,9 +216,21 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
             };
         }
 
-        $this->line($escape === EscapeStrategy::None
-            ? "echo {$value};"
-            : 'echo ' . $this->escaper->phpEscapeExpression($value, $this->detector->currentContext()) . ';');
+        $this->line('echo ' . ($escape === EscapeStrategy::None ? $value : $this->escaped($value)) . ';');
         $this->detector->markValueEmitted();
+    }
+
+    private function escaped(string $value): string
+    {
+        $context = $this->detector->currentContext();
+        $escaped = $this->escaper->phpEscapeExpression($value, $context);
+
+        if ($this->detector->urlStart() !== null) {
+            return $escaped;
+        }
+
+        $rest = $context === HtmlContext::Url ? HtmlContext::Attribute : HtmlContext::AttrUnquoted;
+
+        return "(({$this->startFlag} ?? true) ? {$escaped} : {$this->escaper->phpEscapeExpression($value, $rest)})";
     }
 }

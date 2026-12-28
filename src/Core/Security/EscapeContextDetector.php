@@ -27,8 +27,12 @@ use KaririCode\Template\Enum\HtmlContext;
  * javaScriptEnclosure() reports an output that would sit inside a JavaScript
  * string, template literal or regular expression.
  *
- * Preconditions: literal text is fed in document order, and markValueEmitted() is called
- * after each output.
+ * Where the render writes at most one of several parts (the branches of a condition), a
+ * clone of the detector reads each part from the same place, and afterOneOf() says where
+ * the markup goes on.
+ *
+ * Preconditions: literal text is fed in the order it is written, and markValueEmitted() is
+ * called after each output.
  *
  * Thread-safety: mutable; one instance per template being compiled.
  *
@@ -73,7 +77,9 @@ final class EscapeContextDetector
     private string $quote = '';
     private string $attribute = '';
     private string $rawTextTag = '';
-    private bool $valueStart = false;
+
+    /** Whether an output would be at the start of the attribute value; null when only the render can tell. */
+    private ?bool $valueStart = false;
 
     /** The `type` of the `<script>` tag being read; null once an output wrote part of it. */
     private ?string $scriptType = '';
@@ -96,10 +102,82 @@ final class EscapeContextDetector
     public function currentContext(): HtmlContext
     {
         return match (true) {
-            $this->context === HtmlContext::Url && !$this->valueStart         => HtmlContext::Attribute,
-            $this->context === HtmlContext::UrlUnquoted && !$this->valueStart => HtmlContext::AttrUnquoted,
-            default                                                           => $this->context,
+            $this->context === HtmlContext::Url && $this->valueStart === false         => HtmlContext::Attribute,
+            $this->context === HtmlContext::UrlUnquoted && $this->valueStart === false => HtmlContext::AttrUnquoted,
+            default                                                                    => $this->context,
         };
+    }
+
+    /** Whether an output here is at the start of a URL value: null when only the render can tell, false outside URLs. */
+    public function urlStart(): ?bool
+    {
+        return in_array($this->context, [HtmlContext::Url, HtmlContext::UrlUnquoted], true) ? $this->valueStart : false;
+    }
+
+    /** From here on $start holds: true, or null when only the render can tell. */
+    public function assumeUrlStart(?bool $start): void
+    {
+        $this->valueStart = $start;
+    }
+
+    /**
+     * Where the markup goes on after parts of which the render writes one. The parts of a balanced template
+     * end at the same place; some may have written the start of the attribute value and others not, and then
+     * urlStart() is null. Where they end at different places, an event handler or a URL counts before a plain
+     * attribute, and among equals the last part that moved on from $before.
+     *
+     * @param non-empty-list<self> $ends the detector after each part; $before itself where none may be written
+     */
+    public static function afterOneOf(self $before, array $ends): self
+    {
+        $last = $ends[0];
+
+        foreach ($ends as $end) {
+            $moved = $end->place() !== $before->place() || $end->javaScript != $before->javaScript;
+
+            if ($end->caution() > $last->caution() || ($moved && $end->caution() === $last->caution())) {
+                $last = $end;
+            }
+        }
+
+        $here  = array_values(array_filter($ends, static fn(self $end): bool => $end->place() === $last->place()));
+        $start = $here[0]->valueStart;
+        $next  = clone $last;
+
+        $next->valueStart = array_all($here, static fn(self $end): bool => $end->valueStart === $start) ? $start : null;
+        $next->scriptType = array_all($here, static fn(self $end): bool => $end->scriptType === $last->scriptType) ? $last->scriptType : null;
+
+        return $next;
+    }
+
+    /** @return list<mixed> the position in the markup, as far as the escaping of an output depends on it */
+    private function place(): array
+    {
+        return [
+            $this->context,
+            $this->state === 'beforeValue' ? 'unquoted' : $this->state,
+            $this->state === 'value' ? $this->quote : '',
+            $this->isInAttribute() ? strtolower($this->attribute) : '',
+            $this->rawTextTag,
+            $this->scriptIsCode,
+        ];
+    }
+
+    /** Which rule wins where parts end in different attributes: the higher one is the safer guess. */
+    private function caution(): int
+    {
+        return match ($this->isInAttribute() ? $this->attributeContext(strtolower($this->attribute), '"') : HtmlContext::Text) {
+            HtmlContext::EventHandler => 4,
+            HtmlContext::Url          => 3,
+            HtmlContext::SrcDoc       => 2,
+            HtmlContext::Style        => 1,
+            default                   => 0,
+        };
+    }
+
+    private function isInAttribute(): bool
+    {
+        return in_array($this->state, ['name', 'afterName', 'beforeValue', 'value', 'unquoted'], true);
     }
 
     /**
@@ -143,6 +221,7 @@ final class EscapeContextDetector
         $this->quote      = '';
         $this->attribute  = '';
         $this->rawTextTag = '';
+        $this->valueStart = false;
     }
 
     public function process(string $text): void

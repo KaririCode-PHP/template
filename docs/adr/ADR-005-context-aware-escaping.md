@@ -56,6 +56,11 @@ Rules:
   refused like a scheme outside the list: the output before it may have written
   `javascript`. A scheme split anywhere else leaves the colon in a part that starts with a
   letter, which the allow-list refuses.
+- **Text of a branch counts only when it is written.** Each branch of a condition, the
+  body of a loop and its `else` are read from the place where the construct stands, not
+  one after the other. Where only the render can tell whether a branch wrote the start
+  of the URL, the compiled code remembers it, and the next value is checked while the
+  start is missing.
 - **An attribute value is decoded before it is read again.** The HTML parser decodes
   `on*` values before the script engine runs them and `srcdoc` values before they are
   parsed as a document, so a JavaScript literal or escaped text alone would come back
@@ -100,16 +105,15 @@ Rules:
 - The detector sees only literal template text. Dynamic tag or attribute *names*
   (`<{{ tag }}>`, `<div {{ attr }}="…">`) and markup emitted by `{!! !!}` are not
   analysed; such output is treated with the context of the surrounding literal text.
-- Branches are followed in document order: markup that opens a context in one
-  `{% if %}` branch and closes it in another can mislead the detector. Keep each
-  branch's markup balanced.
+- The branches of a condition, and the body and the `else` of a loop, should end at the
+  same place of the markup. Where they do not, what follows is escaped for one of the
+  places: an event handler or a URL before a plain attribute, as in
+  `<img {% if lazy %}data-src{% else %}src{% endif %}="{{ url }}">`, and otherwise the
+  last branch that moved on. Keep each branch's markup balanced.
 - Literal text can complete a scheme that an output wrote: in
   `href="{{ scheme }}:{{ rest }}"` no value holds the colon, so `javascript` passes.
   Refusing the position would break templates that work today, `{{ scheme }}://{{ host }}`
   among them, so that needs a major version.
-- Literal text in a branch or a loop ends the start of the value, also when it is not
-  written: in `href="{% if host %}https://h{% endif %}{{ path }}"` the path is not checked
-  when the condition is false.
 - An output inside a literal `javascript:` URL gets attribute escaping only. The browser
   decodes character references and percent-encoding before it runs the script, so the value
   can leave a string and run as code. Refusing it needs a major version for the same reason.

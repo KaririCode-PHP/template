@@ -34,9 +34,24 @@ All notable changes to this package are documented here. Format based on
   a condition, a loop or another tag they were resolved, but
   `CompilationResult::$usedTags` did not name them, so a template in the sandbox
   could call the macros of every template that the loader reaches.
+- A URL value inside or after a condition or a loop is checked where it starts the
+  URL. In `href="{% if user %}/profile{% else %}{{ url }}{% endif %}"` the text of the
+  first branch counted as written for the second, so a `javascript:` URL became a
+  working link; the same held for `elseif`, for the `else` of a loop, and for a value
+  after a branch or loop that wrote nothing. **Update soon if a template prints a URL
+  this way.** Each branch is now read from the place where the condition stands, and a
+  value after a branch that did write text keeps a colon, as in `/item:5`. Where a
+  condition chooses the attribute, as in
+  `<img {% if lazy %}data-src{% else %}src{% endif %}="{{ url }}">`, the value is
+  checked as a URL, so a `data:` image is left out there too.
+- An output that a branch leaves inside a JavaScript string fails to compile
+  (`TM_7070`) also when an earlier branch closed the string, and so does one in a
+  script whose `type` depends on a condition.
 - A value that starts with `:` is left out at the start of a URL attribute. Two
   outputs side by side, as in `href="{{ a }}{{ b }}"`, could join `javascript` and
-  `:alert(1)` into a working link.
+  `:alert(1)` into a working link. **A port printed after its host is left out too**:
+  with `href="{{ host }}{{ port }}"` and a port of `:8080`, join both in PHP and print
+  one value.
 - A hash with an array as computed key, such as `{([1]): 2}`, fails the render with
   `RenderException` (7020). It ended the PHP process with an error that no `catch`
   receives.
@@ -75,8 +90,8 @@ All notable changes to this package are documented here. Format based on
   production render who must own the directory of the compiled templates.
 - SECURITY.md and the README say that a sandboxed template can crash PHP below
   `memory_limit`, so untrusted templates need a process of their own, and name the
-  positions in a URL that the engine does not check: a literal colon after an output, a
-  value after a branch or a loop, and an output inside a literal `javascript:` URL.
+  positions in a URL that the engine does not check: a literal colon after an output,
+  and an output inside a literal `javascript:` URL.
 
 ## [5.2.0] — 2026-12-22
 

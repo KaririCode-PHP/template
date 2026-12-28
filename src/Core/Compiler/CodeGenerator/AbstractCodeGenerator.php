@@ -193,6 +193,24 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     /** Called after it, so the surrounding markup continues where it was. */
     protected function leaveIsolatedMarkup(): void {}
 
+    /** Called before the body of a `{% set %}`, which goes into a variable and not into the markup around it. */
+    protected function enterCapture(): void {}
+
+    /** Called after it. */
+    protected function leaveCapture(): void {}
+
+    /** Called before parts of which the render writes at most one: the branches of a condition, or a loop and its `else`. */
+    protected function openAlternatives(): void {}
+
+    /** Called before each part; a part that $repeats is the body of a loop. */
+    protected function enterAlternative(bool $repeats): void {}
+
+    /** Called after each part. */
+    protected function leaveAlternative(): void {}
+
+    /** Called after the last part: whether one of them is always written. */
+    protected function closeAlternatives(bool $always): void {}
+
     /**
      * Called before markup compiled elsewhere is written here (runtime includes, components, slots).
      *
@@ -254,19 +272,21 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     public function visitIf(IfNode $node): ?Node
     {
         $this->markTag('if');
+        $this->openAlternatives();
 
         foreach ($node->branches as $index => $branch) {
             $condition = $this->expressions->compile($branch['condition'], $node->line);
             $this->line(($index === 0 ? 'if' : '} elseif') . " ({$condition}) {");
-            $this->visitAll($branch['body']);
+            $this->visitAlternative($branch['body']);
         }
 
         if ($node->elseBranch !== null) {
             $this->line('} else {');
-            $this->visitAll($node->elseBranch);
+            $this->visitAlternative($node->elseBranch);
         }
 
         $this->line('}');
+        $this->closeAlternatives(always: $node->elseBranch !== null);
 
         return $node;
     }
@@ -275,9 +295,11 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     public function visitFor(ForNode $node): ?Node
     {
         $this->markTag('for');
+        $this->openAlternatives();
         $loop = $this->openLoop(collection: $node->collection, key: $node->keyVar, value: $node->valueVar, line: $node->line);
-        $this->visitAll($node->body);
+        $this->visitAlternative($node->body, repeats: true);
         $this->closeLoop($loop, $node->elseBody);
+        $this->closeAlternatives(always: $node->elseBody !== null);
 
         return $node;
     }
@@ -295,7 +317,9 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
         }
 
         $this->line('ob_start();');
+        $this->enterCapture();
         $this->visitAll($node->body);
+        $this->leaveCapture();
         $this->line("{$target} = new " . self::safeClass() . '((string) ob_get_clean());');
 
         return $node;
@@ -518,6 +542,14 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
         }
     }
 
+    /** @param list<Node> $nodes a branch of a condition, the body of a loop ($repeats) or its `else` */
+    private function visitAlternative(array $nodes, bool $repeats = false): void
+    {
+        $this->enterAlternative(repeats: $repeats);
+        $this->visitAll($nodes);
+        $this->leaveAlternative();
+    }
+
     /** @param list<\KaririCode\Template\Core\AST\Node\FilterNode> $filters */
     private function valueWithFilters(string $expression, array $filters, int $line): string
     {
@@ -575,7 +607,7 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
 
         if ($else !== null) {
             $this->line("if ({$loop['length']} === 0) {");
-            $this->visitAll($else);
+            $this->visitAlternative($else);
             $this->line('}');
         }
 

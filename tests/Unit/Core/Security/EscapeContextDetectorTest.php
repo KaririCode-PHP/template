@@ -204,6 +204,82 @@ final class EscapeContextDetectorTest extends TestCase
         self::assertSame(HtmlContext::Attribute, $detector->currentContext());
     }
 
+    /** @return iterable<string, array{0: string, 1: list<string>, 2: HtmlContext, 3: ?bool}> before, parts, context, start of the URL */
+    public static function parts(): iterable
+    {
+        yield 'none wrote'              => ['<a href="', ['', ' '], HtmlContext::Url, true];
+        yield 'one wrote'               => ['<a href="', ['/x', ''], HtmlContext::Url, null];
+        yield 'all wrote'               => ['<a href="', ['/x', '/y'], HtmlContext::Attribute, false];
+        yield 'one wrote, unquoted'     => ['<a href=', ['/x', ''], HtmlContext::UrlUnquoted, null];
+        yield 'all closed the value'    => ['<a href="', ['/x"', '"'], HtmlContext::Text, false];
+        yield 'one opened an attribute' => ['<p ', ['title="', ''], HtmlContext::Attribute, false];
+        yield 'url before attribute'    => ['<img ', ['src="', 'title="'], HtmlContext::Url, true];
+        yield 'handler before url'      => ['<a ', ['href="', 'onclick="'], HtmlContext::EventHandler, false];
+        yield 'last that moved on'      => ['<p>', ['<b title="', '<!-- ', ''], HtmlContext::HtmlComment, false];
+        yield 'same markup, new place'  => ['<p>', ['<script>', '<script>let a = 1;'], HtmlContext::Script, false];
+    }
+
+    /** @param list<string> $parts */
+    #[Test]
+    #[DataProvider('parts')]
+    public function theMarkupGoesOnAfterOneOfTheParts(string $before, array $parts, HtmlContext $expected, ?bool $start): void
+    {
+        $detector = new EscapeContextDetector();
+        $detector->process($before);
+
+        $ends = array_map(static function (string $part) use ($detector): EscapeContextDetector {
+            $end = clone $detector;
+            $end->process($part);
+
+            return $end;
+        }, $parts);
+
+        self::assertNotEmpty($ends);
+
+        $next = EscapeContextDetector::afterOneOf($detector, $ends);
+
+        self::assertSame($expected, $next->currentContext());
+        self::assertSame($start, $next->urlStart());
+    }
+
+    #[Test]
+    public function aScriptTypeThatOnlyOnePartWroteCountsAsCode(): void
+    {
+        $detector = new EscapeContextDetector();
+        $detector->process('<script');
+
+        $typed = clone $detector;
+        $typed->process(' type="text/template"');
+
+        $next = EscapeContextDetector::afterOneOf($detector, [$typed, clone $detector]);
+        $next->process('>let s = "');
+
+        self::assertSame('string', $next->javaScriptEnclosure());
+
+        $typed->process('>let s = "');
+
+        self::assertNull($typed->javaScriptEnclosure());
+    }
+
+    #[Test]
+    public function theStartOfAUrlCanBeAssumed(): void
+    {
+        $detector = new EscapeContextDetector();
+        $detector->process('<a href="/x');
+
+        self::assertFalse($detector->urlStart());
+
+        $detector->assumeUrlStart(null);
+
+        self::assertNull($detector->urlStart());
+        self::assertSame(HtmlContext::Url, $detector->currentContext());
+
+        $detector->process('/y');
+
+        self::assertFalse($detector->urlStart());
+        self::assertSame(HtmlContext::Attribute, $detector->currentContext());
+    }
+
     #[Test]
     public function resetForgetsTheMarkup(): void
     {

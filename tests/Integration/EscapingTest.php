@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Tests\Integration;
 
+use KaririCode\Template\Core\EngineOptions;
 use KaririCode\Template\Exception\CompilationException;
 use KaririCode\Template\Exception\TmCode;
 use KaririCode\Template\ValueObject\SafeString;
@@ -98,6 +99,61 @@ final class EscapingTest extends EngineTestCase
         self::assertSame("<a href=\"{$first}\">", $this->render('<a href="{% for p in parts %}{{ p }}{% endfor %}">', $data));
     }
 
+    /** @return iterable<string, array{0: string, 1: array<string, mixed>, 2: string}> template, context, expected */
+    public static function urlsAfterUnwrittenText(): iterable
+    {
+        yield 'else'                   => ['<a href="{% if u %}/profile{% else %}{{ v }}{% endif %}">', [], '<a href="">'];
+        yield 'elseif'                 => ['<a href="{% if u %}/profile{% elseif w %}{{ v }}{% endif %}">', ['w' => true], '<a href="">'];
+        yield 'else of a loop'         => ['<a href="{% for s in list %}/{{ s }}{% else %}{{ v }}{% endfor %}">', [], '<a href="">'];
+        yield 'after a condition'      => ['<a href="{% if u %}/x{% endif %}{{ v }}">', [], '<a href="">'];
+        yield 'after a nested one'     => ['<a href="{% if w %}{% if u %}/x{% endif %}{% else %}/y{% endif %}{{ v }}">', ['w' => true], '<a href="">'];
+        yield 'after an empty loop'    => ['<a href="{% for s in list %}/{{ s }}{% endfor %}{{ v }}">', [], '<a href="">'];
+        yield 'first item of a loop'   => ['<a href="{% for s in list %}{{ s }}/{% endfor %}">', ['list' => ['javascript:alert(1)', 'b']], '<a href="/b/">'];
+        yield 'only a space written'   => ['<a href="{% if w %} {% endif %}{{ v }}">', ['w' => true], '<a href=" ">'];
+        yield 'after a capture'        => ['<a href="{% set x %}/{% endset %}{{ v }}">', [], '<a href="">'];
+        yield 'unquoted else'          => ['<a href={% if u %}/x{% else %}{{ v }}{% endif %}>', [], '<a href=>'];
+        yield 'unquoted, after it'     => ['<a href={% if u %}/x{% endif %}{{ v }}>', [], '<a href=>'];
+        yield 'value ends in branches' => ['<a href="{% if u %}/x"{% else %}{{ v }}"{% endif %}>', [], '<a href="">'];
+        yield 'value opened in both'   => ['{% if u %}<a href="/a{% else %}<a href="{% endif %}{{ v }}">', [], '<a href="">'];
+        yield 'name chosen, first'     => ['<a {% if w %}href{% else %}data-href{% endif %}="{{ v }}">', ['w' => true], '<a href="">'];
+        yield 'name chosen, last'      => ['<a {% if u %}data-href{% else %}href{% endif %}="{{ v }}">', [], '<a href="">'];
+        yield 'next attribute'         => ['<a title="{% if u %}/a{% endif %}" href="{{ v }}">', [], '<a title="" href="">'];
+    }
+
+    /** @param array<string, mixed> $context */
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('urlsAfterUnwrittenText')]
+    public function aBranchThatIsNotWrittenDoesNotCompleteAUrl(string $template, array $context, string $expected): void
+    {
+        $data = ['v' => 'javascript:alert(1)', 'u' => null, 'w' => null, 'list' => [], ...$context];
+
+        self::assertSame($expected, $this->render($template, $data));
+        self::assertSame($expected, $this->engine(['main' => $template], options: new EngineOptions(optimize: false))->render('main', $data)->output);
+    }
+
+    /** @return iterable<string, array{0: string, 1: array<string, mixed>, 2: string}> template, context, expected */
+    public static function urlsAfterWrittenText(): iterable
+    {
+        yield 'after a condition'     => ['<a href="{% if u %}/x/{% endif %}{{ v }}">', ['u' => true], '<a href="/x/item:5">'];
+        yield 'after a nested one'    => ['<a href="{% if w %}{% if u %}/x/{% endif %}{% else %}/y/{% endif %}{{ v }}">', [], '<a href="/y/item:5">'];
+        yield 'after a loop'          => ['<a href="{% for s in list %}/{{ s }}{% endfor %}/{{ v }}">', ['list' => ['a']], '<a href="/a/item:5">'];
+        yield 'later item of a loop'  => ['<a href="{% for s in list %}{{ s }}/{% endfor %}">', ['list' => ['a', 'item:5']], '<a href="a/item:5/">'];
+        yield 'written by loop.first' => ['<a href="{% for s in list %}{% if loop.first %}/{% endif %}{{ s }}{% endfor %}">', ['list' => ['a', 'item:5']], '<a href="/aitem:5">'];
+        yield 'plain attribute'       => ['<a class="{% if u %}btn {% endif %}{{ v }}">', [], '<a class="item:5">'];
+    }
+
+    /** @param array<string, mixed> $context */
+    #[Test]
+    #[DataProvider('urlsAfterWrittenText')]
+    public function aBranchThatIsWrittenCompletesTheUrl(string $template, array $context, string $expected): void
+    {
+        $data = ['v' => 'item:5', 'u' => null, 'w' => null, 'list' => [], ...$context];
+
+        self::assertSame($expected, $this->render($template, $data));
+        self::assertSame($expected, $this->engine(['main' => $template], options: new EngineOptions(optimize: false))->render('main', $data)->output);
+    }
+
     /** @return iterable<string, array{0: string, 1: string}> template, enclosure named in the message */
     public static function javaScriptLiterals(): iterable
     {
@@ -109,6 +165,9 @@ final class EscapingTest extends EngineTestCase
         yield 'handler string'        => ["<button onclick=\"go('{{ v }}')\">", 'string'];
         yield 'handler reference'     => ['<button onclick="go(&quot;{{ v }}&quot;)">', 'string'];
         yield 'second line'           => ["<script>\nlet s = '{{ v }}';</script>", 'string'];
+        yield 'string over branches'  => ['<script>let s = "{% if u %}a{% else %}b{% endif %}{{ v }}";</script>', 'string'];
+        yield 'opened in each branch' => ['<script>let s = {% if u %}"a{% else %}"b{% endif %}{{ v }}";</script>', 'string'];
+        yield 'type in a branch'      => ['<script{% if u %} type="text/template"{% endif %}>let s = "{{ v }}";</script>', 'string'];
     }
 
     #[Test]
@@ -117,13 +176,22 @@ final class EscapingTest extends EngineTestCase
     public function anOutputInsideAJavaScriptLiteralFailsCompilation(string $template, string $enclosure): void
     {
         try {
-            $this->render($template, ['v' => 'x']);
+            $this->render($template, ['v' => 'x', 'u' => null]);
             self::fail("Compiled: {$template}");
         } catch (CompilationException $exception) {
             self::assertSame(TmCode::UnsafeOutputPosition, $exception->errorCode);
             self::assertStringContainsString("inside a JavaScript {$enclosure} ", $exception->getMessage());
             self::assertSame(str_starts_with($template, "<script>\n") ? 2 : 1, $exception->position?->line);
         }
+    }
+
+    #[Test]
+    public function eachBranchContinuesTheJavaScriptBeforeIt(): void
+    {
+        $script = '<script>let s = {% if u %}"a"{% else %}\'b\'{% endif %}; let n = {% if u %}1{% else %}2{% endif %} / {{ v }};</script>';
+
+        self::assertSame('<script>let s = "a"; let n = 1 / 4;</script>', $this->render($script, ['v' => 4, 'u' => true]));
+        self::assertSame("<script>let s = 'b'; let n = 2 / 4;</script>", $this->render($script, ['v' => 4, 'u' => null]));
     }
 
     #[Test]
