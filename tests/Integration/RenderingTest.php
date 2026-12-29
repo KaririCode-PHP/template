@@ -41,6 +41,13 @@ final class RenderingTest extends EngineTestCase
         yield 'set capture'        => ['{% set b %}<b>{{ n }}</b>{% endset %}{{ b }}', '<b>&lt;i&gt;</b>', ['n' => '<i>']];
         yield 'spaceless'          => ["{% spaceless %}<p>\n  <b>x</b>\n</p>{% endspaceless %}", '<p><b>x</b></p>'];
         yield 'verbatim'           => ['{% verbatim %}{{ vue }}{% endverbatim %}', '{{ vue }}'];
+        yield 'verbatim, no marks' => ['a {% verbatim %} {%- x -%} {% endverbatim %} b', 'a  {%- x -%}  b'];
+        yield 'verbatim, marks around it' => ['a {%- verbatim %} {{ x }} {% endverbatim -%} b', 'a {{ x }} b'];
+        yield 'verbatim, marks inside' => ['a {% verbatim -%}  {{ x }}  {%- endverbatim %} b', 'a {{ x }} b'];
+        yield 'verbatim, every mark' => ['a {%- verbatim -%}  x  {%- endverbatim -%} b', 'axb'];
+        yield 'verbatim, marks over lines' => ["a\n{%- verbatim -%}\n  {{ x }}\n  y\n{%- endverbatim -%}\n\nb", "a{{ x }}\n  yb"];
+        yield 'verbatim, only blanks' => ['a{% verbatim -%}  {% endverbatim %}b', 'ab'];
+        yield 'verbatim, mark before an output' => ['{% verbatim %}x{% endverbatim -%} {{ n }}', 'xn', ['n' => 'n']];
         yield 'whitespace control' => ["<p>\n  {{- n -}}\n</p>", '<p>x</p>', ['n' => 'x']];
         yield 'comment removed'    => ['a{# secret #}b', 'ab'];
         yield 'raw output'         => ['{!! h !!}', '<i>x</i>', ['h' => '<i>x</i>']];

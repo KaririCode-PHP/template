@@ -113,6 +113,8 @@ All notable changes to this package are documented here. Format based on
   the compiler merges have a new optional property for it, `$origin`.
 - `m.0.1` reads the item 1 of the item 0. The two numbers were one key, `"0.1"`, so it printed nothing. An
   array that has such a key, as in `prices.1.5`, still gives that value.
+- The `-` marks of `{% verbatim -%}`, `{%- endverbatim %}` and `{% endverbatim -%}` remove the whitespace
+  next to them, as in every other tag. They had no effect.
 - `SyntaxException::$found` tells the caller of `render()` or `compile()` which kind of token was found. It
   was always `null` there: only the previous exception had it.
 

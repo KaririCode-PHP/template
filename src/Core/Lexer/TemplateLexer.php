@@ -227,7 +227,7 @@ final class TemplateLexer
         $this->advanceTo($end + strlen($opener)); // a closer is as long as its opener
 
         if ($type === TokenType::Tag && $inner === 'verbatim') {
-            $this->lexVerbatim($line);
+            $this->lexVerbatim($line, $trimNext);
 
             return;
         }
@@ -264,10 +264,11 @@ final class TemplateLexer
         return [trim($inner), $trimNext];
     }
 
-    private function lexVerbatim(int $line): void
+    /** @param bool $trimStart whether the opening tag ends with `-` */
+    private function lexVerbatim(int $line, bool $trimStart): void
     {
         $found = preg_match(
-            '/\{%-?\s*endverbatim\s*-?%\}/',
+            '/\{%(-?)\s*endverbatim\s*(-?)%\}/',
             $this->source,
             $m,
             PREG_OFFSET_CAPTURE,
@@ -279,6 +280,8 @@ final class TemplateLexer
         }
 
         $content = substr($this->source, $this->cursor, $m[0][1] - $this->cursor);
+        $content = $trimStart ? ltrim($content) : $content;
+        $content = $m[1][0] === '-' ? rtrim($content) : $content;
 
         if ($content !== '') {
             // Marked only where it matters, so that other text stays one token.
@@ -287,7 +290,12 @@ final class TemplateLexer
         }
 
         $this->advanceTo($m[0][1] + strlen($m[0][0]));
-        $this->skipNewline();
+
+        if ($m[2][0] === '-') {
+            $this->trimNextText = true;
+        } else {
+            $this->skipNewline();
+        }
     }
 
     // ── Components & directives ──────────────────────────────────────────
