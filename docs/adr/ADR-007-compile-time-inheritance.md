@@ -3,7 +3,7 @@
 **Status:** Accepted  
 **Date:** 2026-05-29  
 **Revised:** 2026-09-29 (Deep Review R2 — imports, macro namespaces, precise visitor types)  
-**Amended:** 2026-12-28 (nodes keep the template they come from)  
+**Amended:** 2026-12-28 (nodes keep the template they come from; the macros of a partial stay in it)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Component:** KaririCode\Template V4.0
 
@@ -44,6 +44,10 @@ that *rewrite* the tree (optimizers, inheritance merge) and passes that only *re
    assignments and imports; an inlined partial has the name in its include). The nodes inside
    have only a line, so the code generator names an error at the innermost of these borders.
    Without the origin an error named the rendered template with a line of another one.
+6. **A macro in a block of an inlined partial stays in the partial.** An inlined partial also sees the
+   macros of the page, and its own come first. They get keys that begin with the include, which no
+   template can write, so they replace none of the page. A partial with an import, or with macros at
+   its top, is compiled by itself and sees only its own.
 
 ## Alternatives Considered
 

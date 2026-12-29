@@ -45,7 +45,7 @@ Component/ Context/ Extension/ ValueObject/ Enum/ Exception/ Attribute/ Console/
 | 2 | `TemplateParser` | tokens → `TemplateNode` | 7012, 7013, 7014 |
 | 3 | Inheritance merge | child + parents → one tree | 7001, 7014, 7015, 7016 |
 | 4 | Import resolution | imports → namespaced `MacroNode`s | 7014, 7016, 7019 |
-| 5 | `StaticIncludeOptimizer` | literal same-format includes → inlined bodies (depth ≤ 8); a partial with a parent, an import or macros is left to run time | 7014 |
+| 5 | `StaticIncludeOptimizer` | literal same-format includes → inlined bodies (depth ≤ 8); a partial with a parent, an import, or a macro at its top is left to run time, and a macro in a block of another one stays in it | 7014 |
 | 6 | `ConstantFoldingOptimizer` | numeric literals → text | — |
 | 7 | `DeadCodeOptimizer` | comments, constant branches removed | — |
 | 8 | `WhitespaceOptimizer` (html, email) | inter-line indentation → `\n` (never inside `<pre>`/`<textarea>`) | — |

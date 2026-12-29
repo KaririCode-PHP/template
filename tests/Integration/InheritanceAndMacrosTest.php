@@ -95,7 +95,10 @@ final class InheritanceAndMacrosTest extends EngineTestCase
         yield 'macro'                 => ['{% macro m() %}part{% endmacro %}{{ m() }}', 'page part page'];
         yield 'macro in a block'      => ['{% block a %}{% macro m() %}part{% endmacro %}{{ m() }}{% endblock %}', 'page part page'];
         yield 'in a block of a block' => ['{% block a %}{% block b %}{% macro m() %}part{% endmacro %}{% endblock %}{{ m() }}{% endblock %}', 'page part page'];
+        yield 'called before it'      => ['{% block a %}{{ m(1) }}{{ m(2) }}{% macro m(i) %}{{ i }}{% endmacro %}{% endblock %}', 'page 12 page'];
+        yield 'two with one name'     => ['{% block a %}{% macro m() %}{% endmacro %}{% endblock %}{% block b %}{% macro m() %}part{% endmacro %}{{ m() }}{% endblock %}', 'page part page'];
         yield 'deeper partial'        => ['{% include "inner" %}', 'page lib page'];
+        yield 'both partials'         => ['{% block a %}{% macro m() %}part{% endmacro %}{% include "own" %}{{ m() }}{% endblock %}', 'page ownpart page'];
     }
 
     #[Test]
@@ -106,11 +109,45 @@ final class InheritanceAndMacrosTest extends EngineTestCase
             'page'  => '{% macro m() %}page{% endmacro %}{{ m() }} {% include "part" %} {{ m() }}',
             'part'  => $partial,
             'inner' => '{% block b %}{% import "lib" as l %}{{ l.m() }}{% endblock %}',
+            'own'   => '{% block b %}{% macro m() %}own{% endmacro %}{{ m() }}{% endblock %}',
             'lib'   => '{% macro m() %}lib{% endmacro %}',
         ];
 
         foreach ([true, false] as $optimize) {
             self::assertSame($output, $this->engine($templates, options: new EngineOptions(optimize: $optimize))->render('page')->output);
+        }
+    }
+
+    /** @return iterable<string, array{0: string, 1: string}> partial "part", which stands in a value of a page with the macros m() and p(), output */
+    public static function partialsWithAMacroInABlock(): iterable
+    {
+        yield 'not called'        => ['{% block b %}{% macro m() %}part{% endmacro %}{{ p() }}{% endblock %}', '<b title="&lt;p&gt;">page'];
+        yield 'called'            => ['{% block b %}{% macro m() %}part{% endmacro %}{{ m() }}{{ p() }}{% endblock %}', '<b title="part&lt;p&gt;">page'];
+        yield 'calls another one' => ['{% block b %}{% macro m() %}part{{ n() }}{% endmacro %}{% macro n() %}{{ p() }}{% endmacro %}{{ m() }}{% endblock %}', '<b title="part&lt;p&gt;">page'];
+        yield 'with _self'        => ['{% block b %}{% macro m() %}part{% endmacro %}{{ _self.m() }}{{ _self.p() }}{% endblock %}', '<b title="part&lt;p&gt;">page'];
+    }
+
+    /** Only a partial that is inlined knows its place and the macros of the page. */
+    #[Test]
+    #[DataProvider('partialsWithAMacroInABlock')]
+    public function aPartialWithAMacroInABlockIsInlined(string $partial, string $output): void
+    {
+        $page = '{% macro m() %}page{% endmacro %}{% macro p() %}<p>{% endmacro %}<b title="{% include "part" %}">{{ m() }}';
+
+        self::assertSame($output, $this->engine(['page' => $page, 'part' => $partial])->render('page')->output);
+    }
+
+    #[Test]
+    public function aMacroOfALibraryGoesOnAfterAPartialWithMacros(): void
+    {
+        $templates = [
+            'page' => '{% import "lib" as forms %}{{ forms.field() }}',
+            'lib'  => '{% macro field() %}{% include "part" %} {{ hint() }}{% endmacro %}{% macro hint() %}hint{% endmacro %}',
+            'part' => '{% block b %}{% macro hint() %}part{% endmacro %}{{ hint() }}{% endblock %}',
+        ];
+
+        foreach ([true, false] as $optimize) {
+            self::assertSame('part hint', $this->engine($templates, options: new EngineOptions(optimize: $optimize))->render('page')->output);
         }
     }
 

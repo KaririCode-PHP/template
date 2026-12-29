@@ -453,30 +453,17 @@ final class TemplateCompiler implements Compiler
             throw $exception->withTemplate($name);
         }
 
-        if ($ast->parent !== null || self::detachImports($ast)[1] !== [] || self::definesMacros($ast->body)) {
+        $isCompiledAlone = $ast->parent !== null
+            || self::detachImports($ast)[1] !== []
+            || array_any($ast->body, static fn(Node $node): bool => $node instanceof MacroNode);
+
+        if ($isCompiledAlone) {
             return null;
         }
 
         $dependencies[$name] = $source->cacheKey;
 
         return $ast;
-    }
-
-    /**
-     * Whether macros stand at the top of a partial or in its blocks. Such a partial is compiled by
-     * itself: inlined, its macros would replace those of the page that have the same name.
-     *
-     * @param list<Node> $nodes
-     */
-    private static function definesMacros(array $nodes): bool
-    {
-        foreach ($nodes as $node) {
-            if ($node instanceof MacroNode || ($node instanceof BlockNode && self::definesMacros($node->body))) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private function applyAstProcessor(TemplateNode $ast): TemplateNode

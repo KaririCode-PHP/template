@@ -161,11 +161,7 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
 
         if ($macros !== []) {
             $this->line('$__macros = [];');
-
-            foreach ($macros as $macro) {
-                self::readFrom($macro->origin, fn() => $this->emitMacro($macro));
-                $this->hoisted[spl_object_id($macro)] = true;
-            }
+            $this->hoist($macros);
         }
 
         self::readFrom($root->origin, fn() => $this->visitAll($root->body));
@@ -478,9 +474,31 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
 
         $this->allowNothing();
         $scope = $variables === null ? $this->assign() : $this->assign(null);
-        self::readFrom($this->expressions->literalString($include->template), fn() => $this->visitAll($body));
+        self::readFrom($this->expressions->literalString($include->template), fn() => $this->emitPartial(body: $body, id: $saved));
         $this->line("\$__ctx = {$saved};");
         $this->endScope($scope);
+    }
+
+    /**
+     * The macros in the blocks of a partial are its own: in it they come before those of the page with the same
+     * name, which they do not replace, because no template can write the keys that they get here.
+     *
+     * @param list<Node> $body
+     * @param string     $id   differs for each include
+     */
+    private function emitPartial(array $body, string $id): void
+    {
+        $macros = self::collectMacros($body);
+        $keys   = [];
+
+        foreach ($macros as $macro) {
+            $keys[$macro->name] = "{$id}.{$macro->name}";
+        }
+
+        $outer = $this->expressions->enterPartial($keys);
+        $this->hoist($macros);
+        $this->visitAll($body);
+        $this->expressions->enterPartial($outer);
     }
 
     #[\Override]
@@ -822,16 +840,25 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
         $this->endScope($scope);
     }
 
+    /** @param list<MacroNode> $macros written here, so that what follows can call them before it comes to them */
+    private function hoist(array $macros): void
+    {
+        foreach ($macros as $macro) {
+            self::readFrom($macro->origin, fn() => $this->emitMacro($macro));
+            $this->hoisted[spl_object_id($macro)] = true;
+        }
+    }
+
     private function emitMacro(MacroNode $macro): void
     {
         $this->markTag('macro');
         $safe = self::safeClass();
         $this->line(
-            '$__macros[' . var_export($macro->name, true) . '] = static function (mixed ...$__args) use ($__globals,'
+            '$__macros[' . var_export($this->expressions->macroKey($macro->name), true) . '] = static function (mixed ...$__args) use ($__globals,'
             . ' $__filters, $__fns, $__components, $__includer, $__access, &$__macros): ' . $safe . ' {',
         );
         $this->line('$__ctx = $__globals;');
-        $this->expressions->enterNamespace($macro->namespace);
+        $namespace = $this->expressions->enterNamespace($macro->namespace);
 
         $position = 0;
 
@@ -849,7 +876,7 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
         $this->enterIsolatedMarkup();
         $this->visitAll($macro->body);
         $this->leaveIsolatedMarkup();
-        $this->expressions->enterNamespace('');
+        $this->expressions->enterNamespace($namespace);
         $this->line("return new {$safe}((string) ob_get_clean());");
         $this->line('};');
     }

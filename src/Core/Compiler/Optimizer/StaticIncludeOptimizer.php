@@ -15,14 +15,14 @@ use KaririCode\Template\Core\Expression\ExpressionCompiler;
  *
  * An include is inlined when its name is a string literal and the fragment
  * loader returns a parsed partial (the compiler refuses partials that
- * extend, define macros or import). The generated code keeps include
+ * extend, import, or define macros at their top). The generated code keeps include
  * semantics: the context is saved, `with`/`only` applied, and restored
  * afterwards, so `{% set %}` inside the partial never leaks. Nested
  * includes are inlined up to $maxDepth; deeper (or recursive) ones stay
  * runtime includes, guarded by the engine's include-depth limit.
  *
  * Preconditions: the fragment loader returns null for partials that must stay runtime
- * includes (other format, macros, extends).
+ * includes (other format, imports, macros at the top, extends).
  *
  * Thread-safety: mutable (depth and counter); one instance per thread.
  *

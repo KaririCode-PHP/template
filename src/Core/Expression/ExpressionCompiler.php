@@ -106,6 +106,8 @@ final class ExpressionCompiler
     /** @var array<string, string> compiled lookup → variable name (for `is defined`) */
     private array $plainLookups = [];
     private string $namespace = '';
+    /** @var array<string, string> macros of the partial being compiled → their keys in `$__macros` */
+    private array $ownMacros = [];
 
     /** @var list<string> functions referenced so far */
     public array $usedFunctions {
@@ -203,12 +205,36 @@ final class ExpressionCompiler
         return count($tokens) === 2 && $tokens[0]->type === TokenType::String ? $tokens[0]->value : null;
     }
 
-    /** Resolve macro calls relative to $namespace until reset with enterNamespace(''). */
-    public function enterNamespace(string $namespace): void
+    /** Resolve macro calls relative to $namespace, until the one before, which is returned, is entered again. */
+    public function enterNamespace(string $namespace): string
     {
+        $outer           = $this->namespace;
         $this->namespace = $namespace;
+
+        return $outer;
     }
 
+    /**
+     * From here on the macros of a partial come before all others with the same name, until those before, which
+     * are returned, are entered again.
+     *
+     * @param array<string, string> $macros name → key in `$__macros`
+     *
+     * @return array<string, string>
+     */
+    public function enterPartial(array $macros): array
+    {
+        $outer           = $this->ownMacros;
+        $this->ownMacros = $macros;
+
+        return $outer;
+    }
+
+    /** The key in `$__macros` of a macro that is defined here. */
+    public function macroKey(string $name): string
+    {
+        return $this->ownMacros[$name] ?? $name;
+    }
 
     // ── Precedence climbing ──────────────────────────────────────────────
 
@@ -743,6 +769,10 @@ final class ExpressionCompiler
 
     private function resolveMacro(string $key): ?string
     {
+        if (isset($this->ownMacros[$key])) {
+            return $this->ownMacros[$key];
+        }
+
         if ($this->namespace !== '' && isset($this->macros[$this->namespace . '.' . $key])) {
             return $this->namespace . '.' . $key;
         }
