@@ -69,6 +69,9 @@ final class TemplateLexer
     private const string ATTRIBUTE
         = '[^\s"\'<>\/=]++(?:\s*+=\s*+(?:"[^"]*+"|\'[^\']*+\'|[^\s"\'=<>`]++))?+';
 
+    /** What the `-` of a delimiter leaves out: the characters of trim(). */
+    private const string TRIMMED = " \n\r\t\v\0";
+
     private string $source = '';
     private SourceText $text;
     private int $length = 0;
@@ -304,8 +307,11 @@ final class TemplateLexer
             throw SyntaxException::unclosedBlock('verbatim', $line);
         }
 
+        if ($trimStart) {
+            $this->skipTrimmed($m[0][1]);
+        }
+
         $content = substr($this->source, $this->cursor, $m[0][1] - $this->cursor);
-        $content = $trimStart ? ltrim($content) : $content;
         $content = $m[1][0] === '-' ? rtrim($content) : $content;
 
         if ($content !== '') {
@@ -466,21 +472,24 @@ final class TemplateLexer
 
     private function emitTextUntil(int $offset): void
     {
-        if ($offset <= $this->cursor) {
+        if ($this->trimNextText) {
             $this->trimNextText = false;
+            $this->skipTrimmed($offset);
+        }
 
+        if ($offset <= $this->cursor) {
             return;
         }
 
-        $raw                = substr($this->source, $this->cursor, $offset - $this->cursor);
-        $text               = $this->trimNextText ? ltrim($raw) : $raw;
-        $this->trimNextText = false;
-
-        if ($text !== '') {
-            $this->tokens[] = new Token(type: TokenType::Text, value: $text, line: $this->line, offset: $this->cursor);
-        }
-
+        $text           = substr($this->source, $this->cursor, $offset - $this->cursor);
+        $this->tokens[] = new Token(type: TokenType::Text, value: $text, line: $this->line, offset: $this->cursor);
         $this->advanceTo($offset);
+    }
+
+    /** Passes the whitespace that a `-` leaves out: the text after it starts at $offset at the latest. */
+    private function skipTrimmed(int $offset): void
+    {
+        $this->advanceTo(min($offset, $this->cursor + strspn($this->source, self::TRIMMED, $this->cursor)));
     }
 
     private function trimPreviousText(): void

@@ -133,6 +133,8 @@ All notable changes to this package are documented here. Format based on
   `DirectiveNode` has a new optional property for it, `$void`.
 - An error in the attributes of an element with a `t:*` directive names its line in the template. The line was
   counted from the start of the tag, without the lines of the directives.
+- `Token::$line` and `$offset` of a text after a `-` mark are those of its first character. They were those of
+  the whitespace that the mark removes.
 - `m.0.1` reads the item 1 of the item 0. The two numbers were one key, `"0.1"`, so it printed nothing. An
   array that has such a key, as in `prices.1.5`, still gives that value.
 - The `-` marks of `{% verbatim -%}`, `{%- endverbatim %}` and `{% endverbatim -%}` remove the whitespace

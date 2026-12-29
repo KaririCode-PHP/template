@@ -36,9 +36,9 @@ final class TemplateLexerTokensTest extends TestCase
     {
         yield 'case 1: {{ "a\\"}}" }}' => ['{{ "a\\"}}" }}', [['Output', '"a\\"}}"', 1, 2, []], ['Eof', '', 1, 13, []]]];
         yield 'case 2: {{ \'it\\\'s\' }}' => ['{{ \'it\\\'s\' }}', [['Output', '\'it\\\'s\'', 1, 2, []], ['Eof', '', 1, 13, []]]];
-        yield 'case 4: {#- c -#} x' => ["{#- c -#}\n x", [['Comment', 'c', 1, 2, []], ['Text', 'x', 1, 9, []], ['Eof', '', 2, 12, []]]];
-        yield 'case 5: a {%- if a -%} b' => ["a {%- if a -%} \n b", [['Text', 'a', 1, 0, []], ['Tag', 'if a', 1, 4, []], ['Text', 'b', 1, 14, []], ['Eof', '', 2, 18, []]]];
-        yield 'case 6: a {!!- y -!!} b' => ['a {!!- y -!!} b', [['Text', 'a', 1, 0, []], ['RawOutput', 'y', 1, 5, []], ['Text', 'b', 1, 13, []], ['Eof', '', 1, 15, []]]];
+        yield 'case 4: {#- c -#} x' => ["{#- c -#}\n x", [['Comment', 'c', 1, 2, []], ['Text', 'x', 2, 11, []], ['Eof', '', 2, 12, []]]];
+        yield 'case 5: a {%- if a -%} b' => ["a {%- if a -%} \n b", [['Text', 'a', 1, 0, []], ['Tag', 'if a', 1, 4, []], ['Text', 'b', 2, 17, []], ['Eof', '', 2, 18, []]]];
+        yield 'case 6: a {!!- y -!!} b' => ['a {!!- y -!!} b', [['Text', 'a', 1, 0, []], ['RawOutput', 'y', 1, 5, []], ['Text', 'b', 1, 14, []], ['Eof', '', 1, 15, []]]];
         yield 'case 7: {{ {a: 1} }}' => ['{{ {a: 1} }}', [['Output', '{a: 1}', 1, 2, []], ['Eof', '', 1, 12, []]]];
         yield 'case 8: {{ "{%" }}' => ['{{ "{%" }}', [['Output', '"{%"', 1, 2, []], ['Eof', '', 1, 10, []]]];
         yield 'case 9: {% if a %} x' => ["{% if a %}\r\nx", [['Tag', 'if a', 1, 2, []], ['Text', 'x', 2, 12, []], ['Eof', '', 2, 13, []]]];
@@ -56,11 +56,11 @@ final class TemplateLexerTokensTest extends TestCase
         yield 'case 25: {{ x }}{{ y }}' => ['{{ x }}{{ y }}', [['Output', 'x', 1, 2, []], ['Output', 'y', 1, 9, []], ['Eof', '', 1, 14, []]]];
         yield 'case 26: {% set a = "}" %}' => ['{% set a = "}" %}', [['Tag', 'set a = "}"', 1, 2, []], ['Eof', '', 1, 17, []]]];
         yield 'case 27: {{ a }} {{ b }}' => ["{{ a }}\n{{ b }}", [['Output', 'a', 1, 2, []], ['Text', "\n", 1, 7, []], ['Output', 'b', 2, 10, []], ['Eof', '', 2, 15, []]]];
-        yield 'case 28: {{ x -}} y' => ['{{ x -}}   y', [['Output', 'x', 1, 2, []], ['Text', 'y', 1, 8, []], ['Eof', '', 1, 12, []]]];
+        yield 'case 28: {{ x -}} y' => ['{{ x -}}   y', [['Output', 'x', 1, 2, []], ['Text', 'y', 1, 11, []], ['Eof', '', 1, 12, []]]];
         yield 'case 29: x {{- y }}' => ['x  {{- y }}', [['Text', 'x', 1, 0, []], ['Output', 'y', 1, 5, []], ['Eof', '', 1, 11, []]]];
         yield 'case 30: <div t:foreach="items as i" class="c">{{' => ['<div t:foreach="items as i" class="c">{{ i }}</div>', [['DirectiveOpen', 'div', 1, 0, ['directives' => ['foreach' => 'items as i'], 'markup' => ' class="c"', 'selfClosing' => false, 'void' => false]], ['Output', 'i', 1, 40, []], ['DirectiveClose', 'div', 1, 45, []], ['Eof', '', 1, 51, []]]];
         yield 'case 31: <section t:if="a">x</SECTION>' => ['<section t:if="a">x</SECTION>', [['DirectiveOpen', 'section', 1, 0, ['directives' => ['if' => 'a'], 'markup' => '', 'selfClosing' => false, 'void' => false]], ['Text', 'x', 1, 18, []], ['DirectiveClose', 'section', 1, 19, []], ['Eof', '', 1, 29, []]]];
-        yield 'more 1: a {{-x-}} b' => ['a {{-x-}} b', [['Text', 'a', 1, 0, []], ['Output', 'x', 1, 4, []], ['Text', 'b', 1, 9, []], ['Eof', '', 1, 11, []]]];
+        yield 'more 1: a {{-x-}} b' => ['a {{-x-}} b', [['Text', 'a', 1, 0, []], ['Output', 'x', 1, 4, []], ['Text', 'b', 1, 10, []], ['Eof', '', 1, 11, []]]];
         yield 'more 2: {{ "" ~ x }}' => ['{{ "" ~ x }}', [['Output', '"" ~ x', 1, 2, []], ['Eof', '', 1, 12, []]]];
         yield 'more 3: {% if a } %}' => ['{% if a } %}', [['Tag', 'if a }', 1, 2, []], ['Eof', '', 1, 12, []]]];
         yield 'more 4: {% verbatim %}x{% endverbatim %} y' => ["{% verbatim %}x{% endverbatim %}\ny", [['Text', 'xy', 1, 14, []], ['Eof', '', 2, 34, []]]];
@@ -82,6 +82,8 @@ final class TemplateLexerTokensTest extends TestCase
         yield 'trim marker that removes a blank text' => ["{{ x }} \n {{- y }}", [['Output', 'x', 1, 2, []], ['Output', 'y', 2, 12, []], ['Eof', '', 2, 18, []]]];
         yield 'trim marker with no text after it' => ['{{ x -}}{{ y }} z', [['Output', 'x', 1, 2, []], ['Output', 'y', 1, 10, []], ['Text', ' z', 1, 15, []], ['Eof', '', 1, 17, []]]];
         yield 'empty verbatim' => ['{% verbatim %}{% endverbatim %}x', [['Text', 'x', 1, 31, []], ['Eof', '', 1, 32, []]]];
+        yield 'verbatim with trim markers' => ["{% verbatim -%}\n\n x {%- endverbatim -%}\n y", [['Text', 'xy', 3, 18, []], ['Eof', '', 4, 42, []]]];
+        yield 'verbatim that holds only space' => ["{% verbatim -%}\n {% endverbatim -%}\n y", [['Text', 'y', 3, 37, []], ['Eof', '', 3, 38, []]]];
         yield 'verbatim over lines' => ["a\n{% verbatim %}\n{{ x }}\n{% endverbatim %}\r\n{{ y }}", [['Text', "a\n\n{{ x }}\n", 1, 0, []], ['Output', 'y', 5, 46, []], ['Eof', '', 5, 51, []]]];
         yield 'space in a closing component tag' => ['<x-a>y</x-a >', [['ComponentOpen', 'a', 1, 0, ['attributes' => [], 'selfClosing' => false]], ['Text', 'y', 1, 5, []], ['ComponentClose', 'a', 1, 6, []], ['Eof', '', 1, 13, []]]];
         yield 'output, component and directive in a row' => ['{{ a }}<x-b/><p t:if="c">d</p>', [['Output', 'a', 1, 2, []], ['ComponentOpen', 'b', 1, 7, ['attributes' => [], 'selfClosing' => true]], ['DirectiveOpen', 'p', 1, 13, ['directives' => ['if' => 'c'], 'markup' => '', 'selfClosing' => false, 'void' => false]], ['Text', 'd', 1, 25, []], ['DirectiveClose', 'p', 1, 26, []], ['Eof', '', 1, 30, []]]];

@@ -23,6 +23,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /** Whatever a template writes as a `t:*` attribute is applied or refused, never written to the page (ADR-006). */
@@ -254,9 +255,12 @@ final class DirectiveTest extends TestCase
 
     #[Test]
     #[Group('fail-closed')]
-    public function aMisplacedDirectiveIsNamedWithItsLine(): void
+    #[TestWith(["<item {% if no %}>{% else %}\n\nT:If=\"no\">{% endif %}s</item>"])]
+    #[TestWith(["<item {% if no %}>{% else -%}\n\nT:If=\"no\">{% endif %}s</item>"])]
+    #[TestWith(["<item {% if no %}>{% else -%} \n\ta\nT:If=\"no\">{% endif %}s</item>"])]
+    public function aMisplacedDirectiveIsNamedWithItsLine(string $template): void
     {
-        $refusal = $this->refusal("<item {% if no %}>{% else %}\n\nT:If=\"no\">{% endif %}s</item>");
+        $refusal = $this->refusal($template);
 
         self::assertSame('page:3:0', $refusal?->position?->toString());
         self::assertSame('T:If', $refusal->subject);
