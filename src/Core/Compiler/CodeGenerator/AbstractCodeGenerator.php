@@ -670,7 +670,7 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
         $this->line("{$list} = [];");
         $this->line('foreach ((array) (' . $this->expressions->compile($expression, $node->line) . ') as $__cn => $__cc) {');
         $this->line(
-            "if (is_int(\$__cn)) { if (\$__cc !== null && \$__cc !== false && \$__cc !== '') { {$list}[] = (string) \$__cc; } }"
+            "if (is_int(\$__cn)) { if (\$__cc !== null && \$__cc !== false && \$__cc !== '' && !is_array(\$__cc)) { {$list}[] = (string) \$__cc; } }"
             . " elseif (\$__cc) { {$list}[] = (string) \$__cn; }",
         );
         $this->line('}');

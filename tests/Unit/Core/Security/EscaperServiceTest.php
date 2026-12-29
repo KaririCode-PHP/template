@@ -183,6 +183,15 @@ final class EscaperServiceTest extends TestCase
         yield 'resource in a handler'     => [STDERR, HtmlContext::EventHandlerUnquoted, 'null'];
         yield 'handler breakout'          => ['" onmouseover="x', HtmlContext::EventHandler, '&quot;\u0022 onmouseover=\u0022x&quot;'];
         yield 'unquoted handler breakout' => [' onmouseover=x', HtmlContext::EventHandlerUnquoted, '&#x22;&#x20;onmouseover&#x3d;x&#x22;'];
+
+        foreach (HtmlContext::cases() as $context) {
+            yield "array in {$context->name}" => [['a'], $context, match ($context) {
+                HtmlContext::Script               => '["a"]',
+                HtmlContext::EventHandler         => '[&quot;a&quot;]',
+                HtmlContext::EventHandlerUnquoted => '&#x5b;&#x22;a&#x22;&#x5d;',
+                default                           => '',
+            }];
+        }
     }
 
     #[Test]

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Core\Compiler\CodeGenerator;
 
+use KaririCode\Template\Core\Security\ValueText;
 use KaririCode\Template\Enum\EscapeStrategy;
 
 /**
@@ -54,6 +55,6 @@ final class TextCodeGenerator extends AbstractCodeGenerator
     #[\Override]
     protected function emitOutput(string $value, EscapeStrategy $escape, int $line): void
     {
-        $this->line("echo {$value};");
+        $this->line('echo ' . ValueText::expression($value) . ';');
     }
 }

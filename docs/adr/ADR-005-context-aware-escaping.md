@@ -4,7 +4,7 @@
 **Date:** 2026-03-07  
 **Revised:** 2026-09-29 (Deep Review R2 — URL rules, SafeString, UTF-8, tokenizer states)  
 **Amended:** 2026-12-07 (event handlers, JavaScript literals, srcdoc, URL start, markup compiled elsewhere)  
-**Amended:** 2026-12-28 (a value that starts with `:`; three limits of the URL check; comments, scripts and cut marks read by the HTML standard; values without a JSON form)  
+**Amended:** 2026-12-28 (a value that starts with `:`; three limits of the URL check; comments, scripts and cut marks read by the HTML standard; values without a JSON form; arrays)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Component:** KaririCode\Template V4.0
 
@@ -62,6 +62,9 @@ Rules:
   (`<`, `</scr`, `--`, `&#3`, `*`) is read again together with the next text. An output
   between the two ends the mark: what stands before it stays text. In an HTML comment the
   dashes before `>` may come from the output, so there the comment counts as ended.
+- **An array has no text.** It prints nothing, except in a script or an event handler, where it
+  is a literal; `escapeForContext()` always did so. PHP prints the word `Array` and reports a
+  warning. Joining the items instead could show fields that no template asked for.
 - **URL checks apply at the start of the value**, where a scheme can be injected; later
   segments (`/users/{{ id }}`) are plain attribute text (Latte's rule). Literal text the
   URL parser strips (spaces and C0 controls, written plainly or as references) does not

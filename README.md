@@ -253,7 +253,8 @@ foreach ($engine->stream('reports/big', ['rows' => $rows], 8192) as $chunk) {
 
 `{{ }}` escapes; `{!! !!}` prints raw. Filter arguments use `(a, b)`, `:a, b` or named
 arguments `(length=20)`. `?|` skips the whole filter chain when the value is `null`.
-Missing variables and `null` are tolerated by every built-in filter.
+Missing variables and `null` are tolerated by every built-in filter. An array prints
+nothing by itself: print its items with `join`, `json` or a loop.
 
 | Group | Filters |
 |---|---|

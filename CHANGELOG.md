@@ -105,6 +105,9 @@ All notable changes to this package are documented here. Format based on
 - In a JSON template, in a script or an event handler, and in the `json` filter, a value that JSON has no
   form for is `null`: `NAN`, `INF`, a resource, an enum without values. Inside an array or an object only
   that part is `null`. The output was empty, so the document or the script had a syntax error.
+- An array where a text is needed is empty: in an output, in a value joined with `~`, on the left of `in`
+  and inside the list of `t:class`. The page showed the word `Array`, and PHP reported a warning. Print the
+  items with `join` or `json`.
 
 ### Added
 

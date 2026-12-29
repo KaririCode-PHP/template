@@ -7,6 +7,7 @@ namespace KaririCode\Template\Core\Expression;
 use KaririCode\Template\Core\Extension\ExtensionRegistry;
 use KaririCode\Template\Core\Lexer\Token;
 use KaririCode\Template\Core\Lexer\TokenType;
+use KaririCode\Template\Core\Security\ValueText;
 use KaririCode\Template\Exception\SyntaxException;
 
 /**
@@ -78,7 +79,7 @@ final class ExpressionCompiler
     ];
 
     private const string IN_HELPER = '(static fn(mixed $needle, mixed $haystack): bool => is_array($haystack)'
-        . ' ? in_array($needle, $haystack) : (is_string($haystack) ? str_contains($haystack, (string) $needle)'
+        . ' ? in_array($needle, $haystack) : (is_string($haystack) ? !is_array($needle) && str_contains($haystack, (string) $needle)'
         . ' : ($haystack instanceof \Traversable && in_array($needle, iterator_to_array($haystack, false)))))';
 
     private const string NUMBER_HELPER = '(static fn(mixed $v): bool => is_int($v) || is_float($v))';
@@ -284,13 +285,19 @@ final class ExpressionCompiler
         return match ($symbol) {
             'or', '||'  => "({$left} || {$right})",
             'and', '&&' => "({$left} && {$right})",
-            '~'         => "({$left} . {$right})",
+            '~'         => '(' . self::text($left) . ' . ' . self::text($right) . ')',
             '//'        => "((int) floor(({$left}) / ({$right})))",
             '..'        => "range({$left}, {$right})",
             'in'        => self::IN_HELPER . "({$left}, {$right})",
             'not in'    => '!' . self::IN_HELPER . "({$left}, {$right})",
             default     => "({$left} {$symbol} {$right})",
         };
+    }
+
+    /** PHP for the text of an operand. The code of a string literal, the only one that starts with a quote, is that text. */
+    private static function text(string $operand): string
+    {
+        return str_starts_with($operand, "'") ? $operand : ValueText::expression($operand);
     }
 
     private function parseUnary(): string

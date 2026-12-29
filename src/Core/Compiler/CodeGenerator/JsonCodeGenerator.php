@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\Template\Core\Compiler\CodeGenerator;
 
 use KaririCode\Template\Core\Security\JsonLiteral;
+use KaririCode\Template\Core\Security\ValueText;
 use KaririCode\Template\Enum\EscapeStrategy;
 
 /**
@@ -59,7 +60,7 @@ final class JsonCodeGenerator extends AbstractCodeGenerator
     protected function emitOutput(string $value, EscapeStrategy $escape, int $line): void
     {
         $this->line($escape === EscapeStrategy::None
-            ? "echo {$value};"
+            ? 'echo ' . ValueText::expression($value) . ';'
             : 'echo ' . JsonLiteral::expression(
                 value: $value,
                 flags: 'JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PRESERVE_ZERO_FRACTION',

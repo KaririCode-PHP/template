@@ -6,6 +6,7 @@ namespace KaririCode\Template\Core\Compiler\CodeGenerator;
 
 use KaririCode\Template\Core\Extension\ExtensionRegistry;
 use KaririCode\Template\Core\Security\EscapeContextDetector;
+use KaririCode\Template\Core\Security\ValueText;
 use KaririCode\Template\Enum\EscapeStrategy;
 use KaririCode\Template\ValueObject\SafeString;
 
@@ -82,7 +83,7 @@ final class XmlCodeGenerator extends AbstractCodeGenerator
         $this->detector->markValueEmitted();
 
         if ($escape === EscapeStrategy::None) {
-            $this->line("echo {$value};");
+            $this->line('echo ' . ValueText::expression($value) . ';');
 
             return;
         }
@@ -90,7 +91,7 @@ final class XmlCodeGenerator extends AbstractCodeGenerator
         $safe = '\\' . SafeString::class;
         $this->line(
             "echo ((\$__v = {$value}) instanceof {$safe} ? (string) \$__v"
-            . " : htmlspecialchars((string) \$__v, ENT_QUOTES | ENT_XML1 | ENT_SUBSTITUTE, 'UTF-8'));",
+            . ' : htmlspecialchars(' . ValueText::expression('$__v') . ", ENT_QUOTES | ENT_XML1 | ENT_SUBSTITUTE, 'UTF-8'));",
         );
     }
 }

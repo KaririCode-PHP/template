@@ -7,6 +7,7 @@ namespace KaririCode\Template\Core\Compiler\CodeGenerator;
 use KaririCode\Template\Core\Extension\ExtensionRegistry;
 use KaririCode\Template\Core\Security\EscapeContextDetector;
 use KaririCode\Template\Core\Security\EscaperService;
+use KaririCode\Template\Core\Security\ValueText;
 use KaririCode\Template\Enum\EscapeStrategy;
 use KaririCode\Template\Enum\HtmlContext;
 use KaririCode\Template\Exception\CompilationException;
@@ -224,7 +225,7 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
             };
         }
 
-        $this->line('echo ' . ($escape === EscapeStrategy::None ? $value : $this->escaped($value)) . ';');
+        $this->line('echo ' . ($escape === EscapeStrategy::None ? ValueText::expression($value) : $this->escaped($value)) . ';');
         $this->detector->markValueEmitted();
     }
 

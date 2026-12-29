@@ -69,7 +69,7 @@ use KaririCode\Template\ValueObject\SafeString;
 final class EscaperService
 {
     private const string SAFE_URL = '(static function (mixed $url, bool $unquoted = false): string {'
-        . ' $url = (string) $url;'
+        . ' $url = is_array($url) ? \'\' : (string) $url;'
         . ' $probe = strtolower((string) preg_replace(\'/[\x00-\x20]+/\', \'\', $url));'
         . ' if (preg_match(\'/^(?:[a-z][a-z0-9+.\-]*)?:/\', $probe) === 1'
         . ' && preg_match(\'/^(?:https?|mailto|tel|ftp|sms):/\', $probe) !== 1) { return \'\'; }'
@@ -126,13 +126,13 @@ final class EscaperService
     {
         return match ($context) {
             HtmlContext::Text, HtmlContext::HtmlComment => self::textExpression($valueExpr),
-            HtmlContext::Attribute                      => self::attributeExpression("(string) ({$valueExpr})"),
-            HtmlContext::AttrUnquoted                   => self::unquotedExpression("(string) ({$valueExpr})"),
+            HtmlContext::Attribute                      => self::attributeExpression(ValueText::expression($valueExpr)),
+            HtmlContext::AttrUnquoted                   => self::unquotedExpression(ValueText::expression($valueExpr)),
             HtmlContext::Script                         => self::jsonExpression($valueExpr),
             HtmlContext::EventHandler                   => self::attributeExpression(self::jsonExpression($valueExpr)),
             HtmlContext::EventHandlerUnquoted           => self::unquotedExpression(self::jsonExpression($valueExpr)),
             HtmlContext::Style                          => "preg_replace_callback('/[^a-zA-Z0-9]/u', static fn(array \$m): string"
-                . " => sprintf('\\\\%06X', mb_ord(\$m[0], 'UTF-8')), (string) ({$valueExpr}))",
+                . " => sprintf('\\\\%06X', mb_ord(\$m[0], 'UTF-8')), " . ValueText::expression($valueExpr) . ')',
             HtmlContext::Url         => self::SAFE_URL . "({$valueExpr})",
             HtmlContext::UrlUnquoted => self::SAFE_URL . "({$valueExpr}, true)",
             HtmlContext::SrcDoc      => self::unquotedExpression(self::textExpression($valueExpr)),
@@ -142,7 +142,7 @@ final class EscaperService
     private static function textExpression(string $valueExpr): string
     {
         return "((\$__v = {$valueExpr}) instanceof \\" . SafeString::class . ' ? (string) $__v'
-            . " : htmlspecialchars((string) \$__v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'))";
+            . ' : htmlspecialchars(' . ValueText::expression('$__v') . ", ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'))";
     }
 
     private static function attributeExpression(string $stringExpr): string
