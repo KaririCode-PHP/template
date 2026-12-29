@@ -69,6 +69,7 @@ final class TemplateLexer
         = '[^\s"\'<>\/=]++(?:\s*+=\s*+(?:"[^"]*+"|\'[^\']*+\'|[^\s"\'=<>`]++))?+';
 
     private string $source = '';
+    private SourceText $text;
     private int $length = 0;
     private int $cursor = 0;
     private int $line = 1;
@@ -81,21 +82,26 @@ final class TemplateLexer
 
     public function __construct()
     {
+        $this->text       = new SourceText('');
         $this->directives = new DirectiveReader('');
     }
 
     /**
+     * @param array<int, int> $lines for a source made of parts of a template: the line of the template at each offset
+     *                               where a part starts, in order
+     *
      * @return list<Token>
      *
      * @throws TokenizationException on unclosed delimiters, and on malformed tags of components and directives
      * @throws SyntaxException       on unclosed directive elements, and on directives that are unknown, repeated or misplaced
      */
-    public function tokenize(string $source): array
+    public function tokenize(string $source, array $lines = [0 => 1]): array
     {
         $this->source         = $source;
+        $this->text           = new SourceText($source, $lines);
         $this->length         = strlen($source);
         $this->cursor         = 0;
-        $this->line           = 1;
+        $this->line           = $this->text->lineAt(0);
         $this->tokens         = [];
         $this->trimNextText   = false;
         $this->openDirectives = [];
@@ -344,13 +350,18 @@ final class TemplateLexer
         $element = strtolower($tag->name);
         $void    = in_array($element, self::VOID_ELEMENTS, true);
         $line    = $this->line;
-
-        $this->tokens[] = new Token(type: TokenType::DirectiveOpen, value: $element, line: $line, offset: $this->cursor, meta: [
+        $meta    = [
             'directives'  => $directives,
-            'markup'      => $markup,
+            'markup'      => $markup->text,
             'selfClosing' => $tag->selfClosing,
             'void'        => $void,
-        ]);
+        ];
+
+        if ($markup->lines !== [0 => $line]) {
+            $meta['lines'] = $markup->lines;
+        }
+
+        $this->tokens[] = new Token(type: TokenType::DirectiveOpen, value: $element, line: $line, offset: $this->cursor, meta: $meta);
         $this->advanceTo($tag->end);
 
         if (!$tag->selfClosing && !$void) {
@@ -459,7 +470,7 @@ final class TemplateLexer
     private function advanceTo(int $offset): void
     {
         if ($offset > $this->cursor) {
-            $this->line += substr_count($this->source, "\n", $this->cursor, $offset - $this->cursor);
+            $this->line = $this->text->lineAt(offset: $offset, from: $this->cursor, line: $this->line);
         }
 
         $this->cursor = $offset;

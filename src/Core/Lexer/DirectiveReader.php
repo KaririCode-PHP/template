@@ -29,7 +29,7 @@ use KaririCode\Template\Exception\TokenizationException;
  *
  *     $reader = new DirectiveReader('<b>a</b><p id="c" t:if="d">');
  *     $reader->next(0);          // 8
- *     $reader->read(8, line: 1); // [Tag p, directives: ['if' => 'd'], markup: ' id="c"']
+ *     $reader->read(8, line: 1); // [Tag p, directives: ['if' => 'd'], markup: SourceText ' id="c"']
  *
  * ARFA 1.3 P1: Immutable State Transformation — the source never changes.
  *
@@ -80,7 +80,7 @@ final class DirectiveReader
      *
      * @param int $line the line of the tag
      *
-     * @return array{tag: Tag, directives: array<string, string>, markup: string}
+     * @return array{tag: Tag, directives: array<string, string>, markup: SourceText}
      *
      * @throws TokenizationException when the tag cannot be read, or a directive has no value in quotes
      * @throws SyntaxException       when a directive is unknown, given twice or on a closing tag
@@ -98,7 +98,7 @@ final class DirectiveReader
         }
 
         $directives = [];
-        $markup     = '';
+        $cuts       = [];
         $from       = $tag->start + 1 + strlen($tag->name);
         $end        = $from;
 
@@ -117,11 +117,17 @@ final class DirectiveReader
             }
 
             $directives[$name] = $attribute->value ?? '';
-            $markup           .= substr($this->source, $from, $this->cutBefore($attribute) - $from);
-            $from              = $end;
+            $cuts[]            = [$this->cutBefore($attribute) - $from, $end - $from];
         }
 
-        return ['tag' => $tag, 'directives' => $directives, 'markup' => $markup . substr($this->source, $from, $end - $from)];
+        $markup = new SourceText(substr($this->source, $from, $end - $from), [0 => $line]);
+
+        // From the last to the first, so that the offsets of the others stay right.
+        foreach (array_reverse($cuts) as [$cut, $cutEnd]) {
+            $markup = $markup->without($cut, $cutEnd);
+        }
+
+        return ['tag' => $tag, 'directives' => $directives, 'markup' => $markup];
     }
 
     // ── Search ───────────────────────────────────────────────────────────

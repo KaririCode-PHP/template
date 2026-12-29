@@ -290,7 +290,7 @@ The tools come from `devkit.php` through KaririCode Devkit (ADR-010).
 | `Core/Context/` | 3 | ContextSchema, DpoContextAdapter, TemplateContext |
 | `Core/Expression/` | 3 | ExpressionCompiler, ExpressionLexer, NestingLimit |
 | `Core/Extension/` | 2 | CoreExtension, ExtensionRegistry |
-| `Core/Lexer/` | 8 | Delimiter, DirectiveReader, Tag, TagAttribute, TagReader, TemplateLexer, Token, TokenType |
+| `Core/Lexer/` | 9 | Delimiter, DirectiveReader, SourceText, Tag, TagAttribute, TagReader, TemplateLexer, Token, TokenType |
 | `Core/Loader/` | 4 | ArrayLoader, CachedLoader, ChainLoader, FileLoader |
 | `Core/Parser/` | 1 | TemplateParser |
 | `Core/Renderer/` | 8 | CompiledDirectory, CompiledFiles, MemberAccess, SandboxRenderer, StreamRenderer, SyncRenderer, TemplateRuntime, TraversedItems |
@@ -302,7 +302,7 @@ The tools come from `devkit.php` through KaririCode Devkit (ADR-010).
 | `Provider/` | 1 | TemplateServiceProvider |
 | `ValueObject/` | 6 | CompilationResult, RenderResult, SafeString, SourcePosition, TemplateName, TemplateSource |
 
-Total: **115 source files**. Generated from the source tree on 2026-12-28.
+Total: **116 source files**. Generated from the source tree on 2026-12-28.
 
 ## 14. Metrics
 

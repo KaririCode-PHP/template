@@ -46,6 +46,11 @@ final class ErrorPlaceTest extends EngineTestCase
         yield 'library of a library'         => [['page' => '{% import "lib" as l %}', 'lib' => '{% import "base" as b %}', 'base' => "\n{% macro m() %}\n{{ a|nope }}{% endmacro %}"], 'base', 3];
         yield 'macro of a page'              => [['page' => "{$page}\n\n{% macro m() %}{{ a|nope }}{% endmacro %}", 'layout' => $layout], 'page', 3];
         yield 'default of a parameter'       => [['page' => $page, 'layout' => "\n{% macro m(b = a|nope) %}{% endmacro %}"], 'layout', 2];
+        yield 'block in the tag of a directive' => [
+            ['page' => "{$page}{% block title %}{{ parent() }}{% endblock %}", 'layout' => "\n<p t:if=\"a\" title=\"{% block title %}{{ a|nope }}{% endblock %}\">b</p>"],
+            'layout',
+            2,
+        ];
         yield 'component in a parent'        => [['page' => $page, 'layout' => "\n<x-card>\n\n{{ a|nope }}</x-card>"], 'layout', 4];
     }
 
@@ -77,6 +82,33 @@ final class ErrorPlaceTest extends EngineTestCase
         $error = $this->refusal($templates, new EngineOptions(astProcessor: $copier));
 
         self::assertSame("{$file}:{$line}:0", $error->position?->toString());
+    }
+
+    /** @return iterable<string, array{0: string, 1: int}> template, line of the fault */
+    public static function faultsInTheTagOfADirective(): iterable
+    {
+        yield 'line of the tag'            => ["a\n\n<p t:if=\"a\" title=\"{{ a|nope }}\">b</p>", 3];
+        yield 'before the directive'       => ["a\n\n<p title=\"{{ a|nope }}\" t:if=\"a\">b</p>", 3];
+        yield 'line after the directive'   => ["a\n<p t:if=\"a\"\n   title=\"{{ a|nope }}\">b</p>", 3];
+        yield 'directive on its own line'  => ["a\n<p\n   t:if=\"a\"\n   title=\"{{ a|nope }}\">b</p>", 4];
+        yield 'two directives before it'   => ["<p\n lang=\"en\"\n t:if=\"a\"\n t:foreach=\"[a] as c\"\n id=\"c\"\n title=\"{{ a|nope }}\">b</p>", 6];
+        yield 'between two directives'     => ["<p\n t:if=\"a\"\n title=\"{{ a|nope }}\"\n t:class=\"a\">b</p>", 3];
+        yield 'directive over two lines'   => ["<p t:if=\"a\n and a\" title=\"{{ a|nope }}\">b</p>", 2];
+        yield 'merged class'               => ["a\n<p\n t:class=\"a\"\n class=\"b\n {{ a|nope }}\">b</p>", 5];
+        yield 'after the merged class'     => ["a\n<p\n class=\"b\n c\"\n t:class=\"a\"\n title=\"{{ a|nope }}\">b</p>", 6];
+        yield 'after class and directives' => ["<p\n t:if=\"a\"\n class=\"b\"\n t:class=\"a\"\n id=\"c\"\n title=\"{{ a|nope }}\">b</p>", 6];
+        yield 'statement in the tag'       => ["a\n<p\n t:if=\"a\"\n {% if a|nope %}id=\"c\"{% endif %}>b</p>", 4];
+        yield 'content of the element'     => ["<p\n t:if=\"a\"\n id=\"c\">\n{{ a|nope }}</p>", 4];
+    }
+
+    #[Test]
+    #[DataProvider('faultsInTheTagOfADirective')]
+    public function anErrorInTheTagOfADirectiveNamesItsLine(string $template, int $line): void
+    {
+        $error = $this->refusal(['page' => $template]);
+
+        self::assertSame(TmCode::UnknownFilter->value, $error->getCode());
+        self::assertSame("page:{$line}:0", $error->position?->toString());
     }
 
     #[Test]

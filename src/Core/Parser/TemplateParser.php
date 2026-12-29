@@ -24,6 +24,7 @@ use KaririCode\Template\Core\AST\Node\TextNode;
 use KaririCode\Template\Core\AST\Node\VariableNode;
 use KaririCode\Template\Core\Expression\ExpressionLexer;
 use KaririCode\Template\Core\Expression\NestingLimit;
+use KaririCode\Template\Core\Lexer\SourceText;
 use KaririCode\Template\Core\Lexer\TagReader;
 use KaririCode\Template\Core\Lexer\TemplateLexer;
 use KaririCode\Template\Core\Lexer\Token;
@@ -99,8 +100,30 @@ final class TemplateParser
      */
     public function parse(string $source, ?string $origin = null): TemplateNode
     {
+        return $this->template($this->lexer->tokenize($source), $origin);
+    }
+
+    /** @param list<Node> $nodes */
+    public static function isInert(array $nodes): bool
+    {
+        foreach ($nodes as $node) {
+            $inert = $node instanceof CommentNode || ($node instanceof TextNode && trim($node->content) === '');
+
+            if (!$inert) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // ── Statements ───────────────────────────────────────────────────────
+
+    /** @param list<Token> $tokens */
+    private function template(array $tokens, ?string $origin): TemplateNode
+    {
         $this->origin = $origin;
-        $this->tokens = $this->lexer->tokenize($source);
+        $this->tokens = $tokens;
         $this->pos    = 0;
         $this->depth  = 0;
         $parent       = null;
@@ -125,22 +148,6 @@ final class TemplateParser
 
         return new TemplateNode(body: $body, parent: $parent, line: 1, origin: $origin);
     }
-
-    /** @param list<Node> $nodes */
-    public static function isInert(array $nodes): bool
-    {
-        foreach ($nodes as $node) {
-            $inert = $node instanceof CommentNode || ($node instanceof TextNode && trim($node->content) === '');
-
-            if (!$inert) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    // ── Statements ───────────────────────────────────────────────────────
 
     private function parseStatement(): Node
     {
@@ -622,10 +629,9 @@ final class TemplateParser
         $line = $open->line;
         ++$this->pos;
 
-        $directives = $this->directiveExpressions($open, $line);
-        [$markup, $class] = isset($directives['class'])
-            ? $this->extractClassAttribute($open->meta['markup'] ?? '')
-            : [$open->meta['markup'] ?? '', []];
+        $directives       = $this->directiveExpressions($open, $line);
+        $markup           = new SourceText($open->meta['markup'] ?? '', $open->meta['lines'] ?? [0 => $line]);
+        [$markup, $class] = isset($directives['class']) ? $this->extractClassAttribute($markup) : [$markup, []];
         $selfClosing = ($open->meta['selfClosing'] ?? false) === true;
         $body        = $selfClosing || ($open->meta['void'] ?? false) === true ? [] : $this->directiveBody($open, $line);
 
@@ -669,18 +675,19 @@ final class TemplateParser
      * Takes the first static class attribute out of the markup and parses its
      * value, which t:class merges with.
      *
-     * @return array{0: string, 1: list<Node>} markup without it, parsed value
+     * @return array{0: SourceText, 1: list<Node>} markup without it, parsed value
      */
-    private function extractClassAttribute(string $markup): array
+    private function extractClassAttribute(SourceText $markup): array
     {
-        foreach ((new TagReader($markup))->attributes() as $attribute) {
+        foreach ((new TagReader($markup->text))->attributes() as $attribute) {
             // Right after a statement, as in {% if a %}class="b", it belongs to that statement.
-            $separators = strspn($markup, TagReader::SPACE . '/', $attribute->start);
+            $separators = strspn($markup->text, TagReader::SPACE . '/', $attribute->start);
 
             if (strcasecmp($attribute->name, 'class') === 0 && $attribute->start + $separators === $attribute->at) {
-                $without = substr_replace($markup, '', $attribute->start, $attribute->end - $attribute->start);
+                $value = $attribute->value ?? '';
+                $line  = $markup->lineAt($attribute->end) - substr_count($value, "\n");
 
-                return [$without, $this->parseFragment($attribute->value ?? '')];
+                return [$markup->without($attribute->start, $attribute->end), $this->parseFragment(new SourceText($value, [0 => $line]))];
             }
         }
 
@@ -706,13 +713,15 @@ final class TemplateParser
     }
 
     /** @return list<Node> */
-    private function parseFragment(string $markup): array
+    private function parseFragment(SourceText $markup): array
     {
-        if ($markup === '') {
+        if ($markup->text === '') {
             return [];
         }
 
-        return (new self($this->lexer, $this->expressionLexer))->parse($markup)->body;
+        $tokens = $this->lexer->tokenize($markup->text, $markup->lines);
+
+        return (new self($this->lexer, $this->expressionLexer))->template($tokens, $this->origin)->body;
     }
 
     /**
