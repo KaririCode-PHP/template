@@ -145,11 +145,12 @@ Rules:
 - Multilingual text survives every context intact.
 
 **Limits (by design, documented)**
-- The detector sees only literal template text. Dynamic tag or attribute *names*
-  (`<{{ tag }}>`, `<div {{ attr }}="…">`) and markup emitted by `{!! !!}` are not
-  analysed; such output is treated with the context of the surrounding literal text.
-  The values in such a tag, or of such an attribute, get the escaping of text, which is
-  enough for a plain value between quotes, and no scheme check.
+- The detector sees only literal template text; markup emitted by `{!! !!}` is not
+  analysed. An output that stands in a tag but in no value gets the escaping of text, so
+  each word of it counts as an attribute. Where it writes the start of a tag's name
+  (`<{{ tag }}>`), or the name of an attribute or its end (`<div {{ attr }}="…">`), the
+  values in that tag, or of that attribute, get the escaping of text or of a plain
+  attribute, which is enough for a plain value between quotes, and no scheme check.
 - The body of a loop is read once, from the place where the loop starts. When it ends at
   another place, the outputs in it and after it are escaped as if the loop had one round at
   most. Close in the body of a loop what it opens.
