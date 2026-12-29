@@ -121,6 +121,7 @@ final class EscapingTest extends EngineTestCase
         yield 'name chosen, first'     => ['<a {% if w %}href{% else %}data-href{% endif %}="{{ v }}">', ['w' => true], '<a href="">'];
         yield 'name chosen, last'      => ['<a {% if u %}data-href{% else %}href{% endif %}="{{ v }}">', [], '<a href="">'];
         yield 'next attribute'         => ['<a title="{% if u %}/a{% endif %}" href="{{ v }}">', [], '<a title="" href="">'];
+        yield 'next URL, in a branch'  => ['<a ping="{% if w %}/x{# c #}" href="{% endif %}{{ v }}">', ['w' => true], '<a ping="/x" href="">'];
     }
 
     /** @param array<string, mixed> $context */
@@ -144,6 +145,9 @@ final class EscapingTest extends EngineTestCase
         yield 'later item of a loop'  => ['<a href="{% for s in list %}{{ s }}/{% endfor %}">', ['list' => ['a', 'item:5']], '<a href="a/item:5/">'];
         yield 'written by loop.first' => ['<a href="{% for s in list %}{% if loop.first %}/{% endif %}{{ s }}{% endfor %}">', ['list' => ['a', 'item:5']], '<a href="/aitem:5">'];
         yield 'plain attribute'       => ['<a class="{% if u %}btn {% endif %}{{ v }}">', [], '<a class="item:5">'];
+        yield 'after two nested ones' => ['<a href="{% if w %}{% if u %}/x/{% else %}/y/{% endif %}{% endif %}{{ v }}">', ['w' => true], '<a href="/y/item:5">'];
+        yield 'spaces in a loop'      => ['<a href="{% for s in list %} {{ s }}/{% endfor %}">', ['list' => ['a', 'item:5']], '<a href=" a/ item:5/">'];
+        yield 'without quotes'        => ['<a href={% if u %}/x/{% endif %}{{ v }}>', ['u' => true], '<a href=/x/item&#x3a;5>'];
     }
 
     /** @param array<string, mixed> $context */
@@ -211,6 +215,9 @@ final class EscapingTest extends EngineTestCase
         yield 'handler or URL'                     => ['<a {% if x %}onclick{% else %}href{% endif %}="{{ v }}">', $url, '<a onclick="&quot;javascript:alert(1)&quot;">', '<a href="&quot;javascript:alert(1)&quot;">'];
         yield 'text of a script or not'            => ['{% if x %}<script>{% endif %}f({{ v }}){% if x %}</script>{% endif %}', ')', '<script>f(")")</script>', 'f(")")'];
         yield 'text of a style or not'             => ['{% if x %}<style>{% endif %}{{ v }}{% if x %}</style>{% endif %}', 'a}b', '<style>a\\00007Db</style>', 'a\\00007Db'];
+        yield 'capture inside the style'           => ['{% if x %}<style>{% endif %}{% set b %}{% if y %}<p title="{% endif %}</style>{{ v }}{% endset %}{{ v }}', 'a}b', '<style>a\\00007Db', 'a\\00007Db'];
+        yield 'style after two branches'           => ['{% if x %}a{% else %}b{% endif %}{% if x %}<style>{% endif %}{{ v }}', 'c}d', 'a<style>c\\00007Dd', 'bc\\00007Dd'];
+        yield 'style after them, without it'       => ['{% if x %}a{% else %}b{% endif %}{% if not x %}<style>{% endif %}{{ v }}', 'c}d', 'ac\\00007Dd', 'b<style>c\\00007Dd'];
         yield 'reference that the branch begins'   => ['<a href="{% if x %}&#x{% endif %}20;{{ v }}">', $url, '<a href="&#x20;">', '<a href="20;">'];
         yield 'tag that a branch begins'           => ['{% if y %}<a href="/{% elseif x %}<a href="{% else %}<{% endif %}a href="{{ v }}">', $url, '<a href="a href="">', '<a href="">'];
         yield 'element with t:if'                  => ["<p t:if=\"x\">{% if y %}<b c=\"{% else %}<b c='\">{% endif %}</p><a href=\"{{ v }}\">", $url, "<p><b c='\"></p><a href=\"\">", '<a href="">'];
@@ -253,6 +260,8 @@ final class EscapingTest extends EngineTestCase
         yield 'around a loop'     => ["{% if x %}<style>{% endif %}{% for i in [1, 2] %}b{{ i }} {}{% endfor %}{% if x %}</style>{% endif %}", '<style>b1 {}b2 {}</style>', 'b1 {}b2 {}'];
         yield 'within a loop'     => ["{% for i in [1, 2] %}{% if loop.first %}<style>{% endif %}b {}{% if loop.first %}</style>{% endif %}{% endfor %}{% if x %}{$link}{% endif %}", "<style>b {}</style>b {}{$page}", '<style>b {}</style>b {}'];
         yield 'around a variable' => ["{% if x %}<style>{% endif %}{% set y = 1 %}b {}{% if x %}</style>{% endif %}{$link}", "<style>b {}</style>{$page}", "b {}{$page}"];
+        yield 'variable set before a loop' => ["{% set y = x %}{% if y %}<style>{% endif %}{% for i in [1] %}b {}{% endfor %}{% if y %}</style>{% endif %}{$link}", "<style>b {}</style>{$page}", "b {}{$page}"];
+        yield 'element with a directive'   => ["{% if x %}<style>{% endif %}<b t:foreach=\"[1] as i\">b {}</b>{% if x %}</style>{% endif %}{$link}", "<style><b>b {}</b></style>{$page}", "<b>b {}</b>{$page}"];
     }
 
     #[Test]
@@ -299,6 +308,36 @@ final class EscapingTest extends EngineTestCase
         $this->render($template, ['v' => 'a', 'x' => null], ['end' => $partial]);
     }
 
+    #[Test]
+    #[Group('fail-closed')]
+    public function aVariableHasItsOldValueAfterAPartial(): void
+    {
+        $template = '{% include "start" %}{% if x %}</style>{% endif %}{{ v }}';
+        $partial  = '{% set x = 1 %}{% if x %}<style>{% endif %}';
+
+        $this->expectException(CompilationException::class);
+        $this->expectExceptionMessageMatches('/^\[TM_7070] Output whose place in the markup depends on a condition/');
+
+        $this->render($template, ['v' => 'a', 'x' => null], ['start' => $partial]);
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function aVariableHasTheValueThatASlotGaveIt(): void
+    {
+        $template = '{% if x %}<!--{% endif %}<x-card>{% set x = y %}</x-card>{% if x %}-->{% endif %}<p title="--><style>';
+        $engine   = $this->engine(['open' => $template, 'main' => "{$template}{{ v }}", 'card' => '{% slot default %}{% endslot %}']);
+        $engine->addComponentTemplate('card', 'card');
+
+        // The comment stays open, so the value of the title ends it and the style sheet starts.
+        self::assertSame('<!--<p title="--><style>', $engine->render('open', ['x' => true, 'y' => null])->output);
+
+        $this->expectException(CompilationException::class);
+        $this->expectExceptionMessageMatches('/^\[TM_7070] Output whose place in the markup depends on a condition/');
+
+        $engine->render('main', ['v' => 'a', 'x' => true, 'y' => null]);
+    }
+
     /** @return iterable<string, array{0: string}> */
     public static function outputsThatNoEscapingFits(): iterable
     {
@@ -320,6 +359,13 @@ final class EscapingTest extends EngineTestCase
         yield 'method'                 => ['{% if x.y() %}<style>{% endif %}{% if x.y() %}</style>{% endif %}{{ v }}'];
         yield 'macro'                  => ['{% macro m() %}{% endmacro %}{% if m() == "" %}<style>{% endif %}{% if m() == "" %}</style>{% endif %}{{ v }}'];
         yield 'variable set in a capture' => ['{% if x %}<style>{% endif %}{% set y %}{% set x = 1 %}{% endset %}{% if x %}</style>{% endif %}{{ v }}'];
+        yield 'variable set by a capture' => ['{% if x %}<style>{% endif %}{% set x %}1{% endset %}{% if x %}</style>{% endif %}{{ v }}'];
+        yield 'element with t:if'               => ['<script><p t:if="x"></script></p>{{ v }}'];
+        yield 'element with t:foreach'          => ['<script><p t:foreach="[] as i"></script></p>{{ v }}'];
+        yield 'value of t:foreach'              => ['{% if x %}<style>{% endif %}<p t:foreach="[1] as x">{% if x %}</style>{% endif %}{{ v }}</p>'];
+        yield 'key of t:foreach'                => ['{% if x %}<style>{% endif %}<p t:foreach="[1] as x => i">{% if x %}</style>{% endif %}{{ v }}</p>'];
+        yield 'loop of t:foreach'               => ['{% for i in [1] %}{% if loop.first %}<style>{% endif %}<p t:foreach="[1] as j">{% if loop.first %}</style>{% endif %}{{ v }}</p>{% endfor %}'];
+        yield 'value of t:foreach, after it'    => ['<p t:foreach="[1] as x">{% if x %}<style>{% endif %}</p>{% if x %}</{% endif %}{% if x %}style>{% endif %}{{ v }}'];
     }
 
     #[Test]
@@ -397,7 +443,11 @@ final class EscapingTest extends EngineTestCase
         yield 'capture in a loop'           => ['{% for i in [0, 1] %}{% set a %}<a{% if i == 0 %} id={{ c }}{% else %} dir{% endif %} title="{{ t }}">{% endset %}{{ a }}{% endfor %}', '<a id="" title="b d=e"><a dir title="b d=e">', '<a id=x title="b d=e"><a dir title="b d=e">'];
         yield 'in a capture'                => ['{% set a %}<a class={{ c }} title="{{ t }}">{% endset %}{{ a }}', '<a class="" title="b d=e">', '<a class=x title="b d=e">'];
         yield 'in a macro'                  => ['{% macro m(c, t) %}<a class={{ c }} title="{{ t }}">{% endmacro %}{{ m(c, t) }}', '<a class="" title="b d=e">', '<a class=x title="b d=e">'];
+        yield 'end of a macro'              => ['{% macro m(c) %}<a class={{ c }}{% endmacro %}{{ m(c) }} title="{{ t }}">', '<a class="" title="b d=e">', '<a class=x title="b d=e">'];
         yield 'without spaces'              => ['{% spaceless %}<a class={{ c }} title="{{ t }}">{% endspaceless %}', '<a class="" title="b d=e">', '<a class=x title="b d=e">'];
+        yield 'end of a spaceless block'    => ['{% spaceless %}<a class={{ c }}{% endspaceless %} title="{{ t }}">', '<a class="" title="b d=e">', '<a class=x title="b d=e">'];
+        yield 'value of a spaceless block'  => ['<a class={% spaceless %}{{ c }}{% if c %} id="{{ t }}"{% endif %}{% endspaceless %}>', '<a class=>', '<a class=x id="b&#x20;d&#x3d;e">'];
+        yield 'value after such a block'    => ['{% spaceless %}<a class={% endspaceless %}{{ t }} id="{{ t }}">', '<a class=b&#x20;d&#x3d;e id="b&#x20;d&#x3d;e">', '<a class=b&#x20;d&#x3d;e id="b&#x20;d&#x3d;e">'];
         yield 'element with a directive'    => ['<a t:if="t" class={{ c }} title="{{ t }}">s</a>', '<a class="" title="b d=e">s</a>', '<a class=x title="b d=e">s</a>'];
         yield 'at the end of the tag'       => ['<a class={{ c }}>{{ t }}', '<a class=>b d=e', '<a class=x>b d=e'];
         yield 'before the end, with a slash' => ['<a class={{ c }}/>{{ t }}', '<a class=/>b d=e', '<a class=x/>b d=e'];

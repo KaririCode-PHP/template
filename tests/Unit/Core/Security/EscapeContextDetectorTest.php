@@ -34,6 +34,8 @@ final class EscapeContextDetectorTest extends TestCase
         yield 'unquoted url'         => ['<a href=', HtmlContext::UrlUnquoted];
         yield 'boolean then url'     => ['<a download href="', HtmlContext::Url];
         yield 'spaces around equals' => ['<a href = "', HtmlContext::Url];
+        yield 'space before equals'  => ['<a href ="', HtmlContext::Url];
+        yield 'two spaces before it' => ['<a href  = "', HtmlContext::Url];
         yield 'event handler'        => ['<button onclick="', HtmlContext::EventHandler];
         yield 'style attribute'      => ['<p style="color: ', HtmlContext::Style];
         yield 'script body'          => ['<script type="module">let x = ', HtmlContext::Script];
@@ -73,6 +75,7 @@ final class EscapeContextDetectorTest extends TestCase
         yield 'longer name in it'           => ['<script><!-- <scripts></script><p title="', HtmlContext::Attribute];
         yield 'longer end tag in it'        => ['<script><!-- <script></scripts></script>', HtmlContext::Script];
         yield 'script outside an escape'    => ['<script> <script></script><p title="', HtmlContext::Attribute];
+        yield 'two scripts in an escape'    => ['<script><!-- <script></script> <script></script>', HtmlContext::Script];
         yield 'next script starts fresh'    => ['<script><!--</script><script> <script></script><p title="', HtmlContext::Attribute];
         yield 'style has no escape'         => ['<style><!-- <style></style><p title="', HtmlContext::Attribute];
         yield 'end tag with attributes'     => ['<script></script a="b"><p title="', HtmlContext::Attribute];
@@ -82,10 +85,12 @@ final class EscapeContextDetectorTest extends TestCase
         yield 'open value in a title'       => ['<title><b a="</title><p title="', HtmlContext::Attribute];
         yield 'script in a text area'       => ['<textarea><script></textarea ><p title="', HtmlContext::Attribute];
         yield 'text area in a title'        => ['<title><textarea></title><!-- </textarea><p title="', HtmlContext::HtmlComment];
+        yield 'longer end tag in a title'   => ['<title></titles><!-- </title><p title="', HtmlContext::Attribute];
         yield 'fallback of a frame'         => ['<iframe><!--</iframe><a href="', HtmlContext::Url];
 
         // Tags and attributes
         yield 'text before a tag'           => ['x<a href="', HtmlContext::Url];
+        yield 'less-than sign before a tag' => ['a <<a href="', HtmlContext::Url];
         yield 'equals sign in text'         => ['<p>x="', HtmlContext::Text];
         yield 'equals after a boolean'      => ['<input disabled>a="', HtmlContext::Text];
         yield 'boolean before script body'  => ['<script async>let x = ', HtmlContext::Script];
@@ -93,6 +98,7 @@ final class EscapeContextDetectorTest extends TestCase
         yield 'space, slash, then the end'  => ['<input disabled />a="', HtmlContext::Text];
         yield 'end in place of a value'     => ['<a href=>x="', HtmlContext::Text];
         yield 'end after spaces for a value' => ['<a href=  >x="', HtmlContext::Text];
+        yield 'tag after a missing value'   => ['<a title=><a href="', HtmlContext::Url];
         yield 'script after a missing value' => ['<script async=>let x = ', HtmlContext::Script];
         yield 'slash between attributes'    => ['<a download/href="', HtmlContext::Url];
         yield 'space, slash, attribute'     => ['<a download /href="', HtmlContext::Url];
@@ -118,6 +124,7 @@ final class EscapeContextDetectorTest extends TestCase
         yield 'vertical tab in a value'     => ["<a title=x\vonclick=\"", HtmlContext::AttrUnquoted];
         yield 'vertical tab in a name'      => ["<a\vhref=\"", HtmlContext::Text];
         yield 'equals sign starts a name'   => ['<a ="title="', HtmlContext::Attribute];
+        yield 'equals sign after a slash'   => ['<a title/="', HtmlContext::Text];
         yield 'control character before url' => ['<a href="&#1;&#x1f;&#013;', HtmlContext::Url];
         yield 'null character before url'   => ['<a href="&#0;', HtmlContext::Attribute];
         yield 'two digits before url'       => ['<a href="&#321;', HtmlContext::Attribute];
@@ -174,9 +181,13 @@ final class EscapeContextDetectorTest extends TestCase
             $detector = new EscapeContextDetector();
             $detector->process(substr($markup, 0, $length));
             $detector->process('');
-            $detector->process(substr($markup, $length));
 
-            self::assertSame($expected, $detector->currentContext(), "cut after {$length} bytes");
+            // A branch of a condition is read by a copy.
+            foreach ([clone $detector, $detector] as $reading) {
+                $reading->process(substr($markup, $length));
+
+                self::assertSame($expected, $reading->currentContext(), "cut after {$length} bytes");
+            }
         }
     }
 
@@ -220,6 +231,7 @@ final class EscapeContextDetectorTest extends TestCase
         yield 'after a comment end tag'    => ['<!--><script>let s = "', 'string'];
         yield 'sample in a text area'      => ['<textarea><script>go("', 'string'];
         yield 'line ends in a handler'     => ['<button onclick="a // it\'s &#13; go(\'', 'string'];
+        yield 'the same in hexadecimal'    => ['<button onclick="a // it\'s &#xA; go(\'', 'string'];
         yield 'block comment in a script'  => ['<script>/* it\'s **/ go("', 'string'];
         yield 'substitution in a template' => ['<script>let s = `a ${ go("', 'string'];
         yield 'HTML comment in a script'   => ["<script>go() <!-- it's\n go('", 'string'];
@@ -257,6 +269,7 @@ final class EscapeContextDetectorTest extends TestCase
         yield 'end right after a value'     => ['<!-- a ', '><p title="', HtmlContext::Attribute];
         yield 'dash right after a value'    => ['<!--', '-><p title="', HtmlContext::Attribute];
         yield 'mark right after a value'    => ['<!-- a ', '-!><p title="', HtmlContext::Attribute];
+        yield 'mark after the first value'  => ['<!--', '!><p title="', HtmlContext::Attribute];
         yield 'text after a value'          => ['<!-- a ', ' ><p title="', HtmlContext::HtmlComment];
         yield 'less-than sign before it'    => ['a <', 'p title="', HtmlContext::Text];
         yield 'end tag before it'           => ['a </', 'p title="', HtmlContext::Text];
@@ -266,6 +279,7 @@ final class EscapeContextDetectorTest extends TestCase
         yield 'end tag of a script'         => ['<script>a </scr', 'ipt><p title="', HtmlContext::Script];
         yield 'escape of a script'          => ['<script>a <!-', '- <script></script><p title="', HtmlContext::Attribute];
         yield 'value of an attribute'       => ['<p title="', '" class="', HtmlContext::Attribute];
+        yield 'space after a name'          => ['<a href ', '="', HtmlContext::Url];
         yield 'reference in a handler'      => ['<p onclick="&#3', '9;" title="', HtmlContext::Attribute];
     }
 
@@ -729,6 +743,8 @@ final class EscapeContextDetectorTest extends TestCase
     {
         yield 'type last'        => [['<script async', '<script type="text/template"']];
         yield 'type first'       => [['<script type="text/template"', '<script async']];
+        yield 'name last'        => [['<script async', '<script type="text/template" async']];
+        yield 'name first'       => [['<script type="text/template" async', '<script async']];
         yield 'whole tag, last'  => [['<script>', '<script type="text/template">']];
         yield 'whole tag, first' => [['<script type="text/template">', '<script>']];
     }
@@ -742,6 +758,17 @@ final class EscapeContextDetectorTest extends TestCase
         $next?->process(str_ends_with($parts[0], '>') ? 'let s = "' : '>let s = "');
 
         self::assertSame('string', $next?->javaScriptEnclosure());
+    }
+
+    #[Test]
+    public function aReferenceGoesOnAfterTheRenderToldWhereTheUrlStarts(): void
+    {
+        $detector = new EscapeContextDetector();
+        $detector->process('<a href="/x&');
+        $detector->assumeUrlStart(true);
+        $detector->process('#32;');
+
+        self::assertTrue($detector->urlStart());
     }
 
     #[Test]

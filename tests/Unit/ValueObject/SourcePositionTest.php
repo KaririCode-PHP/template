@@ -28,6 +28,7 @@ final class SourcePositionTest extends TestCase
         yield 'before the start'            => [$receipt, -5, '1:1', 'Hi {{ name }},'];
         yield 'empty source'                => ['', 0, '1:1', ''];
         yield 'line of 120 characters'      => [str_repeat('a', 120), 119, '1:120', str_repeat('a', 120)];
+        yield '120 letters with an accent'  => [str_repeat('é', 120), 238, '1:239', str_repeat('é', 120)];
     }
 
     #[Test]

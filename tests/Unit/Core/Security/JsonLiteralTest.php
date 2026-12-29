@@ -35,6 +35,7 @@ final class JsonLiteralTest extends TestCase
         yield 'inside a map'            => [['a' => INF, 'b' => ['c' => NAN, 'd' => []]], '{"a":null,"b":{"c":null,"d":[]}}'];
         yield 'broken UTF-8 beside it'  => [["\xE9", NAN], "[\"\u{FFFD}\",null]"];
         yield 'inside an object'        => [(object) ['price' => NAN, 'date' => new \DateTimeImmutable('2026-01-02', new \DateTimeZone('UTC'))], '{"price":null,"date":{"date":"2026-01-02 00:00:00.000000","timezone_type":3,"timezone":"UTC"}}'];
+        yield 'numbers as names'        => [(object) ['0' => NAN, '1' => 2], '{"0":null,"1":2}'];
         yield 'object without anything' => [[NAN, new \stdClass()], '[null,{}]'];
         yield 'array object'            => [new \ArrayObject(['a' => NAN, 'b' => 2]), '{"a":null,"b":2}'];
     }

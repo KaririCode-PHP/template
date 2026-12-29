@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Tests\Unit\Core\Compiler;
 
+use KaririCode\Template\Core\AST\Node\DirectiveNode;
+use KaririCode\Template\Core\AST\Node\TemplateNode;
 use KaririCode\Template\Core\Compiler\CodeGenerator\AbstractCodeGenerator;
 use KaririCode\Template\Core\Compiler\CodeGenerator\HtmlCodeGenerator;
 use KaririCode\Template\Core\Compiler\CodeGenerator\JsonCodeGenerator;
@@ -69,5 +71,32 @@ final class CodeGeneratorTest extends TestCase
 
         self::assertSame([[], [], []], [$generator->usedTags, $generator->dependencies, $generator->usedMethods]);
         self::assertSame($first, $generator->generate($parser->parse('{{ a }}')));
+    }
+
+    #[Test]
+    public function theNameDecidesWhetherAnElementMadeByHandIsVoid(): void
+    {
+        $code = static fn(string $tag, ?bool $void): string => (new HtmlCodeGenerator())->generate(new TemplateNode([
+            new DirectiveNode(tag: $tag, directives: ['if' => 'a'], attributes: [], body: [], void: $void),
+        ]));
+
+        self::assertStringNotContainsString('</BR>', $code('BR', null));
+        self::assertStringContainsString('</B>', $code('B', null));
+        self::assertStringContainsString('</link>', $code('link', false));
+        self::assertStringNotContainsString('</b>', $code('b', true));
+    }
+
+    #[Test]
+    public function theMarkupThatATemplateLeavesOpenDoesNotReachTheNextOne(): void
+    {
+        $parser = new TemplateParser();
+        $next   = $parser->parse('{{ a }}{% if b %}<style>{% endif %}{{ a }}');
+
+        foreach (['<a href="', '<a class=', '<script>', '{% if a %}<!-- {% endif %}', '<a href="{% if a %}/b{% endif %}'] as $open) {
+            $generator = new HtmlCodeGenerator();
+            $generator->generate($parser->parse($open));
+
+            self::assertSame((new HtmlCodeGenerator())->generate($next), $generator->generate($next), $open);
+        }
     }
 }

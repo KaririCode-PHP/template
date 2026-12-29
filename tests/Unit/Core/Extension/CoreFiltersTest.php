@@ -82,12 +82,12 @@ final class CoreFiltersTest extends TestCase
         yield 'length of an int'         => ['length', [12345], 5];
         yield 'length of a countable'    => ['length', [new \ArrayObject([1, 2, 3])], 3];
         yield 'length of true'           => ['length', [true], 1];
-        yield 'first of a string'        => ['first', ['ação'], 'a'];
+        yield 'first of a string'        => ['first', ['água'], 'á'];
         yield 'first of a list'          => ['first', [[3, 4]], 3];
         yield 'first of a map'           => ['first', [['x' => 1, 'y' => 2]], 1];
         yield 'first of empty'           => ['first', [[]], null];
         yield 'first of null'            => ['first', [null], null];
-        yield 'last of a string'         => ['last', ['ação'], 'o'];
+        yield 'last of a string'         => ['last', ['maçã'], 'ã'];
         yield 'last of a map'            => ['last', [['x' => 1, 'y' => 2]], 2];
         yield 'last of empty'            => ['last', [[]], null];
         yield 'keys'                     => ['keys', [['a' => 1, 'b' => 2]], ['a', 'b']];
