@@ -184,8 +184,8 @@ All notable changes to this package are documented here. Format based on
   that `load()` returns.** With the old hash the output stays right, but
   `CachedLoader` never serves an entry and `CacheStrategy::Smart` compiles
   templates with parents or partials on every render.
-- The first render of a template in an engine takes up to twice as long as in 5.2.0, because the compiler
-  reads the markup for every branch. Later renders are not slower. Where each request builds its engine, as
+- The first render of a template in an engine takes up to about twice as long as in 5.2.0, because the
+  compiler reads the markup for every branch. Later renders are not slower. Where each request builds its engine, as
   under PHP-FPM, this adds some milliseconds for 15 KB of templates.
 - Tests that expect a refusal form the group `fail-closed`, which
   `composer security` runs.
