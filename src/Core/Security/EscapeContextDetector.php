@@ -330,6 +330,8 @@ final class EscapeContextDetector
     {
         if (strspn($text, " \t\n\r\f\"'") > 0) {
             $this->followMissingValues();
+        } elseif (strspn($text, '-!>') > 0) {
+            $this->followOpenComments($text);
         }
 
         $starts          = count($this->ways) > 1 ? $this->urlStarts() : [];
@@ -359,6 +361,21 @@ final class EscapeContextDetector
                 $without = clone $way;
                 $without->completeValue('');
                 $this->ways[] = $without;
+            }
+        }
+    }
+
+    /**
+     * Where `>` stands after an output in a comment, there are two ways: the output wrote the dashes before it, which
+     * ends the comment, or it did not, and the comment goes on.
+     */
+    private function followOpenComments(string $text): void
+    {
+        foreach ($this->ways as $way) {
+            if ($way->mayEndComment($text)) {
+                $open = clone $way;
+                $open->goOnInComment();
+                $this->ways[] = $open;
             }
         }
     }

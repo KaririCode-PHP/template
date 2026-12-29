@@ -190,6 +190,18 @@ final class HtmlTokenizer
         $this->state = 'beforeValue';
     }
 
+    /** Whether an output is the last that was written in an open comment. It may have written the dashes before a `>`. */
+    public function isAfterCommentValue(): bool
+    {
+        return $this->state === 'commentValue';
+    }
+
+    /** The output wrote no such dashes, so a `>` after it does not end the comment. */
+    public function goOnInComment(): void
+    {
+        $this->state = 'comment';
+    }
+
     /** The offset, in the last text, of the colon of an attribute whose name starts with `t:` in any letter case. */
     public function directiveAt(): ?int
     {

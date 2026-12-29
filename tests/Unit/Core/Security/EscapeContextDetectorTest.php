@@ -272,6 +272,9 @@ final class EscapeContextDetectorTest extends TestCase
         yield 'mark right after a value'    => ['<!-- a ', '-!><p title="', HtmlContext::Attribute];
         yield 'mark after the first value'  => ['<!--', '!><p title="', HtmlContext::Attribute];
         yield 'text after a value'          => ['<!-- a ', ' ><p title="', HtmlContext::HtmlComment];
+        yield 'comment that goes on'        => ['<!-- a ', '><p title="--><a href="', HtmlContext::UrlUnquoted];
+        yield 'the same after a dash'       => ['<!--', '-><p title="--><a href="', HtmlContext::UrlUnquoted];
+        yield 'comment that ends for sure'  => ['<!-- a ', '--><p title="--><a href="', HtmlContext::Text];
         yield 'less-than sign before it'    => ['a <', 'p title="', HtmlContext::Text];
         yield 'end tag before it'           => ['a </', 'p title="', HtmlContext::Text];
         yield 'declaration before it'       => ['<!', '--><p title="', HtmlContext::Attribute];

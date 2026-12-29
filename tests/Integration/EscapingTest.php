@@ -194,6 +194,18 @@ final class EscapingTest extends EngineTestCase
         self::assertSame($expected, $this->render($template, ['v' => $value, 'w' => '']));
     }
 
+    #[Test]
+    #[Group('fail-closed')]
+    #[TestWith([''])]
+    #[TestWith(['a'])]
+    #[TestWith(['a --'])]
+    public function aValueMayOrMayNotEndAComment(string $value): void
+    {
+        $template = '<!-- {{ w }}> <a href="{{ v }}"> <p title="--> <a href="{{ v }}">';
+
+        self::assertSame("<!-- {$value}> <a href=\"\"> <p title=\"--> <a href=\"\">", $this->render($template, ['v' => 'javascript:alert(1)', 'w' => $value]));
+    }
+
     /** @return iterable<string, array{0: string, 1: string, 2: string, 3: string}> template, value, expected with the condition, without it */
     public static function markupThatAConditionLeavesOpen(): iterable
     {

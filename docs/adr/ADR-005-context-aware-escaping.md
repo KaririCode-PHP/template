@@ -61,7 +61,8 @@ Rules:
   nothing themselves, so `<{# c #}p` is a tag. The end of a text that may start a mark
   (`<`, `</scr`, `--`, `&#3`, `*`) is read again together with the next text. An output
   between the two ends the mark: what stands before it stays text. In an HTML comment the
-  dashes before `>` may come from the output, so there the comment counts as ended.
+  dashes before a `>` may come from the output, so both ways are followed from there: the
+  comment ended, and it goes on.
 - **An array has no text.** It prints nothing, except in a script or an event handler, where it
   is a literal; `escapeForContext()` always did so. PHP prints the word `Array` and reports a
   warning. Joining the items instead could show fields that no template asked for.

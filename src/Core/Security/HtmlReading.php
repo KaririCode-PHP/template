@@ -138,6 +138,18 @@ final class HtmlReading
         }
     }
 
+    /** Whether $text ends the comment that is open here, but only if the output before it wrote the dashes. */
+    public function mayEndComment(string $text): bool
+    {
+        return $this->known->isAfterCommentValue() && preg_match('/\A-?!?>/', $this->unfinished . $text) === 1;
+    }
+
+    /** The output wrote no dashes: the comment goes on. */
+    public function goOnInComment(): void
+    {
+        $this->known->goOnInComment();
+    }
+
     /** What the reading of the text that follows depends on: equal for two readings that go on alike. */
     public function place(): string
     {

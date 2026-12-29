@@ -51,7 +51,7 @@ which of two readings the author meant; it can only go on, or stop.
 | An output after branches that leave the markup at different places, when no escaping is safe at all of them: a script, a style sheet, an event handler or a `srcdoc` on one way through the conditions, and another place on the other (ADR-005) | 7070 | escaped the value for one of the places | the output in each branch, or branches that end at the same place |
 | Conditions that leave the markup at more than 64 places | 7070 | the same | branches that end at the same place |
 | A runtime include, a component or a slot where one way through the conditions is not in text | 7071 | escaped its markup for text | the same |
-| An output inside a JavaScript string, or an include, a component or a slot outside text, after markup that 5.2.0 misread: an unusual comment or declaration, an escaped script, a mark that a template comment or a condition cuts in two (ADR-005) | 7070, 7071 | escaped the value for another place | the output in code position; the include in text |
+| An output inside a JavaScript string, or an include, a component or a slot outside text, after markup that 5.2.0 misread: an unusual comment or declaration, an escaped script, a mark that a template comment, a condition or an output cuts in two (ADR-005) | 7070, 7071 | escaped the value for another place | the output in code position; the include in text |
 | In the sandbox, `import` and `from` inside a block, a loop or another tag, when the policy does not allow them | 7033 | ran the macros of the imported template | allow the tag, or leave it out |
 | Any template, on a machine without a directory that only the user of the process can write | 7061 | needed no directory | configure one (ADR-013) |
 
