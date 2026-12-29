@@ -137,6 +137,7 @@ final class DirectiveTest extends TestCase
         yield 'names that only contain it'       => ['<p at:if="a" x-t:if="b" :t:if="c" data-t:foo="d">s</p>', '<p at:if="a" x-t:if="b" :t:if="c" data-t:foo="d">s</p>'];
         yield 'label after a comparison'         => ['<script>let r = a <n ? t:e; b > c</script>', '<script>let r = a <n ? t:e; b > c</script>'];
         yield 'prefixed element'                 => ['<t:if>s</t:if>', '<t:if>s</t:if>'];
+        yield 'prefixed element with a value'    => ['<t:if="a">s</t:if="a">', '<t:if="a">s</t:if="a">'];
         yield 'comment and closing'              => ['<!-- t:if="a" --><p>s</p>', '<!-- t:if="a" --><p>s</p>'];
         yield 'less-than sign before a space'    => ['a < p t:if="b" c', 'a < p t:if="b" c'];
     }
@@ -179,10 +180,11 @@ final class DirectiveTest extends TestCase
         yield 'output before it'                    => ['<p {{ name }}t:if="no">s</p>', TokenizationException::class, 7011, $malformed];
         yield 'after one in a comment'              => ['<p {# t:if="yes" #} "x" t:if="no">s</p>', TokenizationException::class, 7011, $malformed];
         yield 'after one in a string'               => ['<p a={{ "t:if=1" }}t:if=no>s</p>', TokenizationException::class, 7011, $malformed];
+        yield 'value that closes after a string'    => ['<p title="{{ "<b" }} t:if="no">s</p>', TokenizationException::class, 7011, $malformed];
         yield 'dynamic element name'                => ['<{{ name }} t:if="no">s</{{ name }}>', TokenizationException::class, 7011, $malformed];
         yield 'dynamic end of the element name'     => ['<h{{ name }} t:if="no">s</h{{ name }}>', TokenizationException::class, 7011, $malformed];
         yield 'quote in the element name'           => ['<p"x t:if="no">s</p>', TokenizationException::class, 7011, $malformed];
-        yield 'in the element name'                 => ['<p"t:if="no">s</p>', TokenizationException::class, 7011, $malformed];
+        yield 'in the element name'                 => ['<b>a b c d e f g</b><p"t:if="no">s</p>', TokenizationException::class, 7011, $malformed];
         yield 'in the element name, without a value' => ['<p"t:if>s</p>', TokenizationException::class, 7011, $malformed];
         yield 'in the element name, after a string' => ['<h{{ "1 t:if=" }}t:if="no">s</h1>', TokenizationException::class, 7011, $malformed];
         yield 'given twice'                         => ["<p t:if=\"no\"\n t:if=\"yes\">s</p>", SyntaxException::class, 7012, $repeated, 2];
