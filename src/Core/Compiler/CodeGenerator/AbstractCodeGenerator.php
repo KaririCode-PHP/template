@@ -121,7 +121,7 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
 
     /** @var list<string> literal template names referenced by runtime includes */
     public array $dependencies {
-        get => array_keys($this->dependencySet);
+        get => array_map('strval', array_keys($this->dependencySet));
     }
 
     public function __construct(
@@ -436,7 +436,8 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
 
         $props = [];
 
-        foreach ($node->props as $name => $value) {
+        foreach (array_map('strval', array_keys($node->props)) as $name) {
+            $value   = $node->props[$name];
             $props[] = str_starts_with($name, ':')
                 ? var_export(substr($name, 1), true) . ' => ' . $this->expressions->compile($value, $node->line)
                 : var_export($name, true) . ' => ' . var_export($value, true);

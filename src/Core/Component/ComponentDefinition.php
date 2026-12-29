@@ -77,7 +77,9 @@ final readonly class ComponentDefinition
     {
         $resolved = $props;
 
-        foreach ($this->propsSchema as $name => $schema) {
+        foreach (array_map('strval', array_keys($this->propsSchema)) as $name) {
+            $schema = $this->propsSchema[$name];
+
             if (!array_key_exists($name, $props)) {
                 if ($schema['required'] ?? false) {
                     throw ComponentException::requiredPropMissing(name: $this->name, prop: $name);

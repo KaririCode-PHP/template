@@ -64,7 +64,7 @@ final readonly class TemplateContext
             return new self($variables);
         }
 
-        $context = new self([...$schema->defaults(), ...$variables], $schema);
+        $context = new self(array_replace($schema->defaults(), $variables), $schema);
         $context->validateAgainstSchema($schema);
 
         return $context;
@@ -92,13 +92,13 @@ final readonly class TemplateContext
 
     public function with(string $name, mixed $value): self
     {
-        return $this->derive([...$this->variables, $name => $value]);
+        return $this->derive(array_replace($this->variables, [$name => $value]));
     }
 
     /** @param array<string, mixed> $variables */
     public function merge(array $variables): self
     {
-        return $this->derive([...$this->variables, ...$variables]);
+        return $this->derive(array_replace($this->variables, $variables));
     }
 
     public function without(string ...$names): self
@@ -139,7 +139,11 @@ final readonly class TemplateContext
             }
         }
 
-        foreach ($schema->types() as $key => $type) {
+        $types = $schema->types();
+
+        foreach (array_map('strval', array_keys($types)) as $key) {
+            $type = $types[$key];
+
             if ($this->has($key) && !ContextSchema::matches($this->get($key), $type)) {
                 throw RenderException::variableOfAnotherType(template: 'context', variable: $key, expectedType: $type, givenType: get_debug_type($this->get($key)));
             }

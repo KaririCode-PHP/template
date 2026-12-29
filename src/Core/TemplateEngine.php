@@ -295,10 +295,10 @@ final class TemplateEngine implements Engine
     /** Smart strategy: every template merged at compile time must still exist with the recorded cache key. */
     private function dependenciesFresh(CompilationResult $compiled): bool
     {
-        foreach ($compiled->dependencyHashes as $dependency => $hash) {
+        foreach (array_map('strval', array_keys($compiled->dependencyHashes)) as $dependency) {
             $name = TemplateName::of($dependency);
 
-            if (!$this->loader->exists($name) || $this->loader->cacheKey($name) !== $hash) {
+            if (!$this->loader->exists($name) || $this->loader->cacheKey($name) !== $compiled->dependencyHashes[$dependency]) {
                 return false;
             }
         }

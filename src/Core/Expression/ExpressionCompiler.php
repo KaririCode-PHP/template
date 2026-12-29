@@ -118,7 +118,7 @@ final class ExpressionCompiler
 
     /** @var list<string> explicitly called method names */
     public array $usedMethods {
-        get => array_keys($this->methodNames);
+        get => array_map('strval', array_keys($this->methodNames));
     }
 
     /**

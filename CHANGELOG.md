@@ -80,6 +80,14 @@ All notable changes to this package are documented here. Format based on
   GHSA-5gh6-chcf-gvwv. The `markdown` filter does not load the Embed extension
   that the advisory names; an application that does should update the package.
 
+### Fixed
+
+- **A name made of digits works like any other.** Each of these ended in a `TypeError`: a component prop
+  such as `1`, a second render under `CacheStrategy::Smart` of a template that uses one named `404`,
+  `CompileCommand` over a `ChainLoader` with such a template, and a method with such a name in the
+  sandbox, which now refuses it (7034). `TemplateContext::of()` with a schema, `with()` and `merge()` keep
+  a variable whose name is a number under its name; they gave it another number.
+
 ### Added
 
 - `withCompiledDirectory()` on `SyncRenderer`, `StreamRenderer`,

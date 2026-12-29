@@ -584,9 +584,11 @@ final class TemplateParser
     /** @return array<string, string> */
     private function componentProps(Token $open): array
     {
-        $props = [];
+        $props      = [];
+        $attributes = $open->meta['attributes'] ?? [];
 
-        foreach ($open->meta['attributes'] ?? [] as $name => $value) {
+        foreach (array_map('strval', array_keys($attributes)) as $name) {
+            $value = $attributes[$name];
 
             if (str_starts_with($name, ':') || $value === null) {
                 $props[str_starts_with($name, ':') ? $name : ':' . $name] = $value ?? 'true';

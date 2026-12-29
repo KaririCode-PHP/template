@@ -143,7 +143,7 @@ final class TemplateCompiler implements Compiler
             compiledCode: $code,
             sourceHash: $source->cacheKey,
             format: $source->format,
-            dependencies: array_values(array_unique([...array_keys($dependencies), ...$generator->dependencies])),
+            dependencies: array_values(array_unique([...array_map('strval', array_keys($dependencies)), ...$generator->dependencies])),
             usedTags: $tags,
             usedFunctions: $generator->usedFunctions,
             compiledAt: microtime(true),

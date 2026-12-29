@@ -105,6 +105,6 @@ final class ChainLoader implements Loader, TemplateCatalog
             }
         }
 
-        return array_keys($names);
+        return array_map('strval', array_keys($names));
     }
 }
