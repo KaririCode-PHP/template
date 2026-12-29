@@ -98,6 +98,7 @@ final class InheritanceAndMacrosTest extends EngineTestCase
         yield 'called before it'      => ['{% block a %}{{ m(1) }}{{ m(2) }}{% macro m(i) %}{{ i }}{% endmacro %}{% endblock %}', 'page 12 page'];
         yield 'two with one name'     => ['{% block a %}{% macro m() %}{% endmacro %}{% endblock %}{% block b %}{% macro m() %}part{% endmacro %}{{ m() }}{% endblock %}', 'page part page'];
         yield 'deeper partial'        => ['{% include "inner" %}', 'page lib page'];
+        yield 'two, and one between'  => ['{% block a %}{% macro m() %}1{% endmacro %}{% macro n() %}2{% endmacro %}{% include "own" %}{{ m() }}{{ n() }}{% endblock %}', 'page own12 page'];
         yield 'both partials'         => ['{% block a %}{% macro m() %}part{% endmacro %}{% include "own" %}{{ m() }}{% endblock %}', 'page ownpart page'];
     }
 

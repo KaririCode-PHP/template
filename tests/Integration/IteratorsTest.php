@@ -122,6 +122,13 @@ final class IteratorsTest extends EngineTestCase
             }
         }];
         yield 'iterator that is past its first item' => [$used];
+        yield 'collection that fails after it'       => [new class implements \IteratorAggregate {
+            public function getIterator(): \Traversable
+            {
+                yield 'tea';
+                throw new \LogicException('Nobody asked for a second item');
+            }
+        }];
     }
 
     /** @param iterable<array-key, string> $items */

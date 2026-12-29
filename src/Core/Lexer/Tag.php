@@ -54,6 +54,12 @@ final readonly class Tag
         return $this->endedBy === '>' && !$this->malformed;
     }
 
+    /** Whether an attribute of it has the name of a directive. */
+    public function hasDirective(): bool
+    {
+        return array_any($this->attributes, static fn(TagAttribute $attribute): bool => strncasecmp($attribute->name, 't:', 2) === 0);
+    }
+
     /**
      * Whether it ends as `x={{ a }}/>` does. For a browser the `/` is a part of the value without quotes; its author may
      * have meant that the element has no content. The `/` of `x=a/>` and of `x={{a}}/>` always belongs to the value.

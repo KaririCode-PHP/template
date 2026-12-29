@@ -50,7 +50,8 @@ final class ElementTags
     }
 
     /**
-     * Of the tags that may close themselves (Tag::mayCloseItself()), those that have content.
+     * Of the tags that may close themselves (Tag::mayCloseItself()), those that have content. A closing tag that is left
+     * over belongs to a tag with a directive, or to one inside its element, before any other.
      *
      * @param string $markup the source, or its outline
      *
@@ -58,58 +59,67 @@ final class ElementTags
      */
     public static function withContent(string $element, string $markup, string $source): array
     {
-        $steps   = self::steps(element: $element, markup: $markup, source: $source);
-        $closers = self::closersAfter($steps);
+        $tags    = self::all(element: $element, markup: $markup, source: $source);
+        $closers = self::closersAfter($tags);
         $content = [];
         $depth   = 0;
+        $around  = PHP_INT_MAX; // the depth around the outermost open element with a directive
 
-        foreach ($steps as $offset => $step) {
-            if ($step === null && $closers[$offset] > $depth) {
+        foreach ($tags as $offset => $tag) {
+            $step   = self::stepOf($tag);
+            $around = $depth > $around ? $around : PHP_INT_MAX;
+
+            if ($step === null && $closers[$offset] > $depth && ($tag->hasDirective() || $depth > $around)) {
                 $content[$offset] = true;
                 $step             = 1;
             }
 
-            $depth = max(0, $depth + ($step ?? 0));
+            $around = $step === 1 && $tag->hasDirective() ? min($around, $depth) : $around;
+            $depth  = max(0, $depth + ($step ?? 0));
         }
 
         return $content;
     }
 
-    /** @return array<int, int|null> by offset, how each tag changes the depth; null where only the tags after it tell */
-    private static function steps(string $element, string $markup, string $source): array
+    /** @return array<int, Tag> the tags of an element by offset */
+    private static function all(string $element, string $markup, string $source): array
     {
         $reader          = new TagReader($source);
-        $steps           = [];
+        $tags            = [];
         [$kind, $offset] = self::after(offset: 0, element: $element, markup: $markup);
 
         while ($kind !== null) {
-            $tag            = $reader->tagAt($offset);
-            $steps[$offset] = match (true) {
-                $kind === 'nestedClose'                  => -1,
-                $tag->mayCloseItself()                   => null,
-                $tag->selfClosing, $tag->endedBy === '<' => 0,
-                default                                  => 1,
-            };
-
+            $tags[$offset]   = $reader->tagAt($offset);
             [$kind, $offset] = self::after(offset: $offset + 1, element: $element, markup: $markup);
         }
 
-        return $steps;
+        return $tags;
+    }
+
+    /** How a tag changes the depth; null for one of which only the tags after it tell. */
+    private static function stepOf(Tag $tag): ?int
+    {
+        return match (true) {
+            $tag->closing                            => -1,
+            $tag->mayCloseItself()                   => null,
+            $tag->selfClosing, $tag->endedBy === '<' => 0,
+            default                                  => 1,
+        };
     }
 
     /**
-     * @param array<int, int|null> $steps
+     * @param array<int, Tag> $tags
      *
      * @return array<int, int> by offset, how many of the closing tags after each tag close no element that starts after it
      */
-    private static function closersAfter(array $steps): array
+    private static function closersAfter(array $tags): array
     {
         $closers = [];
         $count   = 0;
 
-        foreach (array_reverse($steps, true) as $offset => $step) {
+        foreach (array_reverse($tags, true) as $offset => $tag) {
             $closers[$offset] = $count;
-            $count            = max(0, $count - ($step ?? 0));
+            $count            = max(0, $count - (self::stepOf($tag) ?? 0));
         }
 
         return $closers;

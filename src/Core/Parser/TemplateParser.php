@@ -705,7 +705,7 @@ final class TemplateParser
             return false;
         }
 
-        return ($attribute->quoted && strspn($markup . ' ', TagReader::SPACE, $attribute->end, 1) === 1)
+        return ($attribute->quoted && strspn($markup, TagReader::SPACE, $attribute->end) > 0)
             || ($this->isWhole(substr($markup, 0, $attribute->start)) && $this->isWhole($attribute->value ?? ''));
     }
 

@@ -134,20 +134,32 @@ final class DirectiveElementTest extends EngineTestCase
         yield 'condition'                           => ['<circle t:if="on" cx={% if on %}1{% endif %}/>.', '.', '<circle cx=1 />.'];
         yield 'template comment'                    => ["<circle t:if=\"on\"\n cx=1{# c #}/>.", '.', "<circle\n cx=1 />."];
         yield 'class that t:class extends'          => ['<circle t:class="{a: on}" class={{ n }}/>.', '<circle class="1" />.', '<circle class="1 a" />.'];
-        yield 'before an element with content'      => ['<rect t:if="on" x={{ n }}/><rect><b/></rect>.', '<rect><b/></rect>.', '<rect x=1 /><rect><b/></rect>.'];
-        yield 'before a link of a feed'             => ['<link t:if="on" href={{ n }}/><link>a</link>.', '<link>a</link>.', '<link href=1 /><link>a</link>.'];
-        yield 'inside an element with its name'     => ['<g><g t:if="on" id={{ n }}/><b/></g>.', '<g><b/></g>.', '<g><g id=1 /><b/></g>.'];
-        yield 'after a closing tag too many'        => ['</g><g t:if="on" id={{ n }}/>.', '</g>.', '</g><g id=1 />.'];
-        yield 'element with content'                => ['<a t:if="on" href=/{{ n }}/>b</a>.', '.', '<a href=/1/>b</a>.'];
-        yield 'link of a feed'                      => ['<link t:if="on" href=/{{ n }}/>a</link>.', '.', '<link href=/1/>a</link>.'];
-        yield 'content with its name'               => ['<div t:if="on" id=/{{ n }}/>a<div>b</div>c</div>.', '.', '<div id=/1/>a<div>b</div>c</div>.'];
-        yield 'content, inside one with its name'   => ['<div><div t:if="on" id=/{{ n }}/>a</div>b</div>.', '<div>b</div>.', '<div><div id=/1/>a</div>b</div>.'];
-        yield 'content, before another'             => ['<a t:if="on" href=/{{ n }}/>b</a><a href=/{{ n }}/>c</a>.', '<a href=/1/>c</a>.', '<a href=/1/>b</a><a href=/1/>c</a>.'];
-        yield 'content, before one without an end'  => ['<p t:if="on" id=/{{ n }}/>a</p><p>b', '<p>b', '<p id=/1/>a</p><p>b'];
-        yield 'content, in a comment'               => ['<!--<a t:if="on" href=/{{ n }}/>b</a>-->', '<!---->', '<!--<a href=/1/>b</a>-->'];
-        yield 'tag inside the element'              => ['<g t:if="on"><g id={{ n }}/><b/></g>.', '.', '<g><g id=1/><b/></g>.'];
-        yield 'tag inside the element, content'     => ['<g t:if="on"><g id={{ n }}/>a</g>b</g>.', '.', '<g><g id=1/>a</g>b</g>.'];
-        yield 'tag inside one that ends like it'    => ['<g t:if="on" id=/{{ n }}/><g id={{ n }}/></g>.', '.', '<g id=/1/><g id=1/></g>.'];
+        yield 'before an element with content'             => ['<rect t:if="on" x={{ n }}/><rect><b/></rect>.', '<rect><b/></rect>.', '<rect x=1 /><rect><b/></rect>.'];
+        yield 'before another empty one'                   => ['<circle t:if="on" cx={{ n }}/><circle r="2"/>.', '<circle r="2"/>.', '<circle cx=1 /><circle r="2"/>.'];
+        yield 'before another like it'                     => ['<circle t:if="on" cx={{ n }}/><circle cx={{ n }}/>.', '<circle cx=1/>.', '<circle cx=1 /><circle cx=1/>.'];
+        yield 'before a link of a feed'                    => ['<link t:if="on" href={{ n }}/><link>a</link>.', '<link>a</link>.', '<link href=1 /><link>a</link>.'];
+        yield 'inside an element with its name'            => ['<g><g t:if="on" id={{ n }}/><b/></g>.', '<g><b/></g>.', '<g><g id=1 /><b/></g>.'];
+        yield 'inside one, after another like it'          => ['<g><g id={{ n }}/><g t:if="on" id={{ n }}/><b/></g>.', '<g><g id=1/><b/></g>.', '<g><g id=1/><g id=1 /><b/></g>.'];
+        yield 'after a closing tag too many'               => ['</g><g t:if="on" id={{ n }}/>.', '</g>.', '</g><g id=1 />.'];
+        yield 'content'                                    => ['<a t:if="on" href=/{{ n }}/>b</a>.', '.', '<a href=/1/>b</a>.'];
+        yield 'content of a link of a feed'                => ['<link t:if="on" href=/{{ n }}/>a</link>.', '.', '<link href=/1/>a</link>.'];
+        yield 'content with an element of its name'        => ['<div t:if="on" id=/{{ n }}/>a<div>b</div>c</div>.', '.', '<div id=/1/>a<div>b</div>c</div>.'];
+        yield 'content with an empty one of its name'      => ['<g t:if="on" id=/{{ n }}/><g/>a</g>.', '.', '<g id=/1/><g/>a</g>.'];
+        yield 'content with a tag that another cuts'       => ['<p t:if="on" id=/{{ n }}/><p <b>a</b></p>.', '.', '<p id=/1/><p <b>a</b></p>.'];
+        yield 'content, inside one with its name'          => ['<div><div t:if="on" id=/{{ n }}/>a</div>b</div>.', '<div>b</div>.', '<div><div id=/1/>a</div>b</div>.'];
+        yield 'content, before another'                    => ['<a t:if="on" href=/{{ n }}/>b</a><a href=/{{ n }}/>c</a>.', '<a href=/1/>c</a>.', '<a href=/1/>b</a><a href=/1/>c</a>.'];
+        yield 'content, after another'                     => ['<a href="c">d</a><a t:if="on" href=/{{ n }}/>b</a>.', '<a href="c">d</a>.', '<a href="c">d</a><a href=/1/>b</a>.'];
+        yield 'content, after an empty one'                => ['<g id={{ n }}/><g><g t:if="on" id=/{{ n }}/>a</g></g>.', '<g id=1/><g></g>.', '<g id=1/><g><g id=/1/>a</g></g>.'];
+        yield 'content, after a directive and an empty one' => ['<g t:if="on">b</g><g id={{ n }}/><g><g t:if="on" id=/{{ n }}/>a</g></g>.', '<g id=1/><g></g>.', '<g>b</g><g id=1/><g><g id=/1/>a</g></g>.'];
+        yield 'content, beside another element'            => ['<b t:if="on" id=/{{ n }}/>a</b><i t:if="on" id=/{{ n }}/>c</i>.', '.', '<b id=/1/>a</b><i id=/1/>c</i>.'];
+        yield 'content, before one without an end'         => ['<p t:if="on" id=/{{ n }}/>a</p><p>b', '<p>b', '<p id=/1/>a</p><p>b'];
+        yield 'content, in a comment'                      => ['<!--<a t:if="on" href=/{{ n }}/>b</a>-->', '<!---->', '<!--<a href=/1/>b</a>-->'];
+        yield 'content, before one in a comment'           => ['<a t:if="on" href=/{{ n }}/>b</a><!--<a t:if="on" href=/{{ n }}/>c</a>-->', '<!---->', '<a href=/1/>b</a><!--<a href=/1/>c</a>-->'];
+        yield 'tag inside the element'                     => ['<g t:if="on"><g id={{ n }}/><b/></g>.', '.', '<g><g id=1/><b/></g>.'];
+        yield 'tag inside the element, content'            => ['<g t:if="on"><g id={{ n }}/>a</g>b</g>.', '.', '<g><g id=1/>a</g>b</g>.'];
+        yield 'tag inside the element, after content'      => ['<g t:if="on"><g id={{ n }}/>a</g><g id={{ n }}/></g>.', '.', '<g><g id=1/>a</g><g id=1/></g>.'];
+        yield 'tag inside one that ends like it'           => ['<g t:if="on" id=/{{ n }}/><g id={{ n }}/></g>.', '.', '<g id=/1/><g id=1/></g>.'];
+        yield 'tag with content inside one like it'        => ['<g t:if="on" id=/{{ n }}/>a<g id={{ n }}/>b</g>c</g>.', '.', '<g id=/1/>a<g id=1/>b</g>c</g>.'];
     }
 
     /** `x={{ a }}/>` closes an empty element, unless the closing tags show that it has content: then the slash is a part of the value. */
