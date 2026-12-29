@@ -30,6 +30,7 @@ use KaririCode\Template\Enum\EscapeStrategy;
 use KaririCode\Template\Exception\CompilationException;
 use KaririCode\Template\Exception\SyntaxException;
 use KaririCode\Template\ValueObject\SafeString;
+use KaririCode\Template\ValueObject\SourcePosition;
 
 /**
  * Format-independent PHP code generation.
@@ -153,14 +154,12 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
             $this->line('$__macros = [];');
 
             foreach ($macros as $macro) {
-                $this->emitMacro($macro);
+                self::readFrom($macro->origin, fn() => $this->emitMacro($macro));
                 $this->hoisted[spl_object_id($macro)] = true;
             }
         }
 
-        foreach ($root->body as $node) {
-            $this->visit($node);
-        }
+        self::readFrom($root->origin, fn() => $this->visitAll($root->body));
 
         return "<?php\n" . $this->code;
     }
@@ -238,7 +237,7 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     #[\Override]
     public function visitTemplate(TemplateNode $node): ?Node
     {
-        $this->visitAll($node->body);
+        self::readFrom($node->origin, fn() => $this->visitAll($node->body));
 
         return $node;
     }
@@ -323,19 +322,7 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     public function visitSet(SetNode $node): ?Node
     {
         $this->markTag('set');
-        $target = '$__ctx[' . var_export($node->name, true) . ']';
-
-        if ($node->body === null) {
-            $this->line("{$target} = " . $this->expressions->compile((string) $node->expression, $node->line) . ';');
-
-            return $node;
-        }
-
-        $this->line('ob_start();');
-        $this->enterCapture();
-        $this->visitAll($node->body);
-        $this->leaveCapture();
-        $this->line("{$target} = new " . self::safeClass() . '((string) ob_get_clean());');
+        self::readFrom($node->origin, fn() => $this->emitAssignment($node));
 
         return $node;
     }
@@ -355,7 +342,7 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     public function visitBlock(BlockNode $node): ?Node
     {
         $this->markTag('block');
-        $this->visitAll($node->body);
+        self::readFrom($node->origin, fn() => $this->visitAll($node->body));
 
         return $node;
     }
@@ -376,7 +363,8 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
                 $this->line("\$__ctx = array_merge(\$__ctx, {$with});");
             }
 
-            $this->visitAll($node->inlined);
+            $inlined = $node->inlined;
+            self::readFrom($this->expressions->literalString($node->template), fn() => $this->visitAll($inlined));
             $this->line("\$__ctx = {$saved};");
 
             return $node;
@@ -407,7 +395,7 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     public function visitMacro(MacroNode $node): ?Node
     {
         if (!isset($this->hoisted[spl_object_id($node)])) {
-            $this->emitMacro($node);
+            self::readFrom($node->origin, fn() => $this->emitMacro($node));
         }
 
         return $node;
@@ -558,6 +546,23 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
         }
     }
 
+    /**
+     * Compiles what was read from the template $origin. An error found there names that template,
+     * unless a template merged into it has given its own name already.
+     *
+     * @param \Closure(): void $compile
+     */
+    private static function readFrom(?string $origin, \Closure $compile): void
+    {
+        try {
+            $compile();
+        } catch (CompilationException $exception) {
+            throw $origin === null || $exception->position?->file !== SourcePosition::UNNAMED
+                ? $exception
+                : $exception->withTemplate($origin);
+        }
+    }
+
     /** @param list<Node> $nodes a branch of a condition, the body of a loop ($repeats) or its `else` */
     private function visitAlternative(array $nodes, bool $repeats = false): void
     {
@@ -628,6 +633,23 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
         }
 
         $this->line("\$__ctx = {$loop['saved']};");
+    }
+
+    private function emitAssignment(SetNode $node): void
+    {
+        $target = '$__ctx[' . var_export($node->name, true) . ']';
+
+        if ($node->body === null) {
+            $this->line("{$target} = " . $this->expressions->compile((string) $node->expression, $node->line) . ';');
+
+            return;
+        }
+
+        $this->line('ob_start();');
+        $this->enterCapture();
+        $this->visitAll($node->body);
+        $this->leaveCapture();
+        $this->line("{$target} = new " . self::safeClass() . '((string) ob_get_clean());');
     }
 
     private function emitMacro(MacroNode $macro): void

@@ -44,6 +44,9 @@ namespace KaririCode\Template\ValueObject;
  */
 final readonly class SourcePosition
 {
+    /** The file of a position whose template has no name yet. */
+    public const string UNNAMED = '<template>';
+
     public function __construct(
         public string $file,
         public int    $line,
@@ -58,7 +61,7 @@ final readonly class SourcePosition
      * @param int    $offset  Byte offset of the error position
      * @param string $file    Template name or file path for display
      */
-    public static function fromOffset(string $source, int $offset, string $file = '<template>'): self
+    public static function fromOffset(string $source, int $offset, string $file = self::UNNAMED): self
     {
         $offset  = max(0, min($offset, strlen($source)));
         $before  = substr($source, 0, $offset);

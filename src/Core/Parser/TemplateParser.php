@@ -84,14 +84,22 @@ final class TemplateParser
     /** How many blocks, elements and components are open around the current statement. */
     private int $depth = 0;
 
+    /** The name of the template being read, which the nodes that a compiler merges into another template keep. */
+    private ?string $origin = null;
+
     public function __construct(
         private readonly TemplateLexer $lexer = new TemplateLexer(),
         private readonly ExpressionLexer $expressionLexer = new ExpressionLexer(),
     ) {}
 
-    /** @throws SyntaxException on grammar errors and on nesting deeper than NestingLimit::LEVELS */
-    public function parse(string $source): TemplateNode
+    /**
+     * @param string|null $origin the name of the template, for the errors found after it was merged into another
+     *
+     * @throws SyntaxException on grammar errors and on nesting deeper than NestingLimit::LEVELS
+     */
+    public function parse(string $source, ?string $origin = null): TemplateNode
     {
+        $this->origin = $origin;
         $this->tokens = $this->lexer->tokenize($source);
         $this->pos    = 0;
         $this->depth  = 0;
@@ -115,7 +123,7 @@ final class TemplateParser
             $body[] = $this->parseStatement();
         }
 
-        return new TemplateNode(body: $body, parent: $parent, line: 1);
+        return new TemplateNode(body: $body, parent: $parent, line: 1, origin: $origin);
     }
 
     /** @param list<Node> $nodes */
@@ -355,7 +363,7 @@ final class TemplateParser
             $expression = trim(substr($header, $tokens[1]->offset + 1));
             $this->requireExpression(expression: $expression, tag: 'set', line: $line);
 
-            return new SetNode(name: $name, expression: $expression, body: null, line: $line);
+            return new SetNode(name: $name, expression: $expression, body: null, line: $line, origin: $this->origin);
         }
 
         if ($tokens[1]->type !== TokenType::End) {
@@ -365,7 +373,7 @@ final class TemplateParser
         $body = $this->parseBody(until: ['endset'], opener: 'set', line: $line);
         $this->expectEnd(word: 'endset', opener: 'set', line: $line);
 
-        return new SetNode(name: $name, expression: null, body: $body, line: $line);
+        return new SetNode(name: $name, expression: null, body: $body, line: $line, origin: $this->origin);
     }
 
     private function parseBlock(string $header, int $line): BlockNode
@@ -379,13 +387,15 @@ final class TemplateParser
         if ($tokens[1]->type !== TokenType::End) {
             $shorthand = trim(substr($header, $tokens[1]->offset));
 
-            return new BlockNode(name: $tokens[0]->value, body: [$this->outputNode(source: $shorthand, escape: EscapeStrategy::Html, line: $line)], line: $line);
+            $body = [$this->outputNode(source: $shorthand, escape: EscapeStrategy::Html, line: $line)];
+
+            return new BlockNode(name: $tokens[0]->value, body: $body, line: $line, origin: $this->origin);
         }
 
         $body = $this->parseBody(until: ['endblock'], opener: 'block', line: $line);
         $this->expectEnd(word: 'endblock', opener: 'block', line: $line);
 
-        return new BlockNode(name: $tokens[0]->value, body: $body, line: $line);
+        return new BlockNode(name: $tokens[0]->value, body: $body, line: $line, origin: $this->origin);
     }
 
     private function parseInclude(string $header, int $line): IncludeNode
@@ -442,7 +452,7 @@ final class TemplateParser
         $body = $this->parseBody(until: ['endmacro'], opener: 'macro', line: $line);
         $this->expectEnd(word: 'endmacro', opener: 'macro', line: $line);
 
-        return new MacroNode(name: $tokens[0]->value, parameters: $parameters, body: $body, line: $line);
+        return new MacroNode(name: $tokens[0]->value, parameters: $parameters, body: $body, line: $line, origin: $this->origin);
     }
 
     private function parseImport(string $header, int $line): ImportNode
@@ -457,7 +467,7 @@ final class TemplateParser
 
         $template = $this->stringLiteral(source: substr($header, 0, $tokens[$as]->offset), line: $line, tag: 'import');
 
-        return new ImportNode(template: $template, alias: $tokens[$as + 1]->value, names: [], line: $line);
+        return new ImportNode(template: $template, alias: $tokens[$as + 1]->value, names: [], line: $line, origin: $this->origin);
     }
 
     private function parseFrom(string $header, int $line): ImportNode
@@ -481,7 +491,7 @@ final class TemplateParser
             $names[$m[1]] = $m[2] ?? $m[1];
         }
 
-        return new ImportNode(template: $template, alias: '', names: $names, line: $line);
+        return new ImportNode(template: $template, alias: '', names: $names, line: $line, origin: $this->origin);
     }
 
     private function parseSpaceless(string $header, int $line): SpacelessNode

@@ -108,6 +108,9 @@ All notable changes to this package are documented here. Format based on
 - An array where a text is needed is empty: in an output, in a value joined with `~`, on the left of `in`
   and inside the list of `t:class`. The page showed the word `Array`, and PHP reported a warning. Print the
   items with `join` or `json`.
+- An error in a parent, a partial or a macro library names that template and its line, in the message and in
+  `$position`. Most such errors named the rendered template with the line of the other one. The nodes that
+  the compiler merges have a new optional property for it, `$origin`.
 
 ### Added
 

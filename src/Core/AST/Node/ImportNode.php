@@ -51,6 +51,8 @@ final readonly class ImportNode extends Node
         /** @var array<string, string> source macro name → local name (from-import) */
         public readonly array $names = [],
         public readonly int $line = 0,
+        /** the template that the node was read from; null when the parser was not told */
+        public readonly ?string $origin = null,
     ) {
         parent::__construct(NodeKind::Import);
     }

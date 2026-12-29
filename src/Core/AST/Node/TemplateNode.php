@@ -50,6 +50,8 @@ final readonly class TemplateNode extends Node
         public readonly array $body,
         public readonly ?string $parent = null,
         public readonly int $line = 0,
+        /** the template that the node was read from; null when the parser was not told */
+        public readonly ?string $origin = null,
     ) {
         parent::__construct(NodeKind::Root);
     }

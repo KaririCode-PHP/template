@@ -59,6 +59,8 @@ final readonly class MacroNode extends Node
         public readonly int $line = 0,
         /** namespace used to resolve macro calls inside the body ("" = template-local) */
         public readonly string $namespace = '',
+        /** the template that the node was read from; null when the parser was not told */
+        public readonly ?string $origin = null,
     ) {
         parent::__construct(NodeKind::Macro);
     }

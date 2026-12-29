@@ -150,6 +150,30 @@ final class TemplateParserTest extends TestCase
         self::assertSame(['input' => 'input', 'label' => 'lbl'], $from->names);
     }
 
+    /** @return iterable<string, array{0: string}> */
+    public static function mergedNodes(): iterable
+    {
+        yield 'assignment'       => ['{% set a = 1 %}'];
+        yield 'capture'          => ['{% set a %}1{% endset %}'];
+        yield 'block'            => ['{% block a %}1{% endblock %}'];
+        yield 'block in one tag' => ['{% block a 1 %}'];
+        yield 'macro'            => ['{% macro a() %}1{% endmacro %}'];
+        yield 'import'           => ['{% import "lib" as a %}'];
+        yield 'from'             => ['{% from "lib" import a %}'];
+    }
+
+    #[Test]
+    #[DataProvider('mergedNodes')]
+    public function aNodeThatIsMergedIntoOtherTemplatesKnowsItsOwn(string $source): void
+    {
+        $parser = new TemplateParser();
+        $named  = $parser->parse($source, 'shop/page');
+
+        self::assertSame('shop/page', $named->origin);
+        self::assertSame('shop/page', $named->body[0]->origin ?? null);
+        self::assertNull($parser->parse($source)->body[0]->origin ?? null);
+    }
+
     #[Test]
     public function componentPropsAndSlots(): void
     {

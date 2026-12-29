@@ -112,7 +112,7 @@ final class TemplateCompiler implements Compiler
         $dependencies = [];
 
         try {
-            $ast             = $this->parser->parse($source->content);
+            $ast             = $this->parser->parse($source->content, $name);
             $extends         = $ast->parent !== null;
             $ast             = $this->resolveInheritance(ast: $ast, dependencies: $dependencies, chain: [$name]);
             [$ast, $imports] = self::detachImports($ast);
@@ -190,7 +190,7 @@ final class TemplateCompiler implements Compiler
             static fn(Node $node): bool => $node instanceof MacroNode || $node instanceof ImportNode || $node instanceof SetNode,
         );
 
-        return new TemplateNode(body: [...$preamble, ...$merged->body], parent: null, line: $ast->line);
+        return new TemplateNode(body: [...$preamble, ...$merged->body], parent: null, line: $ast->line, origin: $merged->origin);
     }
 
     /**
@@ -234,10 +234,8 @@ final class TemplateCompiler implements Compiler
                     return $node;
                 }
 
-                $parentBody = $node->body;
-                $replacer   = new class ($parentBody) extends AbstractAstTransformer {
-                    /** @param list<Node> $parentBody */
-                    public function __construct(private readonly array $parentBody) {}
+                $replacer = new class (new TemplateNode(body: $node->body, origin: $node->origin)) extends AbstractAstTransformer {
+                    public function __construct(private readonly TemplateNode $parentBody) {}
 
                     #[\Override]
                     public function visitVariable(VariableNode $node): Node
@@ -245,13 +243,19 @@ final class TemplateCompiler implements Compiler
                         $isParentCall = $node->filters === []
                             && preg_match('/^parent\(\s*\)$/', $node->expression) === 1;
 
-                        return $isParentCall ? new TemplateNode($this->parentBody) : $node;
+                        return $isParentCall ? $this->parentBody : $node;
                     }
                 };
 
-                $body = $replacer->visit(new TemplateNode($this->overrides[$node->name]->body));
+                $override = $this->overrides[$node->name];
+                $body     = $replacer->visit(new TemplateNode($override->body));
 
-                return new BlockNode(name: $node->name, body: $body instanceof TemplateNode ? $body->body : [], line: $node->line);
+                return new BlockNode(
+                    name: $node->name,
+                    body: $body instanceof TemplateNode ? $body->body : [],
+                    line: $node->line,
+                    origin: $override->origin,
+                );
             }
         };
 
@@ -320,14 +324,16 @@ final class TemplateCompiler implements Compiler
 
             foreach ($import->names as $source => $alias) {
                 if (!isset($library[$source])) {
-                    throw CompilationException::importedMacroMissing($import->template);
+                    $missing = CompilationException::importedMacroMissing($import->template);
+
+                    throw $import->origin === null ? $missing : $missing->withTemplate($import->origin);
                 }
 
                 $imported[] = self::renameMacro(macro: $library[$source], name: $alias, namespace: $namespace);
             }
         }
 
-        return new TemplateNode(body: [...$imported, ...$ast->body], parent: $ast->parent, line: $ast->line);
+        return new TemplateNode(body: [...$imported, ...$ast->body], parent: $ast->parent, line: $ast->line, origin: $ast->origin);
     }
 
     /**
@@ -385,7 +391,14 @@ final class TemplateCompiler implements Compiler
     {
         $inner = $macro->namespace === '' ? $namespace : $namespace . '.' . $macro->namespace;
 
-        return new MacroNode(name: $name, parameters: $macro->parameters, body: $macro->body, line: $macro->line, namespace: $inner);
+        return new MacroNode(
+            name: $name,
+            parameters: $macro->parameters,
+            body: $macro->body,
+            line: $macro->line,
+            namespace: $inner,
+            origin: $macro->origin,
+        );
     }
 
     // ── Optimisation ─────────────────────────────────────────────────────
@@ -435,7 +448,7 @@ final class TemplateCompiler implements Compiler
         }
 
         try {
-            $ast = $this->parser->parse($source->content);
+            $ast = $this->parser->parse($source->content, $name);
         } catch (CompilationException $exception) {
             throw $exception->withTemplate($name);
         }
@@ -488,7 +501,7 @@ final class TemplateCompiler implements Compiler
         $dependencies[$name] = $source->cacheKey;
 
         try {
-            return $this->parser->parse($source->content);
+            return $this->parser->parse($source->content, $name);
         } catch (CompilationException $exception) {
             throw $exception->withTemplate($name);
         }

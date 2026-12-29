@@ -158,4 +158,16 @@ final class ErrorCodesTest extends TestCase
         self::assertSame('emails/welcome', $located->position?->file);
         self::assertSame(3, $located->position?->line);
     }
+
+    #[Test]
+    public function aFailureThatHasItsTemplateKeepsItsPlaceWhenAnotherIsNamed(): void
+    {
+        $inParent = SyntaxException::unexpectedTag('x', 3)->withTemplate('layout');
+        $inPage   = $inParent->withTemplate('page');
+
+        self::assertSame($inParent, $inParent->withTemplate('layout'));
+        self::assertSame($inParent, $inPage->getPrevious());
+        self::assertSame('layout:3:0', $inPage->position?->toString());
+        self::assertStringEndsWith('at line 3 in "layout" in "page"', $inPage->getMessage());
+    }
 }

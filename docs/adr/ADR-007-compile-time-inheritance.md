@@ -3,6 +3,7 @@
 **Status:** Accepted  
 **Date:** 2026-05-29  
 **Revised:** 2026-09-29 (Deep Review R2 — imports, macro namespaces, precise visitor types)  
+**Amended:** 2026-12-28 (nodes keep the template they come from)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Component:** KaririCode\Template V4.0
 
@@ -39,6 +40,10 @@ that *rewrite* the tree (optimizers, inheritance merge) and passes that only *re
    depth-first before applying the node-level transform. Code generators extend the
    visitor; optimizers and compiler passes extend the transformer (depth ≤ 2).
 4. Every merged template's content hash is recorded for cache invalidation (ADR-003).
+5. **A merged node keeps the template it was read from** (`$origin` of the root, blocks, macros,
+   assignments and imports; an inlined partial has the name in its include). The nodes inside
+   have only a line, so the code generator names an error at the innermost of these borders.
+   Without the origin an error named the rendered template with a line of another one.
 
 ## Alternatives Considered
 

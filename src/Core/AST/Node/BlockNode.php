@@ -52,6 +52,8 @@ final readonly class BlockNode extends Node
         /** @var list<Node> */
         public readonly array $body,
         public readonly int $line = 0,
+        /** the template that the node was read from; null when the parser was not told */
+        public readonly ?string $origin = null,
     ) {
         parent::__construct(NodeKind::Block);
     }

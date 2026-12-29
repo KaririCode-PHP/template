@@ -157,11 +157,14 @@ class CompilationException extends ConfigurationException implements TemplateExc
 
     /**
      * The same failure, named by the template it occurred in; the original is
-     * the previous exception.
+     * the previous exception. A failure that a merged template named already
+     * keeps its position, and its message names $template after that one.
      */
     public function withTemplate(string $template): static
     {
-        if ($this->position !== null && $this->position->file === $template) {
+        $position = $this->position ?? self::position(0);
+
+        if ($position->file === $template) {
             return $this;
         }
 
@@ -169,7 +172,9 @@ class CompilationException extends ConfigurationException implements TemplateExc
         $text = substr($this->getMessage(), strlen(sprintf('[%s_%d] ', TmCode::prefix(), $code->value)));
 
         $copy           = new static(code: $code, message: "{$text} in \"{$template}\"", subject: $this->subject, previous: $this);
-        $copy->position = new SourcePosition(file: $template, line: $this->position->line ?? 0, column: $this->position->column ?? 0);
+        $copy->position = $position->file === SourcePosition::UNNAMED
+            ? new SourcePosition(file: $template, line: $position->line, column: $position->column)
+            : $position;
 
         return $copy;
     }
@@ -226,7 +231,7 @@ class CompilationException extends ConfigurationException implements TemplateExc
      */
     protected static function position(int $line): SourcePosition
     {
-        return new SourcePosition(file: '<template>', line: $line, column: 0);
+        return new SourcePosition(file: SourcePosition::UNNAMED, line: $line, column: 0);
     }
 
     /**

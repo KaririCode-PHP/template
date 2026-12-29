@@ -142,7 +142,9 @@ proposal this package had drafted for the same problem was withdrawn as redundan
 
 `getCode()` returns the integer and `$errorCode` its `TmCode` case; messages start with
 `[TM_%04d]` and carry the template name and line, never the rejected value (E-047), which is
-kept in `$subject`. Every class extends the kariricode/exception base of exactly one
+kept in `$subject`. `$position` and the message name the template that holds the fault, also when it
+is a parent, a partial or a macro library (ADR-007); the message names the compiled template after it.
+Every class extends the kariricode/exception base of exactly one
 `KaririCode\Contract\Exception` family; `TemplateException` is the interface every exception
 implements, extending `ExceptionInterface` (ADR-011). The block 7000–7099 and the prefix TM come
 from CODE-BLOCKS.md of kariricode/exception.

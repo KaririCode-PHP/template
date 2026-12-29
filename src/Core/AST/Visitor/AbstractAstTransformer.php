@@ -111,7 +111,12 @@ abstract class AbstractAstTransformer extends AbstractAstVisitor
     private function rebuild(Node $node): Node
     {
         return match (true) {
-            $node instanceof TemplateNode  => new TemplateNode(body: $this->visitList($node->body), parent: $node->parent, line: $node->line),
+            $node instanceof TemplateNode  => new TemplateNode(
+                body: $this->visitList($node->body),
+                parent: $node->parent,
+                line: $node->line,
+                origin: $node->origin,
+            ),
             $node instanceof IfNode        => new IfNode(
                 branches: array_map(
                     fn(array $branch): array => [
@@ -133,9 +138,9 @@ abstract class AbstractAstTransformer extends AbstractAstVisitor
             ),
             $node instanceof SetNode       => $node->body === null
                 ? $node
-                : new SetNode(name: $node->name, expression: null, body: $this->visitList($node->body), line: $node->line),
+                : new SetNode(name: $node->name, expression: null, body: $this->visitList($node->body), line: $node->line, origin: $node->origin),
             $node instanceof SpacelessNode => new SpacelessNode($this->visitList($node->body), $node->line),
-            $node instanceof BlockNode     => new BlockNode(name: $node->name, body: $this->visitList($node->body), line: $node->line),
+            $node instanceof BlockNode     => new BlockNode(name: $node->name, body: $this->visitList($node->body), line: $node->line, origin: $node->origin),
             $node instanceof IncludeNode   => $node->inlined === null
                 ? $node
                 : new IncludeNode(
@@ -152,6 +157,7 @@ abstract class AbstractAstTransformer extends AbstractAstVisitor
                 body: $this->visitList($node->body),
                 line: $node->line,
                 namespace: $node->namespace,
+                origin: $node->origin,
             ),
             $node instanceof ComponentNode => new ComponentNode(
                 componentName: $node->componentName,
