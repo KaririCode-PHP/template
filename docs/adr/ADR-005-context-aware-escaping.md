@@ -68,7 +68,10 @@ Rules:
   output prints a number instead, as in `a <{{ b }}`, no tag begins. The escaping of each
   place in a tag is safe in text too, so that matters only from the next `<` on, which may
   open an element there; from it on both ways are followed. Between two attributes an output
-  writes the name of one, so a `=` after it starts a value.
+  writes the name of one, so a `=` after it starts a value. When the output prints nothing, the
+  `=` starts a name and the quotes hold no value. An escaping for that case would write a
+  reference for every space in the common `{{ name }}="{{ value }}"`, so the README asks for a
+  condition around it instead.
 - **An array has no text.** It prints nothing, except in a script or an event handler, where it
   is a literal; `escapeForContext()` always did so. PHP prints the word `Array` and reports a
   warning. Joining the items instead could show fields that no template asked for.
