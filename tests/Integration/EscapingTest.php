@@ -416,6 +416,33 @@ final class EscapingTest extends EngineTestCase
         $engine->render('main', ['v' => 'a', 'x' => true, 'y' => null]);
     }
 
+    /** @return iterable<string, array{0: string, 1: string}> template, expected */
+    public static function conditionsThatALoopChanges(): iterable
+    {
+        $body = '{% if x %}f({{ v }});{% else %}{{ v }}{% endif %}';
+        $page = '<script>f(")");")"';
+
+        yield 'variable set in the body'       => ["{% if x %}<script>{% endif %}{% for i in [1, 2] %}{$body}{% set x = false %}{% endfor %}", $page];
+        yield 'variable set by a capture'      => ['{% if y %}{% else %}<script>{% endif %}{% for i in [1, 2] %}{% if y %}{{ v }}{% else %}f({{ v }});{% endif %}{% set y %}1{% endset %}{% endfor %}', $page];
+        yield 'variable set in a capture'      => ["{% if x %}<script>{% endif %}{% for i in [1, 2] %}{$body}{% set y %}{% set x = false %}{% endset %}{% endfor %}", $page];
+        yield 'variable set in a branch'       => ["{% if x %}<script>{% endif %}{% for i in [1, 2] %}{$body}{% if i == 1 %}{% set x = false %}{% endif %}{% endfor %}", $page];
+        yield 'variable set in a block'        => ["{% if x %}<script>{% endif %}{% for i in [1, 2] %}{$body}{% block b %}{% set x = false %}{% endblock %}{% endfor %}", $page];
+        yield 'condition on another one'       => ["{% if not x %}{% else %}<script>{% endif %}{% for i in [1, 2] %}{$body}{% set x = not x %}{% endfor %}", $page];
+        yield 'loop around the condition'      => ["{% for j in [1] %}{% if x %}<script>{% endif %}{% for i in [1, 2] %}{$body}{% set x = false %}{% endfor %}{% endfor %}", $page];
+        yield 'element that t:foreach repeats' => ["{% if x %}<script>{% endif %}<b t:foreach=\"[1, 2] as i\">{$body}{% set x = false %}</b>", '<script><b>f(")");</b><b>")"</b>'];
+        yield 'attribute that t:foreach repeats' => ['{% if x %}<style>{% endif %}<b t:foreach="[1, 2] as i" {% if x %}title="{{ v }}"{% else %}title="{{ v }}"{% endif %}{% set x = false %}></b>', '<style><b title="\\000029"></b><b title="\\000029"></b>'];
+    }
+
+    /** The body of a loop is compiled once, so what a condition was before the loop holds in it only while no round changes the condition. */
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('conditionsThatALoopChanges')]
+    public function aConditionThatALoopChangesMayBeAnotherOneInTheNextRound(string $template, string $expected): void
+    {
+        self::assertSame($expected, $this->render($template, ['v' => ')', 'x' => true]));
+        self::assertSame($expected, $this->engine(['main' => $template], options: new EngineOptions(optimize: false))->render('main', ['v' => ')', 'x' => true])->output);
+    }
+
     /** @return iterable<string, array{0: string}> */
     public static function outputsThatNoEscapingFits(): iterable
     {
@@ -431,6 +458,8 @@ final class EscapingTest extends EngineTestCase
         yield 'script or name in a tag' => ['{% if x %}<script>{% else %}<p {% endif %}{{ v }}'];
         yield 'variable set in between' => ["{% if x %}<style>{% endif %}\n{% set x = 1 %}{% if x %}</style>{% endif %}{{ v }}"];
         yield 'variable set by a loop' => ['{% if x %}<style>{% endif %}{% for x in [1] %}{% if x %}</style>{% endif %}{{ v }}{% endfor %}'];
+        yield 'variable set later in a loop' => ['{% if x %}<style>{% endif %}{% for i in [1] %}{% if x %}</style>{% endif %}{{ v }}{% set x = 1 %}{% endfor %}'];
+        yield 'variable set later in an element with t:foreach' => ['{% if x %}<style>{% endif %}<p t:foreach="[1] as i">{% if x %}</style>{% endif %}{{ v }}{% set x = 1 %}</p>'];
         yield 'variable of a loop, after it' => ['{% for x in [1] %}{% if x %}<style>{% endif %}{% endfor %}{% if x %}</style>{% endif %}{{ v }}'];
         yield 'variable set in a loop, after it' => ['{% for i in [1] %}{% set x = 1 %}{% if x %}<style>{% endif %}{% endfor %}{% if x %}</style>{% endif %}{{ v }}'];
         yield 'function'               => ['{% if max(x, 0) %}<style>{% endif %}{% if max(x, 0) %}</style>{% endif %}{{ v }}'];

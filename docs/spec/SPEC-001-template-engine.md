@@ -27,7 +27,7 @@ Loader/          FileLoader · ArrayLoader · ChainLoader · CachedLoader (PSR-1
 Lexer/ Parser/   TemplateLexer · TemplateParser (tokens → AST)
 Expression/      ExpressionLexer · ExpressionCompiler (closed language → PHP)
 AST/             Node + 17 node types · AbstractAstVisitor · AbstractAstTransformer
-Compiler/        TemplateCompiler · 4 optimizers · 4 code generators · MarkupPlace
+Compiler/        TemplateCompiler · 4 optimizers · 4 code generators · AssignedVariables · MarkupPlace
 Renderer/        TemplateRuntime · CompiledFiles · CompiledDirectory · Sync · Stream · Sandbox · MemberAccess
                  TraversedItems
 Security/        EscapeContextDetector · HtmlReading · HtmlTokenizer · JavaScriptScanner · EscaperService
@@ -292,7 +292,7 @@ The tools come from `devkit.php` through KaririCode Devkit (ADR-010).
 | `Core/AST/Node/` | 17 | BlockNode, CommentNode, ComponentNode, DirectiveNode, FilterNode, ForNode, IfNode, ImportNode, IncludeNode, MacroNode, NullsafeFilterNode, SetNode, SlotNode, SpacelessNode, TemplateNode, TextNode, VariableNode |
 | `Core/AST/Visitor/` | 2 | AbstractAstTransformer, AbstractAstVisitor |
 | `Core/Compiler/` | 1 | TemplateCompiler |
-| `Core/Compiler/CodeGenerator/` | 6 | AbstractCodeGenerator, HtmlCodeGenerator, JsonCodeGenerator, MarkupPlace, TextCodeGenerator, XmlCodeGenerator |
+| `Core/Compiler/CodeGenerator/` | 7 | AbstractCodeGenerator, AssignedVariables, HtmlCodeGenerator, JsonCodeGenerator, MarkupPlace, TextCodeGenerator, XmlCodeGenerator |
 | `Core/Compiler/Optimizer/` | 5 | ConstantFoldingOptimizer, DeadCodeOptimizer, NumericExpression, StaticIncludeOptimizer, WhitespaceOptimizer |
 | `Core/Component/` | 3 | ComponentDefinition, ComponentRegistry, TemplateBackedComponent |
 | `Core/Console/` | 1 | CompileCommand |
@@ -311,7 +311,7 @@ The tools come from `devkit.php` through KaririCode Devkit (ADR-010).
 | `Provider/` | 1 | TemplateServiceProvider |
 | `ValueObject/` | 6 | CompilationResult, RenderResult, SafeString, SourcePosition, TemplateName, TemplateSource |
 
-Total: **120 source files**. Generated from the source tree on 2026-12-28.
+Total: **121 source files**. Generated from the source tree on 2026-12-29.
 
 ## 14. Metrics
 

@@ -107,6 +107,8 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     /** @var list<string|null> the variables that got a value so far, in order; null stands for all of them */
     private array $assigned = [];
 
+    private readonly AssignedVariables $assignedVariables;
+
     /** @var list<string> tags used by the last generated template */
     public array $usedTags {
         get => array_keys($this->tags);
@@ -137,7 +139,8 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
         private readonly ?ExtensionRegistry $extensions = null,
         private readonly ?MarkupPlace $place = null,
     ) {
-        $this->expressions = new ExpressionCompiler($extensions);
+        $this->expressions       = new ExpressionCompiler($extensions);
+        $this->assignedVariables = new AssignedVariables();
     }
 
     /** @throws CompilationException on what no PHP can be written for, nesting deeper than NestingLimit::LEVELS included */
@@ -362,7 +365,7 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     public function visitFor(ForNode $node): ?Node
     {
         $this->markTag('for');
-        $scope = $this->assign(...array_filter([$node->valueVar, $node->keyVar, 'loop'], is_string(...)));
+        $scope = $this->assign(...array_filter([$node->valueVar, $node->keyVar, 'loop'], is_string(...)), ...$this->assignedVariables->in($node));
         $this->openAlternatives();
         $loop = $this->openLoop(collection: $node->collection, key: $node->keyVar, value: $node->valueVar, line: $node->line);
         $this->visitAlternative($node->body, repeats: true);
@@ -578,7 +581,7 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     public function visitDirective(DirectiveNode $node): ?Node
     {
         $isConditional = isset($node->directives['if']);
-        $scope         = $this->assign(...self::loopVariables($node->directives));
+        $scope         = $this->assign(...$this->loopVariables($node));
         $this->openAlternatives();
         $loop = $this->openDirectiveScopes($node);
 
@@ -630,15 +633,13 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
         return $loop;
     }
 
-    /**
-     * @param array<string, string> $directives
-     *
-     * @return list<string> the variables that the t:foreach of an element sets
-     */
-    private static function loopVariables(array $directives): array
+    /** @return list<string> the variables that the t:foreach of an element sets, and those that the element sets in each round */
+    private function loopVariables(DirectiveNode $node): array
     {
+        $directives = $node->directives;
+
         return isset($directives['foreach'])
-            ? [$directives['foreach.value'] ?? 'item', ...array_filter([$directives['foreach.key'] ?? '']), 'loop']
+            ? [$directives['foreach.value'] ?? 'item', ...array_filter([$directives['foreach.key'] ?? '']), 'loop', ...$this->assignedVariables->in($node)]
             : [];
     }
 

@@ -5,6 +5,7 @@
 **Revised:** 2026-09-29 (Deep Review R2 — URL rules, SafeString, UTF-8, tokenizer states)  
 **Amended:** 2026-12-07 (event handlers, JavaScript literals, srcdoc, URL start, markup compiled elsewhere)  
 **Amended:** 2026-12-28 (a value that starts with `:`; three limits of the URL check; comments, scripts and cut marks read by the HTML standard; values without a JSON form; arrays; every way through the conditions; values without quotes that print nothing; names that an output writes)  
+**Amended:** 2026-12-29 (conditions that a loop changes)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Component:** KaririCode\Template V4.0
 
@@ -103,7 +104,8 @@ Rules:
   `{% if a %}` may close, and `{% if not a %}` stands for the other ways. Two conditions are
   the same when they compile to the same PHP, no variable in them gets a value in between,
   and they call no function, macro or method, because such a call may answer differently the
-  next time. A filter has to give the same result for the same value.
+  next time. A filter has to give the same result for the same value. The body of a loop is
+  compiled once for all rounds, so a variable that it sets counts as changed from its start.
 - **What a capture leaves open counts as open.** The content of a `{% set %}` block is read from
   the place where the block stands. When it leaves the markup at another place, as `<script>` or
   an open quote does, the outputs after the block get an escaping that is safe with the content
