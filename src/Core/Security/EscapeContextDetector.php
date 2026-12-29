@@ -381,14 +381,11 @@ final class EscapeContextDetector
 
         foreach ($shown as $way) {
             // An output that writes the names of a tag gets the escaping of text. Where it may be a value instead, it must stay one word.
-            $place = !$isText && $way->markup->isInTag() ? HtmlContext::AttrUnquoted : $way->markup->context();
-
-            if (!in_array($place, $places, true)) {
-                $places[] = $place;
-            }
+            $place                = !$isText && $way->markup->isInTag() ? HtmlContext::AttrUnquoted : $way->markup->context();
+            $places[$place->name] = $place;
         }
 
-        return $places === [] ? [HtmlContext::HtmlComment] : $places;
+        return $places === [] ? [HtmlContext::HtmlComment] : array_values($places);
     }
 
     /** @return list<bool|null> for each way, whether an output here is at the start of the URL being written; null outside a URL */
