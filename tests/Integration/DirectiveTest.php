@@ -147,6 +147,7 @@ final class DirectiveTest extends TestCase
     public function textThatOnlyLooksLikeADirectiveStays(string $template, string $expected): void
     {
         self::assertSame($expected, $this->render($template));
+        self::assertSame($expected, $this->render($template, optimize: false));
     }
 
     /** @return iterable<string, array{0: string, 1: class-string<CompilationException>, 2: int, 3: string, 4?: int}> template, class, code, message, line */
