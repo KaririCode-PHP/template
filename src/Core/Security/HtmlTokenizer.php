@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Core\Security;
 
+use KaririCode\Template\Core\Lexer\TagOutline;
 use KaririCode\Template\Enum\HtmlContext;
 
 /**
@@ -53,9 +54,6 @@ final class HtmlTokenizer
         'srcset', 'ping', 'xlink:href',
     ];
 
-    /** Elements whose text holds no tag but their own end tag; `<noscript>` where scripts run. */
-    private const array TEXT_ELEMENTS = ['title', 'textarea', 'xmp', 'iframe', 'noembed', 'noframes', 'noscript'];
-
     /** ASCII whitespace of the standard. A vertical tab is not part of it. */
     private const string SPACE = " \t\n\r\f";
 
@@ -70,7 +68,7 @@ final class HtmlTokenizer
     private string $tag = '';
     private bool $closing = false;
 
-    /** The open element of TEXT_ELEMENTS; empty outside one. */
+    /** The open element of TagOutline::TEXT_ELEMENTS; empty outside one. */
     private string $textElement = '';
 
     /** In a script: 1 after `<!--`, 2 after a `<script>` in there, otherwise 0. */
@@ -515,7 +513,7 @@ final class HtmlTokenizer
             return;
         }
 
-        if ($this->textElement === '' && in_array($element, self::TEXT_ELEMENTS, true)) {
+        if ($this->textElement === '' && in_array($element, TagOutline::TEXT_ELEMENTS, true)) {
             $this->textElement = $element;
         }
 

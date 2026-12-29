@@ -19,6 +19,11 @@ All notable changes to this package are documented here. Format based on
   in the same tag now work. Refused are: a directive without a value in quotes, or in a tag whose
   quotes do not add up (7011); one given twice, one on a component, a slot or a closing tag, and any
   other attribute that starts with `t:`, such as `t:fi` (7012). `{% verbatim %}` prints such an attribute.
+- **An element with a directive ends at its own closing tag.** A tag with its name in a comment, a script, a
+  style sheet, a `<textarea>` or a quoted value ended it, so the rest of the element was shown although
+  `t:if` was false. **Update soon if such an element holds a comment with a closing tag**, as the conditional
+  comments of an e-mail often do. An element that has no other closing tag fails to compile now (7013), and
+  one with an opening tag in such a place compiles.
 - **The place of an output is found as a browser finds it.** Where 5.2.0 misread the markup, it escaped
   the outputs after it for another place or left a URL unchecked. **Update soon if a condition writes the
   name of an element whose tag prints a URL or a value in an event handler.** The other cases are a

@@ -653,7 +653,7 @@ The version number covers the types tagged `@api`: within 5.x, a release does no
 
 **5.3.0 is an exception to this promise.** It refuses some templates that 5.2.0 rendered, because it cannot know what their author meant and the page showed what a template should hide, escaped a value for the wrong place, or could end the PHP process:
 
-- a `t:*` attribute that cannot be applied, and an element with a directive that is not closed (`TM_7011`, `TM_7012`, `TM_7013`);
+- a `t:*` attribute that cannot be applied, and an element with a directive that is not closed, or only inside a comment, a script or a quoted value (`TM_7011`, `TM_7012`, `TM_7013`);
 - nesting above 256 levels (`TM_7014`);
 - an output inside a JavaScript string, and an include outside text, where 5.2.0 misread the branches or the markup before it (`TM_7070`, `TM_7071`);
 - in the sandbox, an import inside a block that the policy does not allow (`TM_7033`);

@@ -20,8 +20,9 @@ use KaririCode\Template\Exception\TokenizationException;
  *
  * Delimiter scanning is quote- and brace-aware, so `{{ {a: {b: 1}} }}` and
  * `{{ '}}' }}` are tokenized correctly. Directive elements are closed at the
- * matching end tag, counting nested elements of the same name. The first
- * newline after `%}` / `#}` is dropped, as in Twig.
+ * matching end tag, counting nested elements of the same name; a tag in a
+ * comment, a script or a quoted value is none (TagOutline). The first newline
+ * after `%}` / `#}` is dropped, as in Twig.
  *
  * Preconditions: the input is a complete template source; every delimiter must be closed
  * (TM_7010).
@@ -76,9 +77,15 @@ final class TemplateLexer
     /** @var list<Token> */
     private array $tokens = [];
     private bool $trimNextText = false;
-    /** @var list<array{tag: string, depth: int, line: int}> */
+    /** @var list<array{tag: string, depth: int, line: int, markup: string, next: array{0: ?string, 1: int, 2: string}}> the last one is the innermost */
     private array $openDirectives = [];
     private DirectiveReader $directives;
+
+    /** The next tag of a component, wherever it stands: past the end of the source when there is none. */
+    private int $component = -1;
+
+    /** The TagOutline of the source, drawn for the first element with a directive. */
+    private ?string $outline = null;
 
     public function __construct()
     {
@@ -106,6 +113,8 @@ final class TemplateLexer
         $this->trimNextText   = false;
         $this->openDirectives = [];
         $this->directives     = new DirectiveReader($source);
+        $this->component      = -1;
+        $this->outline        = null;
 
         while ($this->cursor < $this->length) {
             [$kind, $offset, $lexeme] = $this->nextSpecial();
@@ -167,10 +176,13 @@ final class TemplateLexer
             $best = ['delimiter', $m[0][1], $m[0][0]];
         }
 
-        if (preg_match('/<\/?x-[a-zA-Z0-9]/', $this->source, $m, PREG_OFFSET_CAPTURE, $this->cursor) === 1
-            && $m[0][1] < $best[1]
-        ) {
-            $best = ['component', $m[0][1], ''];
+        if ($this->component < $this->cursor) {
+            $found           = preg_match('/<\/?x-[a-zA-Z0-9]/', $this->source, $m, PREG_OFFSET_CAPTURE, $this->cursor) === 1;
+            $this->component = $found ? $m[0][1] : PHP_INT_MAX;
+        }
+
+        if ($this->component < $best[1]) {
+            $best = ['component', $this->component, ''];
         }
 
         $directive = $this->directives->next($this->cursor);
@@ -179,38 +191,38 @@ final class TemplateLexer
             $best = ['directive', $directive, ''];
         }
 
-        if ($this->openDirectives !== []) {
-            $best = $this->nearestNestedTag($best, $this->openDirectives[array_key_last($this->openDirectives)]['tag']);
+        $nested = $this->nextNestedTag();
+
+        if ($nested[1] < $best[1]) {
+            $best = $nested;
         }
 
         return $best[0] === null ? [null, 0, ''] : $best;
     }
 
     /**
-     * The open or close tag of the innermost directive element, when it comes
-     * before the best candidate so far.
-     *
-     * @param array{0: ?string, 1: int, 2: string} $best
+     * The next tag with the name of the innermost directive element, searched for again only when the cursor has passed it.
      *
      * @return array{0: ?string, 1: int, 2: string}
      */
-    private function nearestNestedTag(array $best, string $element): array
+    private function nextNestedTag(): array
     {
-        $tag = preg_quote($element, '/');
+        $top = array_pop($this->openDirectives);
 
-        if (preg_match('/<\/' . $tag . '\s*>/i', $this->source, $m, PREG_OFFSET_CAPTURE, $this->cursor) === 1
-            && $m[0][1] < $best[1]
-        ) {
-            $best = ['nestedClose', $m[0][1], $m[0][0]];
+        if ($top === null) {
+            return [null, PHP_INT_MAX, ''];
         }
 
-        if (preg_match('/<' . $tag . '(?=[\s>\/])/i', $this->source, $m, PREG_OFFSET_CAPTURE, $this->cursor) === 1
-            && $m[0][1] < $best[1]
-        ) {
-            $best = ['nestedOpen', $m[0][1], $m[0][0]];
+        if ($top['next'][1] < $this->cursor) {
+            $tag         = preg_quote($top['tag'], '/');
+            $top['next'] = preg_match("/<\\/{$tag}\\s*>|<{$tag}(?=[\\s>\\/])/i", $top['markup'], $m, PREG_OFFSET_CAPTURE, $this->cursor) === 1
+                ? [$m[0][0][1] === '/' ? 'nestedClose' : 'nestedOpen', $m[0][1], $m[0][0]]
+                : [null, PHP_INT_MAX, ''];
         }
 
-        return $best;
+        $this->openDirectives[] = $top;
+
+        return $top['next'];
     }
 
     // ── Delimiters ───────────────────────────────────────────────────────
@@ -365,7 +377,10 @@ final class TemplateLexer
         $this->advanceTo($tag->end);
 
         if (!$tag->selfClosing && !$void) {
-            $this->openDirectives[] = ['tag' => $element, 'depth' => 0, 'line' => $line];
+            $this->outline        ??= TagOutline::of($this->source);
+            // An element that stands in a comment or a script itself has its tags there.
+            $markup                 = $this->outline[$tag->start] === '<' ? $this->outline : $this->source;
+            $this->openDirectives[] = ['tag' => $element, 'depth' => 0, 'line' => $line, 'markup' => $markup, 'next' => [null, -1, '']];
         }
     }
 
@@ -380,7 +395,8 @@ final class TemplateLexer
         $top    = array_pop($this->openDirectives);
 
         if ($top !== null) {
-            $this->openDirectives[] = ['tag' => $top['tag'], 'depth' => $top['depth'] + ($isOpen ? 1 : 0), 'line' => $top['line']];
+            $top['depth']          += $isOpen ? 1 : 0;
+            $this->openDirectives[] = $top;
         }
 
         $this->emitTextUntil($this->cursor + strlen($lexeme));
@@ -397,7 +413,8 @@ final class TemplateLexer
         }
 
         if ($top['depth'] > 0) {
-            $this->openDirectives[] = ['tag' => $top['tag'], 'depth' => $top['depth'] - 1, 'line' => $top['line']];
+            --$top['depth'];
+            $this->openDirectives[] = $top;
             $this->emitTextUntil($this->cursor + strlen($lexeme));
 
             return;

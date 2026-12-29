@@ -75,7 +75,9 @@ Tags: `extends` (first, literal), `block` (long and shorthand), `if/elseif/else`
 Directives on any element: `t:if`, `t:foreach` (`items as v`, `items as k => v`), `t:class`, in any
 letter case, each at most once and with its value in quotes. The tag is read as an HTML parser reads
 it, with every template delimiter as a unit. An attribute whose name starts with `t:` is applied or
-refused (7011, 7012), never printed; `verbatim` prints it (ADR-014).
+refused (7011, 7012), never printed; `verbatim` prints it (ADR-014). An element ends at its own
+closing tag: one in a comment, a CDATA section, a quoted value or the text of an element such as
+`<script>` does not count, and without another the element is unclosed (7013).
 
 ### 4.2 Expression precedence (low → high)
 
@@ -290,7 +292,7 @@ The tools come from `devkit.php` through KaririCode Devkit (ADR-010).
 | `Core/Context/` | 3 | ContextSchema, DpoContextAdapter, TemplateContext |
 | `Core/Expression/` | 3 | ExpressionCompiler, ExpressionLexer, NestingLimit |
 | `Core/Extension/` | 2 | CoreExtension, ExtensionRegistry |
-| `Core/Lexer/` | 9 | Delimiter, DirectiveReader, SourceText, Tag, TagAttribute, TagReader, TemplateLexer, Token, TokenType |
+| `Core/Lexer/` | 10 | Delimiter, DirectiveReader, SourceText, Tag, TagAttribute, TagOutline, TagReader, TemplateLexer, Token, TokenType |
 | `Core/Loader/` | 4 | ArrayLoader, CachedLoader, ChainLoader, FileLoader |
 | `Core/Parser/` | 1 | TemplateParser |
 | `Core/Renderer/` | 8 | CompiledDirectory, CompiledFiles, MemberAccess, SandboxRenderer, StreamRenderer, SyncRenderer, TemplateRuntime, TraversedItems |
@@ -302,7 +304,7 @@ The tools come from `devkit.php` through KaririCode Devkit (ADR-010).
 | `Provider/` | 1 | TemplateServiceProvider |
 | `ValueObject/` | 6 | CompilationResult, RenderResult, SafeString, SourcePosition, TemplateName, TemplateSource |
 
-Total: **116 source files**. Generated from the source tree on 2026-12-28.
+Total: **117 source files**. Generated from the source tree on 2026-12-28.
 
 ## 14. Metrics
 

@@ -3,7 +3,7 @@
 **Status:** Accepted  
 **Date:** 2026-03-07  
 **Revised:** 2026-09-29 (Deep Review R2)  
-**Amended:** 2026-12-28 (ADR-014: a directive is applied or refused, never printed)  
+**Amended:** 2026-12-28 (ADR-014: a directive is applied or refused, never printed; its element ends where a browser ends it)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Component:** KaririCode\Template V4.0
 
@@ -67,8 +67,11 @@ echo '<span class="' . htmlspecialchars(implode(' ', $__cls), ...) . '">';
 | `t:foreach="items as item"` / `"items as k => v"` | Element repeated per item; `loop.*` available, context restored afterwards |
 | `t:class="{active: cond}"` | Truthy keys (or non-empty list values) appended to the static `class` attribute |
 
-Order of application: `foreach` → `if` → element. Nested elements with the same tag name are
-counted by the lexer, so `<div t:if="a"><div>…</div></div>` closes at the right tag.
+Order of application: `foreach` → `if` → element. The element ends at its own closing tag: the
+lexer counts nested elements with the same name, so `<div t:if="a"><div>…</div></div>` closes at
+the right tag. A tag counts only where a browser reads one: not in a comment, a CDATA section or a
+quoted value, nor in the text of a `<script>`, a `<style>` or an element like `<textarea>`. A
+comment, a value or an element that never ends hides no tag.
 
 The names are read in any letter case, on every element. Each directive stands once in a tag, with
 its value in quotes. An attribute whose name starts with `t:` and that cannot be applied stops the

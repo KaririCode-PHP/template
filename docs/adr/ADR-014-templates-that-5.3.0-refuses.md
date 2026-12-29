@@ -45,6 +45,7 @@ which of two readings the author meant; it can only go on, or stop.
 | A directive on a closing tag, on a component or on a slot; in a tag whose name stands in another template or block | 7012 | printed the attribute, or gave it to the component as a prop | `{% if %}` around it |
 | Any other attribute whose name starts with `t:`, in HTML, e-mail, RSS and Atom | 7012 | printed it, so `t:fi` hid nothing | the right name; `{% verbatim %}` around an attribute that belongs to another tool or to an XML namespace |
 | An element with a directive that is never closed, where a tag of the same name inside it has a quote inside an output, or a stray one | 7013 | did not count the inner tag and took its closing tag for that of the element | the missing closing tag |
+| An element with a directive whose closing tag stands only where a browser reads none: in a comment, a CDATA section, a quoted value, or the text of a `<script>`, a `<style>` or an element like `<textarea>` | 7013 | ended the element there and showed the rest of it | the missing closing tag |
 | Nesting above 256 levels, in an expression or in blocks | 7014 | could end the PHP process | a macro, a partial, or a value prepared in PHP |
 | An output that a branch leaves inside a JavaScript string, or one between quotes in a script whose `type` depends on a condition | 7070 | escaped the value for another place | the output in code position (ADR-005) |
 | An output inside a JavaScript string, or an include, a component or a slot outside text, after markup that 5.2.0 misread: an unusual comment or declaration, an escaped script, a mark that a template comment or a condition cuts in two (ADR-005) | 7070, 7071 | escaped the value for another place | the output in code position; the include in text |
@@ -62,6 +63,9 @@ which of two readings the author meant; it can only go on, or stop.
   as before: the engine often writes markup there.
 - The text of a directive outside a tag stays text, and so does the one in a
   quoted value, such as `title="use t:if='a'"`.
+- The element ends at its own closing tag. A tag counts only where a browser
+  reads one, so a tag with the same name in a comment, a script or a quoted
+  value neither ends the element nor opens another.
 - What the lexer does not read as a directive, the code generator refuses when
   it stands where an attribute name starts. It follows the page through
   blocks, inlined partials and parents, so it finds what no single template
