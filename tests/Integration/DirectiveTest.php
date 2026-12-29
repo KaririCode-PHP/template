@@ -77,6 +77,16 @@ final class DirectiveTest extends TestCase
         yield 'class that prints with quotes'          => ['<p class="{{ gone|default("c") }}" t:class="{on: yes}">x</p>', '<p class="c on">x</p>'];
         yield 'class without quotes'                   => ['<p class=c t:class="{on: yes}">x</p>', '<p class="c on">x</p>'];
         yield 'class without a value'                  => ['<p class t:class="{on: yes}">x</p>', '<p class="on">x</p>'];
+        yield 'class with a condition in its value'    => ['<p class={% if yes %}c{% endif %} t:class="{on: yes}">x</p>', '<p class="c on">x</p>'];
+        yield 'class after a condition'                => ['<p {% if yes %}id="i"{% endif %} class=c t:class="{on: yes}">x</p>', '<p class="c on" id="i">x</p>'];
+        yield 'class of a condition'                   => ['<p {% if yes %} class={{ name }}{% endif %} t:class="{on: yes}">x</p>', '<p class="on"  class=title>x</p>'];
+        yield 'class that a condition leaves out'      => ['<p {% if no %} class={{ name }}{% endif %} t:class="{on: yes}">x</p>', '<p class="on" >x</p>'];
+        yield 'class left out, before a space'         => ['<p {% if no %} class={{ name }} {% endif %} t:class="{on: yes}">x</p>', '<p class="on" >x</p>'];
+        yield 'class left out, with quotes'            => ['<p {% if no %} class="c"{% endif %} t:class="{on: yes}">x</p>', '<p class="on" >x</p>'];
+        yield 'class of the other branch'              => ['<p {% if no %} class=c{% else %} class=d{% endif %} t:class="{on: yes}">x</p>', '<p class="on"  class=d>x</p>'];
+        yield 'class of a loop'                        => ['<p {% for i in items %} class={{ i }}{% endfor %} t:class="{on: yes}">x</p>', '<p class="on"  class=a class=b>x</p>'];
+        yield 'class in quotes between spaces'         => ['<p {% if yes %} class="c" {% endif %} t:class="{on: yes}">x</p>', '<p class="c on"  >x</p>'];
+        yield 'condition that starts in the class'     => ['<p class={% if yes %}c title="d"{% endif %} t:class="{on: yes}">x</p>', '<p class="on" class=c title="d">x</p>'];
         yield 'class in the value of another'          => ['<p title=" class=\'x\'" t:class="{on: yes}">x</p>', '<p class="on" title=" class=\'x\'">x</p>'];
         yield 'nested tag with a stray quote'          => ['<div t:if="no"><div "x">s</div>s</div>.', '.'];
         yield 'nested tag that closes itself'          => ['<div t:if="no"><div "x"/>s</div>.', '.'];

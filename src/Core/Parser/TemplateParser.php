@@ -25,11 +25,13 @@ use KaririCode\Template\Core\AST\Node\VariableNode;
 use KaririCode\Template\Core\Expression\ExpressionLexer;
 use KaririCode\Template\Core\Expression\NestingLimit;
 use KaririCode\Template\Core\Lexer\SourceText;
+use KaririCode\Template\Core\Lexer\TagAttribute;
 use KaririCode\Template\Core\Lexer\TagReader;
 use KaririCode\Template\Core\Lexer\TemplateLexer;
 use KaririCode\Template\Core\Lexer\Token;
 use KaririCode\Template\Core\Lexer\TokenType;
 use KaririCode\Template\Enum\EscapeStrategy;
+use KaririCode\Template\Exception\CompilationException;
 use KaririCode\Template\Exception\SyntaxException;
 
 /**
@@ -673,18 +675,15 @@ final class TemplateParser
     }
 
     /**
-     * Takes the first static class attribute out of the markup and parses its
-     * value, which t:class merges with.
+     * Takes the class attribute that t:class merges with out of the markup and
+     * parses its value.
      *
      * @return array{0: SourceText, 1: list<Node>} markup without it, parsed value
      */
     private function extractClassAttribute(SourceText $markup): array
     {
         foreach ((new TagReader($markup->text))->attributes() as $attribute) {
-            // Right after a statement, as in {% if a %}class="b", it belongs to that statement.
-            $separators = strspn($markup->text, TagReader::SPACE . '/', $attribute->start);
-
-            if (strcasecmp($attribute->name, 'class') === 0 && $attribute->start + $separators === $attribute->at) {
+            if (strcasecmp($attribute->name, 'class') === 0 && $this->isClassOfElement($attribute, $markup->text)) {
                 $value = $attribute->value ?? '';
                 $line  = $markup->lineAt($attribute->end) - substr_count($value, "\n");
 
@@ -693,6 +692,33 @@ final class TemplateParser
         }
 
         return [$markup, []];
+    }
+
+    /**
+     * Whether an element has a class attribute whatever the conditions of its tag say. As in 5.2.0, one with quotes and
+     * spaces around it counts for the element in any place.
+     */
+    private function isClassOfElement(TagAttribute $attribute, string $markup): bool
+    {
+        // Right after a statement, as in {% if a %}class="b", it belongs to that statement.
+        if ($attribute->start + strspn($markup, TagReader::SPACE . '/', $attribute->start) !== $attribute->at) {
+            return false;
+        }
+
+        return ($attribute->quoted && strspn($markup . ' ', TagReader::SPACE, $attribute->end, 1) === 1)
+            || ($this->isWhole(substr($markup, 0, $attribute->start)) && $this->isWhole($attribute->value ?? ''));
+    }
+
+    /** Whether each block that starts in a part of a tag also ends in it, and the other way round. */
+    private function isWhole(string $markup): bool
+    {
+        try {
+            $this->parseFragment(new SourceText($markup));
+        } catch (CompilationException) {
+            return false; // An error of another kind is found again in the whole tag.
+        }
+
+        return true;
     }
 
     /** @return list<Node> the statements up to the element's closing tag, which is consumed */
