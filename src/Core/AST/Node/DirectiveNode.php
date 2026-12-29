@@ -50,6 +50,7 @@ use KaririCode\Template\Enum\NodeKind;
 final readonly class DirectiveNode extends Node
 {
     public function __construct(
+        /** The name of the element as written, which matters in XML */
         public readonly string $tag,
         /** @var array<string, string> directive name → expression source */
         public readonly array $directives,

@@ -11,8 +11,9 @@ namespace KaririCode\Template\Core\Lexer;
  * the byte offset inside the scanned source so parsers can slice exact
  * sub-expressions; `$meta` carries structured data for composite tokens
  * (component attributes, directive maps, self-closing flags, the markup of a
- * tag without its directives, and its lines when a directive took a line break
- * with it) and marks the text of a verbatim block that holds a `t:*` attribute.
+ * tag without its directives, its lines when a directive took a line break with
+ * it, its name when that has upper-case letters) and marks the text of a
+ * verbatim block that holds a `t:*` attribute.
  *
  * Preconditions: none.
  *
@@ -47,7 +48,7 @@ final readonly class Token
 {
     /**
      * @param array{attributes?: array<string, string|null>, markup?: string, lines?: array<int, int>,
-     *     directives?: array<string, string>, selfClosing?: bool, void?: bool, verbatim?: bool} $meta
+     *     name?: string, directives?: array<string, string>, selfClosing?: bool, void?: bool, verbatim?: bool} $meta
      */
     public function __construct(
         public TokenType $type,

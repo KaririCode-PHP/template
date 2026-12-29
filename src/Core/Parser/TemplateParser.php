@@ -636,7 +636,7 @@ final class TemplateParser
         $body        = $selfClosing || ($open->meta['void'] ?? false) === true ? [] : $this->directiveBody($open, $line);
 
         return new DirectiveNode(
-            tag: $open->value,
+            tag: $open->meta['name'] ?? $open->value,
             directives: $directives,
             attributes: $this->parseFragment($markup),
             body: $body,

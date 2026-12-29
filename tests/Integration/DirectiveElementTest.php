@@ -116,7 +116,29 @@ final class DirectiveElementTest extends EngineTestCase
 
         foreach ([FormatType::Rss, FormatType::Html] as $format) {
             self::assertSame($rest, $this->render($element . $rest, ['on' => false], format: $format));
-            self::assertSame(strtolower($shown) . $rest, strtolower($this->render($element . $rest, ['on' => true], format: $format)));
+            self::assertSame($shown . $rest, $this->render($element . $rest, ['on' => true], format: $format));
+        }
+    }
+
+    /** @return iterable<string, array{0: string, 1: string}> element, what it prints */
+    public static function namesInMixedCase(): iterable
+    {
+        yield 'date of a feed'             => ['<pubDate t:if="on">a</pubDate>', '<pubDate>a</pubDate>'];
+        yield 'image of a podcast'         => ['<itunes:newFeed-Url t:if="on" href="a"/>', '<itunes:newFeed-Url href="a" />'];
+        yield 'gradient of a drawing'      => ['<linearGradient t:foreach="[1, 2] as i" id="{{ i }}"/>', '<linearGradient id="1" /><linearGradient id="2" />'];
+        yield 'element of a page'          => ['<DIV t:class="{b: on}">a<Div>b</dIV></DIV>', '<DIV class="b">a<Div>b</dIV></DIV>'];
+        yield 'closing tag in lower case'  => ['<Div t:if="on">a</div>', '<Div>a</Div>'];
+        yield 'closing tag in upper case'  => ['<div t:if="on">a</DIV>', '<div>a</div>'];
+        yield 'element without content'    => ['<BR t:if="on">a', '<BR>a'];
+        yield 'link of a feed'             => ['<Link t:if="on">a</Link>', '<Link>a</Link>'];
+    }
+
+    #[Test]
+    #[DataProvider('namesInMixedCase')]
+    public function anElementKeepsTheSpellingOfItsName(string $element, string $expected): void
+    {
+        foreach ([FormatType::Rss, FormatType::Html] as $format) {
+            self::assertSame($expected, $this->render($element, ['on' => true], format: $format));
         }
     }
 

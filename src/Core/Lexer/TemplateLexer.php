@@ -379,6 +379,10 @@ final class TemplateLexer
             $meta['lines'] = $markup->lines;
         }
 
+        if ($element !== $tag->name) {
+            $meta['name'] = $tag->name;
+        }
+
         $this->tokens[] = new Token(type: TokenType::DirectiveOpen, value: $element, line: $this->line, offset: $this->cursor, meta: $meta);
         $this->advanceTo($tag->end);
 
