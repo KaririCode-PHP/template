@@ -113,6 +113,8 @@ All notable changes to this package are documented here. Format based on
   raised a PHP warning.
 - `{% include %}` takes its options in any order. In `only with vars` and `with vars ignore missing` the
   variables were cut off or the tag was refused.
+- A member or a filter may have the name of a word of the tag, as in `{% include page.only %}` and
+  `t:foreach="page.as as item"`. The tag was refused (7014).
 - A literal include works with a partial that imports macros inside a block, a condition or a loop, or
   defines them inside a block. With `optimize`, which is on by default, it failed to compile (7018,
   7019), or a macro of the partial replaced the one of the page with the same name. Such a partial is

@@ -875,19 +875,22 @@ final class TemplateParser
      * @param list<Token>  $tokens
      * @param list<string> $keywords
      *
-     * @return array<int, string> token index → keyword, top level only
+     * @return array<int, string> token index → keyword, top level only; a member or a filter with such a name is none
      */
     private function topLevelKeywords(array $tokens, array $keywords): array
     {
-        $found = [];
-        $depth = 0;
+        $found    = [];
+        $depth    = 0;
+        $isMember = false;
 
         foreach ($tokens as $index => $token) {
             $depth += self::depthDelta($token);
 
-            if ($depth === 0 && $token->type === TokenType::Name && in_array($token->value, $keywords, true)) {
+            if ($depth === 0 && !$isMember && $token->type === TokenType::Name && in_array($token->value, $keywords, true)) {
                 $found[$index] = $token->value;
             }
+
+            $isMember = $token->is(TokenType::Punctuation, '.') || $token->is(TokenType::Punctuation, '|');
         }
 
         return $found;

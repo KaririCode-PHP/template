@@ -234,6 +234,19 @@ final class TemplateParserFormsTest extends TestCase
     }
 
     #[Test]
+    public function aMemberOrAFilterNamedLikeAKeywordBelongsToTheExpression(): void
+    {
+        $include = self::only('{% include page.only ignore missing with page.with|only only %}', IncludeNode::class);
+        self::assertSame(['page.only', 'page.with|only', true, true], [$include->template, $include->with, $include->only, $include->ignoreMissing]);
+
+        $quoted = self::only('{% include "." with "|" only %}', IncludeNode::class);
+        self::assertSame(['"."', '"|"', true], [$quoted->template, $quoted->with, $quoted->only]);
+
+        $loop = self::only('<p t:foreach="page.as as item">x</p>', DirectiveNode::class);
+        self::assertSame(['foreach' => 'page.as', 'foreach.key' => '', 'foreach.value' => 'item'], $loop->directives);
+    }
+
+    #[Test]
     public function aTemplateCanImportItsOwnMacros(): void
     {
         $import = self::only('{% import _self as ui %}', ImportNode::class);
