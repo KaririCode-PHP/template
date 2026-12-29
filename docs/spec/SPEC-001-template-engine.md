@@ -334,4 +334,4 @@ Total: **120 source files**. Generated from the source tree on 2026-12-28.
 | Runtime dependencies | kariricode/contract, kariricode/exception, psr/event-dispatcher, psr/log, psr/simple-cache |
 | ADRs / SPECs | 11 / 1 |
 
-Measured on PHP 8.4.28 with KaririCode Devkit 1.2.2 (2026-11-27); regenerate with `composer check`.
+Measured before 5.0.0, on PHP 8.4.28 with KaririCode Devkit 1.2.2 (2026-11-27). Section 13 lists the files of this version, and [QD-V4110-COMPLIANCE](../quality/QD-V4110-COMPLIANCE.md) has the results of its gates.

@@ -447,9 +447,12 @@ assert($engine->render('profile', $context->variables)->output === 'Ana, <em>dev
 
 When no property is marked, every public one is exported. Objects inside become arrays, and
 an object that contains itself, as a child that knows its parent does, is `null` where it
-comes back. A schema also takes `required: ['user']`. A context that breaks its schema fails
-with `TM_7021`, and the ones derived from it with `with()`, `merge()` or `without()` are
-checked again.
+comes back. A list object such as `ArrayObject` has no public properties, so it becomes an
+empty array: give the view object an array, or put the list into the context itself.
+
+A schema also takes `required: ['user']`. A context that breaks its schema fails with
+`TM_7021`, and the ones derived from it with `with()`, `merge()` or `without()` are checked
+again.
 
 ## Multi-format output (ADR-004)
 
@@ -557,9 +560,9 @@ exit((new CompileCommand($engine->compiler, $engine->loader))->run(['--verbose' 
 - Nesting stops at 256 levels, or compilation fails with `TM_7014`. In one expression, each operator, bracket and filter counts, and each pair of numbers in a path such as `rows.0.1`, so a chain such as `a ~ b ~ c` holds at most 256 operators; items of a list and arguments of a call count separately. Around content, each block, element with a `t:*` directive and component counts; plain HTML elements do not.
 - A `t:*` directive must stand in the same template as the tag of its element. In a macro, a `{% set %}` block or a partial included at runtime that writes only attributes, the engine does not see the tag around them and prints the directive.
 - Put quotes around a value that ends in an output right before `/>`. Without them only the closing tags tell whether the element is empty, as in `<circle t:if="on" cx={{ x }}/>`, or has content, as in `<a t:if="user" href=/u/{{ id }}/>name</a>`. When a template uses one element name in both ways, a directive can count the content of one as that of another ([ADR-014](docs/adr/ADR-014-templates-that-5.3.0-refuses.md)).
-- Context-aware escaping sees only literal template text. An output that stands in a tag but in no value, as in `<h{{ level }}>` or `<p {{ name }}>`, is escaped as text, so each word of it counts as an attribute: print only names that you chose. Where an output writes the name of an attribute, or its end, the value is escaped as that of a plain attribute, not for a URL, a script or a style: check a URL before you print it there. That output has to print a name: after an empty one a browser takes the quote for a part of a name, and each word of the value for an attribute, so write `{% if name %}{{ name }}="{{ value }}"{% endif %}`. The content of an element that an output names, as in `<{{ tag }}>`, is escaped as text, so never let it name a `<script>` or a `<style>`. Markup that `{!! !!}` prints is not analysed either ([ADR-005](docs/adr/ADR-005-context-aware-escaping.md)).
+- Context-aware escaping sees only literal template text. An output that stands in a tag but in no value, as in `<h{{ level }}>` or `<p {{ name }}>`, is escaped as text, so each word of it counts as an attribute: print only names that you chose. An output right after the name of an element, as in `<a{!! attributes !!}>`, is read as attributes. Leave a space before an attribute that you write after it, because an empty output would join it to the name. Where an output writes the name of an attribute, or its end, the value is escaped as that of a plain attribute, not for a URL, a script or a style: check a URL before you print it there. That output has to print a name: after an empty one a browser takes the quote for a part of a name, and each word of the value for an attribute, so write `{% if name %}{{ name }}="{{ value }}"{% endif %}`. The content of an element that an output names, as in `<{{ tag }}>`, is escaped as text, so never let it name a `<script>` or a `<style>`. Markup that `{!! !!}` prints is not analysed either ([ADR-005](docs/adr/ADR-005-context-aware-escaping.md)).
 - Close in the body of a loop what it opens. It is read once, from the place where the loop starts, so when it ends inside a tag or a quote that it opened, the values in it and after it are escaped as if the loop had one round. The branches of a condition may end at different places: a value after them is escaped so that it is safe at each, or the template does not compile ([ADR-005](docs/adr/ADR-005-context-aware-escaping.md)).
-- The scheme of a URL is checked in the value that writes it. Print the start of a URL as one value: in `href="{{ host }}{{ port }}"` a port such as `:8080` is left out, because a value that starts with `:` could complete a scheme; in `href="{{ scheme }}:{{ rest }}"` the literal colon completes a scheme that nobody checked ([ADR-005](docs/adr/ADR-005-context-aware-escaping.md)).
+- The scheme of a URL is checked in the attributes that hold one in HTML, such as `href`, `src`, `action`, `data` and `poster`; check a URL in PHP before you print it in any other attribute. The check reads the value that writes the scheme, so print the start of a URL as one value: in `href="{{ host }}{{ port }}"` a port such as `:8080` is left out, because a value that starts with `:` could complete a scheme; in `href="{{ scheme }}:{{ rest }}"` the literal colon completes a scheme that nobody checked ([ADR-005](docs/adr/ADR-005-context-aware-escaping.md)).
 - An output inside a literal `javascript:` URL, as in `href="javascript:go({{ id }})"`, is escaped for the attribute only, so a hostile value runs as code. Use an event handler or a script, where values are written as JSON literals ([ADR-005](docs/adr/ADR-005-context-aware-escaping.md)).
 - Inside CSS, values are escaped but `url(...)` schemes are not validated, and `srcset` is checked only at the start of its value ([ADR-005](docs/adr/ADR-005-context-aware-escaping.md)).
 
@@ -657,13 +660,14 @@ The version number covers the types tagged `@api`: within 5.x, a release does no
 **5.3.0 is an exception to this promise.** It refuses some templates that 5.2.0 rendered, because it cannot know what their author meant and the page showed what a template should hide, escaped a value for the wrong place, or could end the PHP process:
 
 - a `t:*` attribute that cannot be applied, and an element with a directive that is not closed, or only inside a comment, a script or a quoted value (`TM_7011`, `TM_7012`, `TM_7013`);
-- nesting above 256 levels (`TM_7014`);
+- nesting above 256 levels, and a chain of more than 256 operators or filters in one expression (`TM_7014`);
 - an output inside a JavaScript string, and an include outside text, where 5.2.0 misread the branches or the markup before it (`TM_7070`, `TM_7071`);
 - an output after branches that end at different places of the markup, such as inside a script and outside it, or after a `<` in a text right before another output, when no escaping is safe at each of the places, and conditions or outputs that leave more than 64 of them (`TM_7070`);
+- an output, an include, a component or a slot after a `{% set %}` block that closes the script, the quote or the tag around it (`TM_7070`, `TM_7071`);
 - in the sandbox, an import inside a block that the policy does not allow (`TM_7033`);
 - every template, while no directory is safe for the compiled files (`TM_7061`).
 
-§32.3 has no exception for security, so this one is the library's own. [ADR-014](docs/adr/ADR-014-templates-that-5.3.0-refuses.md) lists each case and what to write instead; [the template check](#checking-templates-before-a-deployment) finds them in your templates.
+§32.3 has no exception for security, so this one is the library's own. [ADR-014](docs/adr/ADR-014-templates-that-5.3.0-refuses.md) lists each case and what to write instead. [The template check](#checking-templates-before-a-deployment) of 5.3.0 finds them in your templates, except for the last two: they depend on the sandbox policy and on the machine.
 
 ## Development
 

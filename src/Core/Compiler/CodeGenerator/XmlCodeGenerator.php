@@ -29,12 +29,8 @@ use KaririCode\Template\ValueObject\SafeString;
  * $ast = (new TemplateParser())->parse('<title>{{ title }}</title>');
  * $php = (new XmlCodeGenerator())->generate($ast);
  *
- * $title = 'Tom & "Jerry"';
- * $__ctx = ['title' => $title];
- * ob_start();
- * eval('?>' . $php);   // the generated file starts with the PHP open tag
- *
- * assert(ob_get_clean() === '<title>Tom &amp; &quot;Jerry&quot;</title>');
+ * assert(str_starts_with($php, '<?php'));
+ * assert(str_contains($php, 'ENT_XML1'));
  * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — XML encoding rules stay inside this adapter.

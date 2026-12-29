@@ -15,7 +15,8 @@ use KaririCode\Template\ValueObject\SafeString;
  * Nested objects become NESTED arrays, so dot-notation in templates resolves
  * naturally: a property graph user → address → city is reachable as
  * {{ user.address.city }}. An object that contains itself, as a child that knows
- * its parent does, is null where it comes back.
+ * its parent does, is null where it comes back. A list object such as ArrayObject
+ * has no public properties, so it becomes an empty array: pass an array instead.
  *
  * #[TemplateVar(alias: 'x')] overrides the context key for a property.
  *

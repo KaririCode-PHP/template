@@ -34,24 +34,26 @@ which of two readings the author meant; it can only go on, or stop.
    malformed, but hides nothing and escapes nothing wrongly, stays accepted
    until 6.0.0.
 3. **A refusal comes at compile time**, with a code, the template and the
-   line. `CompileCommand` finds all of them before a deployment; only 7061
-   depends on the machine.
+   line, so `CompileCommand` finds it before a deployment. Two come when the
+   template is rendered: 7033 depends on the sandbox policy, and 7061 on the
+   machine.
 
 | Refused | Code | What 5.2.0 did | What to write |
 |---|---|---|---|
 | `t:if`, `t:foreach` or `t:class` without a value in quotes | 7011 | printed the attribute and showed the element | `t:if="expr"` |
-| A directive in a tag that cannot be read: a stray quote or equals sign, a value that never closes, no space before the directive, another tag inside it, an element name with an output | 7011 | the same | correct the tag, or put the element inside `{% if %}` |
+| A directive in a tag that cannot be read: a stray quote or equals sign, a value that never closes, no space before the directive, another tag inside it, an output, a condition or a comment in the name of the element or right behind it, as in `<p{% if a %} class="b"{% endif %} t:if="c">` | 7011 | the same | correct the tag, put a space before the `{`, or put the element inside `{% if %}` |
 | A directive given twice in one tag | 7012 | used the last one | one directive with both conditions |
 | A directive on a closing tag, on a component or on a slot; in a tag whose name stands in another template or block | 7012 | printed the attribute, or gave it to the component as a prop | `{% if %}` around it |
 | Any other attribute whose name starts with `t:`, in HTML, e-mail, RSS and Atom | 7012 | printed it, so `t:fi` hid nothing | the right name; `{% verbatim %}` around an attribute that belongs to another tool or to an XML namespace |
 | An element with a directive that is never closed, where a tag of the same name inside it has a quote inside an output, or a stray one | 7013 | did not count the inner tag and took its closing tag for that of the element | the missing closing tag |
 | An element with a directive that is never closed, where 5.2.0 did not read the directive: `T:IF`, an element with a prefix or an unusual name, a tag with quotes inside an output | 7013 | printed the attribute and showed the element | the missing closing tag |
 | An element with a directive whose closing tag stands only where a browser reads none: in a comment, a CDATA section, a quoted value, or the text of a `<script>`, a `<style>` or an element like `<textarea>` | 7013 | ended the element there and showed the rest of it | the missing closing tag |
-| Nesting above 256 levels, in an expression or in blocks | 7014 | could end the PHP process | a macro, a partial, or a value prepared in PHP |
+| Nesting above 256 levels, in an expression or in blocks; in one expression, each operator, bracket and filter counts, so a longer chain is refused too | 7014 | could end the PHP process; a chain of some hundred operators worked | a `{% set %}` for a part of the expression, a macro, a partial, or a value prepared in PHP |
 | An output that a branch leaves inside a JavaScript string, or one between quotes in a script whose `type` depends on a condition | 7070 | escaped the value for another place | the output in code position (ADR-005) |
 | An output after branches that leave the markup at different places, or after a `<` in a text right before another output, when no escaping is safe at all of them: a script, a style sheet, an event handler or a `srcdoc` on one way through the conditions, and another place on the other (ADR-005) | 7070 | escaped the value for one of the places | the output in each branch, or branches that end at the same place; `&lt;` in the text |
 | Conditions, or outputs that may name an element, that leave the markup at more than 64 places | 7070 | the same | branches that end at the same place |
 | A runtime include, a component or a slot where one way through the conditions is not in text | 7071 | escaped its markup for text | the same |
+| An output, a runtime include, a component or a slot after a `{% set %}` block that closes the script, the quote or the tag around it, when no escaping is safe both with the content of the block and without it (ADR-005) | 7070, 7071 | read the content where the block stands, although only an output writes it | the opening and the closing mark in one block |
 | An output inside a JavaScript string, or an include, a component or a slot outside text, after markup that 5.2.0 misread: an unusual comment or declaration, an escaped script, a mark that a template comment, a condition or an output cuts in two, a tag or an attribute that an output names (ADR-005) | 7070, 7071 | escaped the value for another place | the output in code position; the include in text |
 | In the sandbox, `import` and `from` inside a block, a loop or another tag, when the policy does not allow them | 7033 | ran the macros of the imported template | allow the tag, or leave it out |
 | Any template, on a machine without a directory that only the user of the process can write | 7061 | needed no directory | configure one (ADR-013) |

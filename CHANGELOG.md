@@ -7,13 +7,24 @@ All notable changes to this package are documented here. Format based on
 
 ## [5.3.0] — 2026-12-28
 
+**Before you update**
+
+1. Run the `CompileCommand` of 5.3.0 over your templates in a test environment. It names each template that
+   no longer compiles, with the code and the line of its first error; repeat it until it names none.
+2. Search for directives in template comments. They are off now, and no error says so. GNU grep lists the
+   files: `grep -rlzP '(?s)\{#(?:(?!#\}).)*t:(if|foreach|class)' templates/`.
+3. Rendering writes files now. The default directory, a private one under the system temporary directory, needs
+   no setting. Where PHP cannot write there, set `EngineOptions::$compiledDirectory`, or every render stops (7061).
+
 ### Security
 
 - **Some templates that 5.2.0 rendered no longer compile.** Specification §32.3 lets no minor
   version do that, not even for security; this library makes an exception of its own.
   [ADR-014](docs/adr/ADR-014-templates-that-5.3.0-refuses.md) lists every refusal, its reason and
-  what to write instead. Run `CompileCommand` over your templates before you update.
-- **A `t:*` directive is applied or stops the compilation; it is never printed.** 5.2.0 wrote one that
+  what to write instead. The `CompileCommand` of 5.3.0 finds them in your templates, except for two: a tag that
+  the sandbox policy forbids (7033), and a machine without a directory for the compiled files (7061).
+- **A `t:*` directive in a tag is applied or stops the compilation.** Only one that a macro, a `{% set %}`
+  block or a partial writes into a tag of another template is still printed. 5.2.0 wrote every directive that
   it did not read to the page as an attribute, and with it the element that `t:if` should hide.
   `T:IF`, elements with a prefix or an unusual name, unquoted values with `=`, and outputs with quotes
   in the same tag now work. One inside a condition of its tag applies whatever the condition says.
@@ -50,7 +61,10 @@ All notable changes to this package are documented here. Format based on
   now gets an escaping that is safe at each place: a URL is checked there too, and a value may be written with
   more character references. Where none is safe, as inside a script on one way and in text on the other, and
   where conditions leave more than 64 places, the template fails to compile (7070). A condition that opens
-  something and the same condition that closes it later count as one, so such pages keep their output.
+  something and the same condition that closes it later count as one, so such pages keep their output. A
+  `{% set %}` block that closes the script, the quote or the tag around it is read like a condition: an output,
+  an include, a component or a slot after it can fail to compile (7070, 7071). Open and close the markup in one
+  block.
 - **A value without quotes that prints nothing is written as `""`.** Where `class={{ c }}` printed nothing, a
   browser took the next attribute for the value, and the words in it for attributes. **Update soon if a template
   leaves out the quotes of a value that can be empty and another attribute follows.** The same holds for a
@@ -71,7 +85,7 @@ All notable changes to this package are documented here. Format based on
   elements and components around content. Deeper templates, such as an
   expression with 20,000 signs, could end the PHP process; they now fail to
   compile with `SyntaxException` (7014). A chain of more than 256 operators or
-  filters in one expression is refused too.
+  filters in one expression is refused too; split it with `{% set %}`.
 - `is number` reads its value once. It used to write it twice into the compiled
   PHP, so about 20 of these tests in one chain exhausted the memory.
 - The key that validates a source from `CachedLoader` covers its format too.

@@ -93,6 +93,19 @@ reasoning. Requirement texts:
 The tests of the group `fail-closed` inject faults and hostile input into these controls and expect a
 refusal: `kcode test --group=fail-closed`, part of `composer security`.
 
+## Supply chain
+
+- Runtime dependencies: `kariricode/contract` (interfaces of the ecosystem), `kariricode/exception` (the bases
+  of the exceptions), `psr/event-dispatcher`, `psr/log` and `psr/simple-cache` (interfaces for events, logs and
+  the cache of sources), and the extensions `ctype` and `mbstring`. The `markdown` filter needs
+  `league/commonmark`, which the application installs.
+- `composer.lock` and `devkit.lock` are committed. `composer security` audits the runtime and the toolchain,
+  scans the tree for secrets and runs the fail-closed tests.
+- `composer sbom` writes a CycloneDX 1.5 document; CI keeps it as a build artifact.
+- CI checks the SHA-256 of KaririCode DevKit before it runs, pins every action by its full commit SHA and runs
+  the dependency review on pull requests.
+- Each release is a signed tag (Specification 4.11.0 §32.2).
+
 ## Hardening checklist for applications
 
 - Render user-authored templates only with `RenderMode::Sandbox` and the narrowest `DefaultSecurityPolicy` that works.
