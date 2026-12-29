@@ -124,10 +124,6 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
         $this->suspended[] = [clone $this->inOrder, $this->unread, $this->startFlag];
         $this->startFlag   = null;
         $this->enterBuffer();
-
-        if ($this->place->here->urlStart() === null) {
-            $this->place->here->assumeUrlStart(true);
-        }
     }
 
     #[\Override]
@@ -168,7 +164,7 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
     #[\Override]
     protected function openAlternatives(): void
     {
-        if ($this->startFlag === null && $this->place->here->urlStart() === true) {
+        if ($this->startFlag === null && $this->urlStart() === true) {
             $this->startFlag = $this->tmp('start');
             $this->line("{$this->startFlag} = true;");
         }
@@ -204,8 +200,6 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
 
         if ($this->place->here->urlStart() !== null) {
             $this->startFlag = $this->place->isInAlternative() ? $this->startFlag : null;
-        } elseif ($this->startFlag === null) {
-            $this->place->here->assumeUrlStart(true);
         }
     }
 
@@ -234,7 +228,7 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
     #[\Override]
     protected function emitText(string $text): void
     {
-        $before = $this->startFlag === null ? null : $this->place->here->urlStart();
+        $before = $this->startFlag === null ? null : $this->startsUrl();
 
         if (strspn($text, " \t\n\r\f") > 0) {
             $this->completeValue();
@@ -250,10 +244,22 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
         }
     }
 
-    /** @param bool|null $before what urlStart() was before the last text */
+    /** Whether an output here is at the start of a URL value; null when the flag tells it. Without one no text counts as its start. */
+    private function urlStart(): ?bool
+    {
+        return $this->place->here->urlStart() ?? ($this->startFlag === null ? true : null);
+    }
+
+    /** What the flag is to say here. Outside a URL it is true: an output, a macro or a partial may start the next one there. */
+    private function startsUrl(): ?bool
+    {
+        return $this->place->here->isInUrl() ? $this->place->here->urlStart() : true;
+    }
+
+    /** @param bool|null $before what startsUrl() was before the last text */
     private function updateStartFlag(?bool $before): void
     {
-        $start = $this->place->here->urlStart();
+        $start = $this->startsUrl();
 
         if ($start === null || ($start === false && $before === false)) {
             return;
@@ -279,9 +285,25 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
             };
         }
 
-        $this->line('echo ' . ($escape === EscapeStrategy::None ? ValueText::expression($value) : $this->escaped($value, $line)) . ';');
+        $escape === EscapeStrategy::None ? $this->emitRaw($value) : $this->line("echo {$this->escaped($value, $line)};");
         $this->place->here->markValueEmitted();
         $this->unread[] = null;
+    }
+
+    /** What a raw output writes is not read. With a character that ends a value or starts one, it may start another URL. */
+    private function emitRaw(string $value): void
+    {
+        $text = ValueText::expression($value);
+
+        if ($this->startFlag === null) {
+            $this->line("echo {$text};");
+
+            return;
+        }
+
+        $raw = $this->tmp('raw');
+        $this->line("echo {$raw} = {$text};");
+        $this->line("if (strpbrk({$raw}, \"\\\"'>= \\t\\n\\r\\f\") !== false) { {$this->startFlag} = true; }");
     }
 
     /** Where a value without quotes starts, the compiled code notes how much was written so far. */
@@ -313,7 +335,7 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
             default                  => null,
         };
 
-        if ($rest === null || $here->urlStart() !== null) {
+        if ($rest === null || $this->urlStart() !== null) {
             return $escaped;
         }
 

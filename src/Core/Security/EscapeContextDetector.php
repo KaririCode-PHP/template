@@ -161,7 +161,13 @@ final class EscapeContextDetector
         $starts  = $this->urlStarts();
         $isStart = in_array(true, $starts, true);
 
-        return $isStart && in_array(false, $starts, true) && !$this->startsUrlOfCapture() ? null : $isStart;
+        return $isStart && in_array(false, $starts, true) ? null : $isStart;
+    }
+
+    /** Whether a URL is being written here on some way. */
+    public function isInUrl(): bool
+    {
+        return array_any($this->ways, static fn(HtmlReading $way): bool => $way->markup->urlStart() !== null);
     }
 
     /**
@@ -238,19 +244,13 @@ final class EscapeContextDetector
         $this->ways = self::distinct($this->ways);
     }
 
-    /** Whether a capture opened the URL that starts here. The render may write the capture again, as in a loop, so it always starts here. */
-    private function startsUrlOfCapture(): bool
-    {
-        return array_any($this->ways, static fn(HtmlReading $way): bool => $way->isCaptured && $way->markup->urlStart() === true);
-    }
-
     /** From here on $start holds, where a URL is being written: null when only the render can tell. */
     public function assumeUrlStart(?bool $start): void
     {
         $ways = [];
 
         foreach ($this->ways as $way) {
-            foreach ($start === null ? ($way->isCaptured ? [true] : [true, false]) : [$start] as $isStart) {
+            foreach ($start === null ? [true, false] : [$start] as $isStart) {
                 $next = clone $way;
                 $next->assumeUrlStart($isStart);
                 $ways[] = $next;
@@ -336,10 +336,6 @@ final class EscapeContextDetector
         }
 
         $this->ways = $ways === [] ? $this->ways : self::distinct(array_values($ways));
-
-        if ($others !== [] && $this->urlStart() === null) {
-            $this->assumeUrlStart(true); // whether the start of the URL was written depends on what is printed next
-        }
 
         return !$this->hasTooManyPlaces();
     }

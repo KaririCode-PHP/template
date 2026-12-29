@@ -5,7 +5,7 @@
 **Revised:** 2026-09-29 (Deep Review R2 — URL rules, SafeString, UTF-8, tokenizer states)  
 **Amended:** 2026-12-07 (event handlers, JavaScript literals, srcdoc, URL start, markup compiled elsewhere)  
 **Amended:** 2026-12-28 (a value that starts with `:`; three limits of the URL check; comments, scripts and cut marks read by the HTML standard; values without a JSON form; arrays; every way through the conditions; values without quotes that print nothing; names that an output writes)  
-**Amended:** 2026-12-29 (conditions that a loop changes)  
+**Amended:** 2026-12-29 (conditions that a loop changes; where a later round of a loop starts a URL)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Component:** KaririCode\Template V4.0
 
@@ -90,6 +90,8 @@ Rules:
   `t:if` or `t:foreach` are read from the place where the construct stands, not one after
   the other. Where only the render can tell whether a branch wrote the start of the URL,
   the compiled code remembers it, and the next value is checked while the start is missing.
+  It is missing again when the text has left the URL, and after a raw output with a
+  character that ends a value or starts one: the next round of a loop may write another URL.
 - **An output is safe on every way through the conditions.** Branches that end at different
   places of the markup leave a way from each of them, and `EscapeContextDetector` follows
   them all until they meet again. An output where they are at different places gets an

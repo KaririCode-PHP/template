@@ -124,6 +124,8 @@ final class EscapingTest extends EngineTestCase
         yield 'next attribute'         => ['<a title="{% if u %}/a{% endif %}" href="{{ v }}">', [], '<a title="" href="">'];
         yield 'next URL, in a branch'  => ['<a ping="{% if w %}/x{# c #}" href="{% endif %}{{ v }}">', ['w' => true], '<a ping="/x" href="">'];
         yield 'next URL, after an output' => ['<a ping="{% if w %}/x{{ u }}" href="{% else %}/y{% endif %}{{ v }}">', ['w' => true], '<a ping="/x" href="">'];
+        yield 'text of the round before' => ['{% for i in [1, 2] %}<a href="{% if i == 1 %}/x{% endif %}{{ v }}">{% endfor %}', [], '<a href="/xjavascript:alert(1)"><a href="">'];
+        yield 'second of two URLs'     => ['<a href="/x{% if w %}"><a href="{% endif %}{% if u %}/y/{% endif %}{{ v }}">', ['w' => true], '<a href="/x"><a href="">'];
     }
 
     /** @param array<string, mixed> $context */
@@ -138,18 +140,93 @@ final class EscapingTest extends EngineTestCase
         self::assertSame($expected, $this->engine(['main' => $template], options: new EngineOptions(optimize: false))->render('main', $data)->output);
     }
 
+    /** @return iterable<string, array{0: string, 1: string}> the body of a loop that starts in a URL, what each round writes */
+    public static function urlsThatALoopStartsAgain(): iterable
+    {
+        yield 'text'                      => ['{{ v }}">x</a><a href="', '">x</a><a href="'];
+        yield 'raw output'                => ['{{ v }}">x</a>{!! next !!}', '">x</a><a href="'];
+        yield 'raw output of a condition' => ['{{ v }}">x</a>{% if v %}{!! next !!}{% endif %}', '">x</a><a href="'];
+        yield 'macro'                     => ['{{ v }}">x</a>{{ next() }}', '">x</a><a href="'];
+        yield 'runtime include'           => ['{{ v }}">x</a>{% include file %}', '">x</a><a href="'];
+        yield 'capture'                   => ['{{ v }}">x</a>{% set s %}<a href="{% endset %}{!! s !!}', '">x</a><a href="'];
+        yield 'capture that ends the URL' => ['{{ v }}/x{% set s %}">x</a><a href="{% endset %}{!! s !!}', '/x">x</a><a href="'];
+        yield 'URL that ends in a branch' => ['{{ v }}{% if v %}/x{% endif %}">x</a>{!! next !!}', '/x">x</a><a href="'];
+        yield 'loop in a loop'            => ['{% for j in [1, 2] %}{{ v }}">x</a>{!! next !!}{% endfor %}', '">x</a><a href="">x</a><a href="'];
+        yield 'text in the URL before it' => ['{{ v }}/x{{ v }}">x</a>{!! next !!}', '/xjavascript:alert(1)">x</a><a href="'];
+        yield 'raw output in the URL'     => ['{{ v }}/x{!! other !!}', '/x">x</a><a href="'];
+        yield 'printed after its text'    => ['{{ v }}{% if v %}/x{% endif %}{% if v %}{!! other !!}{% endif %}', '/x">x</a><a href="'];
+    }
+
+    /** Text counts as the start of a URL only while that URL is written: a later round may start another one. */
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('urlsThatALoopStartsAgain')]
+    public function eachUrlThatALoopStartsIsChecked(string $body, string $round): void
+    {
+        $template = "{% macro next() %}<a href=\"{% endmacro %}<a href=\"{% for i in [1, 2, 3] %}{$body}{% endfor %}";
+        $data     = ['v' => 'javascript:alert(1)', 'next' => '<a href="', 'other' => '">x</a><a href="', 'file' => 'next'];
+        $engine   = $this->engine(['main' => $template, 'next' => '<a href="'], options: new EngineOptions(optimize: false));
+
+        self::assertSame('<a href="' . str_repeat($round, 3), $this->render($template, $data, ['next' => '<a href="']));
+        self::assertSame('<a href="' . str_repeat($round, 3), $engine->render('main', $data)->output);
+    }
+
+    /** @return iterable<string, array{0: string, 1: string}> quote, raw output that ends the value and starts another URL */
+    public static function rawOutputsThatEndAUrl(): iterable
+    {
+        yield 'double quote'    => ['"', '" src="'];
+        yield 'single quote'    => ["'", "' src='"];
+        yield 'space'           => ['', ' src='];
+        yield 'tab'             => ['', "\tsrc="];
+        yield 'line feed'       => ['', "\nsrc="];
+        yield 'carriage return' => ['', "\rsrc="];
+        yield 'form feed'       => ['', "\fsrc="];
+        yield 'end of the tag'  => ['', '><img/src='];
+    }
+
+    /** On some renders the loop stands between two attributes: there a raw output starts a URL without the end of a value. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function aRawOutputBetweenTwoAttributesInALoopMayStartAUrl(): void
+    {
+        $template = '<img {% if title %}title="a" src="{% endif %}{% for item in list %}{{ item }}/x {!! raw !!}{% endfor %}';
+        $page     = $this->render($template, ['title' => false, 'list' => ['a', 'javascript:alert(1)'], 'raw' => 'src=']);
+
+        self::assertSame('<img a/x src=/x src=', $page);
+    }
+
+    /** Nobody reads what a raw output writes, but only these characters end a value: after one of them another URL may start. */
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('rawOutputsThatEndAUrl')]
+    public function aRawOutputThatEndsAUrlInALoopMayStartAnother(string $quote, string $raw): void
+    {
+        $template = "<img src={$quote}{% for item in list %}{{ item }}/x{!! raw !!}{% endfor %}/{$quote}>";
+        $page     = $this->render($template, ['list' => ['a', 'javascript:alert(1)', 'b'], 'raw' => $raw]);
+
+        self::assertSame("<img src={$quote}a/x{$raw}/x{$raw}b/x{$raw}/{$quote}>", $page);
+    }
+
     /** @return iterable<string, array{0: string, 1: array<string, mixed>, 2: string}> template, context, expected */
     public static function urlsAfterWrittenText(): iterable
     {
         yield 'after a condition'     => ['<a href="{% if u %}/x/{% endif %}{{ v }}">', ['u' => true], '<a href="/x/item:5">'];
         yield 'after a nested one'    => ['<a href="{% if w %}{% if u %}/x/{% endif %}{% else %}/y/{% endif %}{{ v }}">', [], '<a href="/y/item:5">'];
         yield 'after a loop'          => ['<a href="{% for s in list %}/{{ s }}{% endfor %}/{{ v }}">', ['list' => ['a']], '<a href="/a/item:5">'];
+        yield 'raw output in a loop'  => ['<a href="{% for s in list %}/{!! s !!}{% endfor %}{{ v }}">', ['list' => ['a', 'b']], '<a href="/a/bitem:5">'];
+        yield 'in a URL or a comment' => ['{% if w %}<!-- {% endif %}<a href="{% for s in list %}/{{ s }}{% endfor %} {{ v }}">', ['list' => ['a']], '<a href="/a item:5">'];
+        yield 'in a URL or a text'    => ['{% if u %}<a href="{% endif %}{% for s in list %}/{{ s }}{% endfor %}{{ v }}', ['u' => true, 'list' => ['a']], '<a href="/aitem:5'];
         yield 'later item of a loop'  => ['<a href="{% for s in list %}{{ s }}/{% endfor %}">', ['list' => ['a', 'item:5']], '<a href="a/item:5/">'];
         yield 'written by loop.first' => ['<a href="{% for s in list %}{% if loop.first %}/{% endif %}{{ s }}{% endfor %}">', ['list' => ['a', 'item:5']], '<a href="/aitem:5">'];
         yield 'plain attribute'       => ['<a class="{% if u %}btn {% endif %}{{ v }}">', [], '<a class="item:5">'];
         yield 'after two nested ones' => ['<a href="{% if w %}{% if u %}/x/{% else %}/y/{% endif %}{% endif %}{{ v }}">', ['w' => true], '<a href="/y/item:5">'];
+        yield 'beside a nested one'   => ['<a href="{% if u %}/x/{% else %}{% if w %}{% endif %}{% endif %}{{ v }}">', ['u' => true], '<a href="/x/item:5">'];
+        yield 'second of two URLs'    => ['<a href="/x{% if u %}"><a href="{% endif %}{% if w %}/y/{% endif %}{{ v }}">', ['u' => true, 'w' => true], '<a href="/x"><a href="/y/item:5">'];
         yield 'spaces in a loop'      => ['<a href="{% for s in list %} {{ s }}/{% endfor %}">', ['list' => ['a', 'item:5']], '<a href=" a/ item:5/">'];
         yield 'without quotes'        => ['<a href={% if u %}/x/{% endif %}{{ v }}>', ['u' => true], '<a href=/x/item&#x3a;5>'];
+        yield 'after a capture'       => ['{% set s %}<a href="{% endset %}{!! s !!}{% if u %}/x/{% endif %}{{ v }}">', ['u' => true], '<a href="/x/item:5">'];
+        yield 'opened by a branch'    => ['{% if u %}<a href="/x/{% else %}<a href="{% endif %}{% if u %}{{ v }}">{% endif %}', ['u' => true], '<a href="/x/item:5">'];
+        yield 'around a macro'        => ['{% if u %}<a href="{% endif %}{% for s in list %}/{{ s }}{% endfor %}{% macro m() %}<a href="">{% endmacro %}{{ v }}">', ['u' => true, 'list' => ['a']], '<a href="/aitem:5">'];
     }
 
     /** @param array<string, mixed> $context */
@@ -236,9 +313,12 @@ final class EscapingTest extends EngineTestCase
     #[TestWith(['a --'])]
     public function aValueMayOrMayNotEndAComment(string $value): void
     {
-        $template = '<!-- {{ w }}> <a href="{{ v }}"> <p title="--> <a href="{{ v }}">';
+        $rest = '> <a href="{{ v }}"> <p title="--> <a href="{{ v }}">';
+        $page = "<!-- {$value}> <a href=\"\"> <p title=\"--> <a href=\"\">";
+        $data = ['v' => 'javascript:alert(1)', 'w' => $value, 'file' => 'part'];
 
-        self::assertSame("<!-- {$value}> <a href=\"\"> <p title=\"--> <a href=\"\">", $this->render($template, ['v' => 'javascript:alert(1)', 'w' => $value]));
+        self::assertSame($page, $this->render("<!-- {{ w }}{$rest}", $data));
+        self::assertSame($page, $this->render("<!-- {% include file %}{$rest}", $data, ['part' => $value]));
     }
 
     /** @return iterable<string, array{0: string, 1: string, 2: string, 3: string}> template, value, expected with the condition, without it */
@@ -303,6 +383,10 @@ final class EscapingTest extends EngineTestCase
         yield 'value without quotes'       => ['{% set s %}<p title={% endset %}{!! s !!}{{ v }}>', $more, '<p title=a&#x20;onmouseover&#x3d;alert&#x28;1&#x29;>'];
         yield 'text after a second capture' => ['{% set s %}<script>{% endset %}{% set e %}</script>{% endset %}{!! s !!}f(1);{!! e !!}{{ v }}', ')', '<script>f(1);</script>)'];
         yield 'script that is written later' => ['{% set e %}</script>{% endset %}<script>{% set s %}</script>{% endset %}f({{ v }});{!! s !!}', ')', '<script>f(")");</script>'];
+        yield 'next URL, after one that a branch opened'  => ['{% set s %}{% if v %}<a href="{% else %}<a href={% endif %}{% endset %}{!! s !!}/x"><a href={{ v }}>', $url, '<a href="/x"><a href=>'];
+        yield 'URL in the text of a branch'               => ['{% set s %}{% if v %}<a href="{% else %}<a href={% endif %}{% endset %}{!! s !!}/x <a href={{ v }}>', $url, '<a href="/x <a href=>'];
+        yield 'next URL, after the text of a branch'      => ['<a href="{% if v %}/x{% endif %}{% set s %}"></a><a href="{% endset %}{!! s !!}{{ v }}">', $url, '<a href="/x"></a><a href="">'];
+        yield 'URL under a condition that the capture changes' => ['{% if x %}<!-- {% endif %}{% set s %}<b title="{% set x = 1 %}{% endset %}{% if x %}<a href="{{ v }}">{% endif %}', $url, '<a href="">'];
     }
 
     #[Test]
@@ -455,6 +539,7 @@ final class EscapingTest extends EngineTestCase
         yield 'handler or attribute'   => ['<p {% if x %}data-{% endif %}onclick="f({{ v }})">'];
         yield 'handler or style'       => ['<p {% if x %}onclick{% else %}style{% endif %}="{{ v }}">'];
         yield 'handler or name in a tag' => ['<a{% if x %}{% else %} {% endif %}onclick="f({{ v }})">'];
+        yield 'handler or value without quotes' => ['<a{% for i in [x] %} class={{ i }}{% endfor %}onclick="f({{ v }})">'];
         yield 'script or name in a tag' => ['{% if x %}<script>{% else %}<p {% endif %}{{ v }}'];
         yield 'variable set in between' => ["{% if x %}<style>{% endif %}\n{% set x = 1 %}{% if x %}</style>{% endif %}{{ v }}"];
         yield 'variable set by a loop' => ['{% if x %}<style>{% endif %}{% for x in [1] %}{% if x %}</style>{% endif %}{{ v }}{% endfor %}'];
@@ -566,6 +651,7 @@ final class EscapingTest extends EngineTestCase
         yield 'document'                    => ['<iframe srcdoc={{ c }} title="{{ t }}">', '<iframe srcdoc="" title="b d=e">', '<iframe srcdoc=x title="b d=e">'];
         yield 'handler after it'            => ['<a class={{ c }} onclick="f({{ t }})">', '<a class="" onclick="f(&quot;b d=e&quot;)">', '<a class=x onclick="f(&quot;b d=e&quot;)">'];
         yield 'handler after a condition'   => ['<a class={% if c %}{{ c }}{% endif %} onclick="f({{ t }})">', '<a class="" onclick="f(&quot;b d=e&quot;)">', '<a class=x onclick="f(&quot;b d=e&quot;)">'];
+        yield 'handler after an empty capture' => ['{% if t %}<a class={% set a %}{% endset %}{{ c }} onclick="f({{ t }})">{% endif %}', '<a class="" onclick="f(&quot;b d=e&quot;)">', '<a class=x onclick="f(&quot;b d=e&quot;)">'];
         yield 'condition with text'         => ['<a class={% if c %}y{% endif %} title="{{ t }}">', '<a class="" title="b d=e">', '<a class=y title="b d=e">'];
         yield 'empty branch'                => ['<a class={% if c %}{% else %}y{% endif %} title="{{ t }}">', '<a class=y title="b d=e">', '<a class="" title="b d=e">'];
         yield 'space in a branch'           => ['<a class={{ c }}{% if c %} title="{{ t }}"{% else %} id="{{ t }}"{% endif %} lang="{{ t }}">', '<a class="" id="b d=e" lang="b d=e">', '<a class=x title="b d=e" lang="b d=e">'];

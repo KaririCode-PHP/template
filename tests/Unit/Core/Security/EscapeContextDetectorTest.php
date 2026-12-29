@@ -644,6 +644,17 @@ final class EscapeContextDetectorTest extends TestCase
     }
 
     #[Test]
+    public function aUrlIsBeingWrittenWhereOneOfThePartsOpenedIt(): void
+    {
+        $before = new EscapeContextDetector();
+
+        self::assertFalse($before->isInUrl());
+        self::assertFalse(self::afterOneOf($before, ['<a href="/x">', '<p title="'])?->isInUrl());
+        self::assertTrue(self::afterOneOf($before, ['<a href="/x', '<p title="'])?->isInUrl());
+        self::assertTrue(self::afterOneOf($before, ['<a href=', '<a href="/x'])?->isInUrl());
+    }
+
+    #[Test]
     public function placesThatAreTheSameCountOnce(): void
     {
         $names  = array_map(static fn(int $number): string => "<a{$number}", range(1, 65));
