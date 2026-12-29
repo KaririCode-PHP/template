@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\Template\Core\Extension;
 
 use KaririCode\Template\Contract\Extension;
+use KaririCode\Template\Core\Renderer\TraversedItems;
 use KaririCode\Template\Core\Security\EscaperService;
 use KaririCode\Template\Enum\EscapeStrategy;
 use KaririCode\Template\ValueObject\SafeString;
@@ -183,8 +184,8 @@ final class CoreExtension implements Extension
                 $v === null      => 0,
                 default          => mb_strlen(self::str($v)),
             },
-            'first'   => static fn(mixed $v): mixed => is_string($v) ? mb_substr($v, 0, 1) : (self::arr($v)[array_key_first(self::arr($v)) ?? 0] ?? null),
-            'last'    => static fn(mixed $v): mixed => is_string($v) ? mb_substr($v, -1) : (self::arr($v)[array_key_last(self::arr($v)) ?? 0] ?? null),
+            'first'   => static fn(mixed $v): mixed => is_string($v) ? mb_substr($v, 0, 1) : self::first($v),
+            'last'    => static fn(mixed $v): mixed => is_string($v) ? mb_substr($v, -1) : (($items = self::arr($v)) === [] ? null : $items[array_key_last($items)]),
             'keys'    => static fn(mixed $v): array => array_keys(self::arr($v)),
             'values'  => static fn(mixed $v): array => array_values(self::arr($v)),
         ];
@@ -274,12 +275,23 @@ final class CoreExtension implements Extension
         };
     }
 
+    /** The first item, or null. A generator is read no further, so a loop after it still gets every item. */
+    private static function first(mixed $value): mixed
+    {
+        /** @var mixed $item Psalm reports MixedAssignment for any mixed value, even one returned next (E-077) */
+        foreach (is_iterable($value) ? $value : self::arr($value) as $item) {
+            return $item;
+        }
+
+        return null;
+    }
+
     /** @return array<array-key, mixed> */
     private static function arr(mixed $value): array
     {
         return match (true) {
             is_array($value)                => $value,
-            $value instanceof \Traversable => iterator_to_array($value),
+            $value instanceof \Traversable => TraversedItems::of($value)->asArray(),
             $value === null                 => [],
             default                         => [$value],
         };

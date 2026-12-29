@@ -543,6 +543,7 @@ exit((new CompileCommand($engine->compiler, $engine->loader))->run(['--verbose' 
 - **The sandbox bounds neither CPU nor memory**, and its output is markup that you should not trust ([Sandbox mode](#sandbox-mode), [SECURITY.md](SECURITY.md)).
 - `stream()` renders everything first, so it saves no memory; it also sends no `TemplateRendered` event and writes no log record.
 - `extends` takes a literal name, and the seven formats are a closed set ([SPEC-001](docs/spec/SPEC-001-template-engine.md)).
+- A generator can be read once. `first` takes only its first item; a loop, or any other filter that needs the items, reads all of them, and the next reading fails the render (`TM_7020`). `length` gives 0 for a generator, and for any iterator that is not `Countable`, because counting would leave nothing for the loop after it. Pass an array when a template needs the items more than once.
 - `CompileCommand` finds nothing in a loader that does not implement `TemplateCatalog`: it reports 0 templates and returns 0. Check the count when the loader is your own.
 - E-mail output is plain HTML: no CSS inlining ([ADR-004](docs/adr/ADR-004-multi-format.md)).
 - Nesting stops at 256 levels, or compilation fails with `TM_7014`. In one expression, each operator, bracket and filter counts, so a chain such as `a ~ b ~ c` holds at most 256 operators; items of a list and arguments of a call count separately. Around content, each block, element with a `t:*` directive and component counts; plain HTML elements do not.

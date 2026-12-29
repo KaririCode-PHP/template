@@ -25,6 +25,7 @@ use KaririCode\Template\Core\Expression\ExpressionCompiler;
 use KaririCode\Template\Core\Expression\NestingLimit;
 use KaririCode\Template\Core\Extension\ExtensionRegistry;
 use KaririCode\Template\Core\Lexer\TemplateLexer;
+use KaririCode\Template\Core\Renderer\TraversedItems;
 use KaririCode\Template\Enum\EscapeStrategy;
 use KaririCode\Template\Exception\CompilationException;
 use KaririCode\Template\Exception\SyntaxException;
@@ -591,7 +592,7 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
         $this->line("{$sequence} = " . $this->expressions->compile($collection, $line) . ';');
         $this->line(
             "{$sequence} = is_array({$sequence}) ? {$sequence} : ({$sequence} instanceof \\Traversable"
-            . " ? iterator_to_array({$sequence}) : []);",
+            . ' ? \\' . TraversedItems::class . "::of({$sequence}) : []);",
         );
         $this->line("{$length} = count({$sequence});");
         $this->line("{$index} = 0;");

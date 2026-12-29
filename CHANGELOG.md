@@ -89,6 +89,9 @@ All notable changes to this package are documented here. Format based on
   a variable whose name is a number under its name; they gave it another number.
 - A number such as `08` or `0129` fails to compile (7014). It failed at the first render (7020), and
   `CompileCommand` did not report it. A number that starts with 0 is octal, as in PHP: `010` prints `8`.
+- A loop, and a filter such as `join`, gets every item of a generator that gives a key twice, as
+  `yield from` often does; the earlier items with that key were lost. In a loop a key may also be an
+  object. `first` and `last` work on a generator; they failed the render (7020).
 
 ### Added
 

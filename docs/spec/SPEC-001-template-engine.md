@@ -29,6 +29,7 @@ Expression/      ExpressionLexer · ExpressionCompiler (closed language → PHP)
 AST/             Node + 17 node types · AbstractAstVisitor · AbstractAstTransformer
 Compiler/        TemplateCompiler · 4 optimizers · 4 code generators
 Renderer/        TemplateRuntime · CompiledFiles · CompiledDirectory · Sync · Stream · Sandbox · MemberAccess
+                 TraversedItems
 Security/        EscapeContextDetector · HtmlTokenizer · JavaScriptScanner · EscaperService · DefaultSecurityPolicy
 Integration/     LifecycleEvents (PSR-14) · RenderLog (PSR-3)
 Event/           TemplateCompilationStarted · TemplateCompiled · TemplateRenderStarted · TemplateRendered
@@ -118,7 +119,9 @@ Compiled code runs in a closure whose only variables are `$__ctx` (context over 
 `$__globals`, `$__filters`, `$__fns`, `$__components`, `$__includer`, `$__access`.
 `$__access` resolves arrays, `ArrayAccess`, properties, and — outside the sandbox —
 Twig-style getters (`name()`, `getName()`, `isName()`, `hasName()`). Loops save and restore
-`$__ctx`; macros start from `$__globals`; `only` includes start from `$__globals`.
+`$__ctx`; macros start from `$__globals`; `only` includes start from `$__globals`. A loop reads an
+iterator to its end before its first item, and gives every item with its own key, also a key that is
+repeated or that no array can hold (`TraversedItems`).
 
 ## 5. Type Taxonomy (Spec V4.3.3 §5, §11)
 
@@ -282,7 +285,7 @@ The tools come from `devkit.php` through KaririCode Devkit (ADR-010).
 | `Core/Lexer/` | 8 | Delimiter, DirectiveReader, Tag, TagAttribute, TagReader, TemplateLexer, Token, TokenType |
 | `Core/Loader/` | 4 | ArrayLoader, CachedLoader, ChainLoader, FileLoader |
 | `Core/Parser/` | 1 | TemplateParser |
-| `Core/Renderer/` | 7 | CompiledDirectory, CompiledFiles, MemberAccess, SandboxRenderer, StreamRenderer, SyncRenderer, TemplateRuntime |
+| `Core/Renderer/` | 8 | CompiledDirectory, CompiledFiles, MemberAccess, SandboxRenderer, StreamRenderer, SyncRenderer, TemplateRuntime, TraversedItems |
 | `Core/Security/` | 5 | DefaultSecurityPolicy, EscapeContextDetector, EscaperService, HtmlTokenizer, JavaScriptScanner |
 | `Enum/` | 6 | CacheStrategy, EscapeStrategy, FormatType, HtmlContext, NodeKind, RenderMode |
 | `Event/` | 4 | TemplateCompilationStarted, TemplateCompiled, TemplateRenderStarted, TemplateRendered |
@@ -291,7 +294,7 @@ The tools come from `devkit.php` through KaririCode Devkit (ADR-010).
 | `Provider/` | 1 | TemplateServiceProvider |
 | `ValueObject/` | 6 | CompilationResult, RenderResult, SafeString, SourcePosition, TemplateName, TemplateSource |
 
-Total: **112 source files**. Generated from the source tree on 2026-12-28.
+Total: **113 source files**. Generated from the source tree on 2026-12-28.
 
 ## 14. Metrics
 
