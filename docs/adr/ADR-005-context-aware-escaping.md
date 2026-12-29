@@ -151,6 +151,8 @@ Rules:
   (`<{{ tag }}>`), or the name of an attribute or its end (`<div {{ attr }}="…">`), the
   values in that tag, or of that attribute, get the escaping of text or of a plain
   attribute, which is enough for a plain value between quotes, and no scheme check.
+- A CDATA section ends at the first `>`, as HTML reads it. In `<svg>` and `<math>` a browser
+  reads one up to `]]>`: write no tags in it there.
 - The body of a loop is read once, from the place where the loop starts. When it ends at
   another place, the outputs in it and after it are escaped as if the loop had one round at
   most. Close in the body of a loop what it opens.
