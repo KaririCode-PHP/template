@@ -151,6 +151,9 @@ final class DirectiveElementTest extends EngineTestCase
         yield 'content, after another'                     => ['<a href="c">d</a><a t:if="on" href=/{{ n }}/>b</a>.', '<a href="c">d</a>.', '<a href="c">d</a><a href=/1/>b</a>.'];
         yield 'content, after an empty one'                => ['<g id={{ n }}/><g><g t:if="on" id=/{{ n }}/>a</g></g>.', '<g id=1/><g></g>.', '<g id=1/><g><g id=/1/>a</g></g>.'];
         yield 'content, after a directive and an empty one' => ['<g t:if="on">b</g><g id={{ n }}/><g><g t:if="on" id=/{{ n }}/>a</g></g>.', '<g id=1/><g></g>.', '<g>b</g><g id=1/><g><g id=/1/>a</g></g>.'];
+        yield 'content, after an empty one with a title'   => ['<g title={{ n }}/><g t:if="on" id=/{{ n }}/>a</g>.', '<g title=1/>.', '<g title=1/><g id=/1/>a</g>.'];
+        yield 'content, after an empty one in an element'  => ['<g><g id={{ n }}/><g t:if="on" id=/{{ n }}/>a</g></g>.', '<g><g id=1/></g>.', '<g><g id=1/><g id=/1/>a</g></g>.'];
+        yield 'content, after a directive and those two'   => ['<g t:if="on">b</g><g><g id={{ n }}/><g t:if="on" id=/{{ n }}/>a</g></g>.', '<g><g id=1/></g>.', '<g>b</g><g><g id=1/><g id=/1/>a</g></g>.'];
         yield 'content, beside another element'            => ['<b t:if="on" id=/{{ n }}/>a</b><i t:if="on" id=/{{ n }}/>c</i>.', '.', '<b id=/1/>a</b><i id=/1/>c</i>.'];
         yield 'content, before one without an end'         => ['<p t:if="on" id=/{{ n }}/>a</p><p>b', '<p>b', '<p id=/1/>a</p><p>b'];
         yield 'content, in a comment'                      => ['<!--<a t:if="on" href=/{{ n }}/>b</a>-->', '<!---->', '<!--<a href=/1/>b</a>-->'];
