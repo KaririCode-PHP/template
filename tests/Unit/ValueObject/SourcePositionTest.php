@@ -54,6 +54,15 @@ final class SourcePositionTest extends TestCase
     }
 
     #[Test]
+    public function aLongLineOfAccentedLettersIsCutAroundTheSamePlace(): void
+    {
+        $line = str_repeat('á', 100) . 'X' . str_repeat('ü', 100);
+
+        self::assertSame(str_repeat('á', 39) . 'X' . str_repeat('ü', 40) . '…', SourcePosition::fromOffset("é\n{$line}", 203)->excerpt);
+        self::assertSame(str_repeat('á', 44) . '…', SourcePosition::fromOffset(str_repeat('á', 130), 250)->excerpt);
+    }
+
+    #[Test]
     public function aPositionWithoutAFileNamesTheTemplateMark(): void
     {
         self::assertSame('<template>:1:2', (string) SourcePosition::fromOffset('ab', 1));

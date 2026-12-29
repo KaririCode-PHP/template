@@ -55,7 +55,8 @@ final readonly class SourcePosition
     ) {}
 
     /**
-     * Compute position from a raw character offset within a source string.
+     * Compute position from a byte offset within a source string. The column counts bytes too; the
+     * excerpt of a long line is cut between characters.
      *
      * @param string $source  Full template source content
      * @param int    $offset  Byte offset of the error position
@@ -72,8 +73,9 @@ final readonly class SourcePosition
         // Extract surrounding line for excerpt
         $lines   = explode("\n", $source);
         $lineStr = $lines[$line - 1] ?? '';
-        $excerpt = mb_strlen($lineStr) > 120
-            ? mb_substr($lineStr, max(0, $column - 40), 80) . '…'
+        $index   = mb_strlen(substr($lineStr, 0, $column - 1), 'UTF-8');
+        $excerpt = mb_strlen($lineStr, 'UTF-8') > 120
+            ? mb_substr($lineStr, max(0, $index - 39), 80, 'UTF-8') . '…'
             : $lineStr;
 
         return new self(file: $file, line: $line, column: $column, excerpt: $excerpt);
