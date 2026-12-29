@@ -77,7 +77,9 @@ which of two readings the author meant; it can only go on, or stop.
   without quotes, as in `cx={{ x }}/>`. There a browser takes the `/` for a part
   of the value. The lexer does so too when more closing tags with the name of
   the element follow than the elements around it need, because then it has
-  content: `<a t:if="user" href=/u/{{ id }}/>name</a>`.
+  content: `<a t:if="user" href=/u/{{ id }}/>name</a>`. Closing tags cannot tell
+  which tag is meant where a template uses one name in both ways; quotes around
+  the value can.
 - What the lexer does not read as a directive, the code generator refuses when
   it stands where an attribute name starts. It follows the page through
   blocks, inlined partials, parents and every way through the conditions, so it
