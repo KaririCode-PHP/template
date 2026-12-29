@@ -158,10 +158,10 @@ final class HtmlTokenizer
         $this->javaScript->valueEmitted();
     }
 
-    /** An output was written right after `<`, or after `</` when $closing: a tag has started, with a name that nobody knows. */
-    public function nameEmitted(bool $closing): void
+    /** An output was written right after `<` or `</`: a tag has started, with a name that nobody knows. */
+    public function nameEmitted(): void
     {
-        $this->openTag($closing);
+        $this->openTag(closing: false);
         $this->tag = '?';
     }
 
@@ -259,14 +259,13 @@ final class HtmlTokenizer
         $type = $this->scriptType === null ? 'unknown' : "={$this->scriptType}";
 
         return "{$this->state} {$this->textElement} " . ($this->isTagOfOutput() ? '? ' : '') . match ($this->state) {
-            'text', 'style'                 => '',
             'tagName'                       => ($this->closing ? '/' : '') . $this->tag,
             'tag'                           => "{$this->element()} {$type}",
             'name', 'afterName'             => "{$this->element()} " . strtolower($this->attribute) . " {$type}",
             'beforeValue', 'optionalValue',
             'value', 'unquoted'             => $this->valuePlace() . "{$this->element()} {$type}",
             'script'                        => $this->escaped . $this->scriptPlace(),
-            default                         => '',
+            default                         => '', // a text, a style sheet or a comment
         };
     }
 

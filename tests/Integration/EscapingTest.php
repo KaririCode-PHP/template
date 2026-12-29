@@ -193,6 +193,7 @@ final class EscapingTest extends EngineTestCase
         yield 'URL after such an attribute'        => ['<b {{ e }} = "1 > 2" href="{{ v }}">', $url, '<b a = "1 > 2" href="">'];
         yield 'output right before a name'         => ['<b {{ w }}href="{{ v }}">', $url, '<b href="">'];
         yield 'output after a less-than sign'      => ['1 <{{ n }} <a title="{{ v }}">, <{{ n }}> {{ v }}', '"', '1 <2 <a title="&quot;">, <2> &quot;'];
+        yield 'output in the name of an element'   => ['<h{{ n }} title="{{ v }}<script>{{ v }}">', '"', '<h2 title="&quot;<script>&quot;">'];
     }
 
     #[Test]
@@ -392,6 +393,10 @@ final class EscapingTest extends EngineTestCase
         yield 'value of t:foreach, after it'    => ['<p t:foreach="[1] as x">{% if x %}<style>{% endif %}</p>{% if x %}</{% endif %}{% if x %}style>{% endif %}{{ v }}'];
         yield 'script or a tag that an output names' => ['1 <{{ v }}<script>{{ v }}'];
         yield 'script or a value in such a tag' => ['1 <{{ v }} b="<script>{{ v }}'];
+        yield 'script or a later part of such a value' => ['1 <{{ v }} b="{{ v }}<script>{{ v }}'];
+        yield 'script or text after a value without quotes' => ['1 <{{ v }} b=c{{ v }}<script>{{ v }}'];
+        yield 'script or text after such a value that may be empty' => ['1 <{{ v }} b={{ v }}<script>{{ v }}'];
+        yield 'script or text after a comment in place of a value' => ['1 <{{ v }} b={# c #}<script>{{ v }}'];
         yield 'script or such a tag of one branch' => ['{% if x %}<p {% else %}<{{ v }} {% endif %}<script>{{ v }}'];
     }
 
@@ -405,7 +410,7 @@ final class EscapingTest extends EngineTestCase
             self::fail("Compiled: {$template}");
         } catch (CompilationException $exception) {
             self::assertSame(TmCode::UnsafeOutputPosition, $exception->errorCode);
-            self::assertStringContainsString('Output whose place in the markup depends on a condition', $exception->getMessage());
+            self::assertStringContainsString('Output whose place in the markup depends on a condition or on another output', $exception->getMessage());
             self::assertSame(1 + substr_count((string) strstr($template, '{{', true), "\n"), $exception->position?->line);
         }
 
