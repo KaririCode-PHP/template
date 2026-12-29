@@ -134,20 +134,19 @@ final class HtmlTokenizer
 
     /**
      * An output was written here. It may print nothing, so it does not end the start of a value. In a tag it
-     * writes a name, or a part of one, which is then none that this class knows.
+     * writes attributes, or a part of a name, which is then none that this class knows. The name of the element
+     * stays the one that the template shows: in `<script{{ attributes }}>` the output writes no more of it.
      */
     public function valueEmitted(): void
     {
-        if ($this->state === 'tagName') {
-            $this->tag = rtrim($this->tag, '?') . '?'; // the rest of the name says nothing more
-        } elseif ($this->state === 'tag') {
+        if ($this->state === 'tagName' || $this->state === 'tag') {
             $this->attribute = '?';
         }
 
         $this->state = match ($this->state) {
             'beforeValue'             => 'optionalValue',
             'commentStart', 'comment' => 'commentValue',
-            'tag'                     => 'afterName',
+            'tagName', 'tag'          => 'afterName',
             default                   => $this->state,
         };
 

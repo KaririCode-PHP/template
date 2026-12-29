@@ -67,11 +67,12 @@ Rules:
   start of one: a tag begins there, and its attributes are read as in any other. When the
   output prints a number instead, as in `a <{{ b }}`, no tag begins. The escaping of each
   place in a tag is safe in text too, so that matters only from the next `<` on, which may
-  open an element there; from it on both ways are followed. Between two attributes an output
-  writes the name of one, so a `=` after it starts a value. When the output prints nothing, the
-  `=` starts a name and the quotes hold no value. An escaping for that case would write a
-  reference for every space in the common `{{ name }}="{{ value }}"`, so the README asks for a
-  condition around it instead.
+  open an element there; from it on both ways are followed. Right after the name of an element
+  an output writes attributes, as in `<script{{ attributes }}>`, so the element stays the one
+  that the template shows. Between two attributes it writes the name of one, so a `=` after it
+  starts a value. When the output prints nothing, the `=` starts a name and the quotes hold no
+  value. An escaping for that case would write a reference for every space in the common
+  `{{ name }}="{{ value }}"`, so the README asks for a condition around it instead.
 - **An array has no text.** It prints nothing, except in a script or an event handler, where it
   is a literal; `escapeForContext()` always did so. PHP prints the word `Array` and reports a
   warning. Joining the items instead could show fields that no template asked for.
@@ -103,6 +104,12 @@ Rules:
   the same when they compile to the same PHP, no variable in them gets a value in between,
   and they call no function, macro or method, because such a call may answer differently the
   next time. A filter has to give the same result for the same value.
+- **What a capture leaves open counts as open.** The content of a `{% set %}` block is read from
+  the place where the block stands. When it leaves the markup at another place, as `<script>` or
+  an open quote does, the outputs after the block get an escaping that is safe with the content
+  written there and without it. Of two that are safe, they take the one without it. Where none is
+  safe, compilation fails with `TM_7070`, and an include, a component or a slot fails with
+  `TM_7071`. A later block takes the place of an earlier one.
 - **A value without quotes is never left empty before a space.** After `class=` a browser skips
   the space and takes what follows for the value: the next attribute, whose words then count as
   attributes. An output, a condition, a loop, a block or a partial may write nothing there. So
@@ -127,6 +134,9 @@ Rules:
   attribute value that escaping protects nothing, so there they fail compilation with
   `TM_7071`. Static includes are inlined and follow the context. Macro bodies and slot
   bodies are compiled from text and the surrounding markup continues where it was.
+- **`MarkupPlace` stays internal.** `AbstractCodeGenerator`, which is `@api`, takes it as an
+  optional second argument, because the generators for HTML and XML share it. A generator of
+  another package leaves it out (Specification §32.3, *Signatures*).
 - **`SafeString`** (returned by `raw`, `e`, `nl2br`, `markdown`, macros, `{% set %}`
   captures) bypasses escaping **only** in text context; attribute, script, style and URL
   contexts still escape it.

@@ -209,6 +209,8 @@ final class JavaScriptScannerTest extends TestCase
         yield 'same string, other text'    => ['f(); "a', "let b = 'c'; \"d", null];
         yield 'same class of a character'  => ['/[a', '/b[c', null];
         yield 'space after the same word'  => ["(a \t", '[a  ', null];
+        yield 'two words'                  => ['f(abc', '[x1y', null];
+        yield 'two numbers'                => ['a = 1', '(42', null];
         yield 'code or a string'           => ['(', '("', ''];
         yield 'one string or the other'    => ["'", '"', '"'];
         yield 'escaped or not'             => ['"\\', '"', '"'];
@@ -216,6 +218,7 @@ final class JavaScriptScannerTest extends TestCase
         yield 'part of a keyword or not'   => ['re', 'xre', 'turn /"/ + "'];
         yield 'property or keyword'        => ['.in', ';in', ' /"/ + "'];
         yield 'number or property'         => ['1.', 'a.', '/"'];
+        yield 'digit or letter at the end' => ['a1', 'ab', './"'];
         yield 'one sign or two'            => ['a +', 'a ++', '/"/ + "'];
         yield 'brace of a block or a part' => ['`${', '`${{', '}'];
         yield 'a part, or code'            => ['`${', '{', '}'];

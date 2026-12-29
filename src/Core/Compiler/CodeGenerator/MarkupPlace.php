@@ -13,7 +13,8 @@ use KaririCode\Template\Core\Security\EscapeContextDetector;
  * one. So each is read from the place where the construct stands, and after it
  * the markup goes on from wherever one of them ended. The content of a capture is
  * read from there too, but it is not written there, so the markup goes on as if
- * it were not in the template.
+ * it were not in the template. An output may write it next, so where it leaves the
+ * markup at another place, the markup goes on from there as well.
  *
  * Preconditions: each method that opens or enters is followed by the one that
  * closes or leaves.

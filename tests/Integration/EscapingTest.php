@@ -204,6 +204,31 @@ final class EscapingTest extends EngineTestCase
         self::assertSame($expected, $this->render($template, ['v' => $value, 'w' => '', 'e' => 'a', 'n' => 2]));
     }
 
+    /** @return iterable<string, array{0: string, 1: string, 2: string}> template, value, expected */
+    public static function markupAfterPrintedAttributes(): iterable
+    {
+        $url = 'javascript:alert(1)';
+
+        yield 'text of a script'             => ['<script{!! a !!}>f({{ v }});</script>', ')', '<script b="c" >f(")");</script>'];
+        yield 'text of a style'              => ['<style{!! a !!}>p { color: {{ v }}; }</style>', 'a;b', '<style b="c" >p { color: a\\00003Bb; }</style>'];
+        yield 'URL'                          => ['<a{!! a !!}href="{{ v }}">', $url, '<a b="c" href="">'];
+        yield 'URL without quotes'           => ['<a{!! a !!}href={{ v }} id="d">', $url, '<a b="c" href="" id="d">'];
+        yield 'handler'                      => ['<a{!! a !!}onclick="f({{ v }})">', ')', '<a b="c" onclick="f(&quot;)&quot;)">'];
+        yield 'style'                        => ['<p{!! a !!}style="{{ v }}">', 'a;b', '<p b="c" style="a\\00003Bb">'];
+        yield 'value without quotes'         => ['<p{!! a !!}title={{ v }}>', 'a onmouseover=alert(1)', '<p b="c" title=a&#x20;onmouseover&#x3d;alert&#x28;1&#x29;>'];
+        yield 'two outputs'                  => ['<a{{ w }}{!! a !!}href="{{ v }}">', $url, '<a b="c" href="">'];
+        yield 'element that an output names' => ['<{{ e }}{!! a !!}href="{{ v }}">', $url, '<a b="c" href="">'];
+    }
+
+    /** An output right after the name of an element writes attributes. The element stays the one that the template shows. */
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('markupAfterPrintedAttributes')]
+    public function anOutputRightAfterTheNameOfAnElementWritesAttributes(string $template, string $value, string $expected): void
+    {
+        self::assertSame($expected, $this->render($template, ['v' => $value, 'a' => ' b="c" ', 'w' => '', 'e' => 'a']));
+    }
+
     #[Test]
     #[Group('fail-closed')]
     #[TestWith([''])]
@@ -259,6 +284,34 @@ final class EscapingTest extends EngineTestCase
             self::assertSame($expected, $this->render($template, $data));
             self::assertSame($expected, $this->engine(['main' => $template], options: new EngineOptions(optimize: false))->render('main', $data)->output);
         }
+    }
+
+    /** @return iterable<string, array{0: string, 1: string, 2: string}> template, value, expected */
+    public static function markupThatACaptureLeavesOpen(): iterable
+    {
+        $url  = 'javascript:alert(1)';
+        $more = 'a onmouseover=alert(1)';
+
+        yield 'script'                     => ['{% set s %}<script>{% endset %}{!! s !!}f({{ v }});</script>{{ v }}', ')', '<script>f(")");</script>)'];
+        yield 'script, not written raw'    => ['{% set s %}<script>{% endset %}{{ s|raw }}f({{ v }});</script>{{ v }}', ')', '"\\u003Cscript\\u003E"f(")");</script>)'];
+        yield 'handler'                    => ['{% set s %}<a onclick="f({% endset %}{!! s !!}{{ v }})">', ')', '<a onclick="f(&quot;)&quot;)">'];
+        yield 'style'                      => ['{% set s %}<p style="{% endset %}{!! s !!}{{ v }}">', 'a;b', '<p style="a\\00003Bb">'];
+        yield 'URL'                        => ['{% set s %}<a href="{% endset %}{!! s !!}{{ v }}">', $url, '<a href="">'];
+        yield 'URL in a branch'            => ['{% set s %}<a href="{% endset %}{% if v %}{!! s !!}{{ v }}">{% endif %}', $url, '<a href="">'];
+        yield 'URL in a loop'              => ['{% set s %}<a href="{% endset %}{% for i in [1, 2] %}{!! s !!}{{ v }}">{% endfor %}', $url, '<a href=""><a href="">'];
+        yield 'URL, joined to a text'      => ["{% set s %}<a href=\"{% endset %}{!! '<b>' ~ s !!}{{ v }}\">", $url, '<b><a href="">'];
+        yield 'value without quotes'       => ['{% set s %}<p title={% endset %}{!! s !!}{{ v }}>', $more, '<p title=a&#x20;onmouseover&#x3d;alert&#x28;1&#x29;>'];
+        yield 'text after a second capture' => ['{% set s %}<script>{% endset %}{% set e %}</script>{% endset %}{!! s !!}f(1);{!! e !!}{{ v }}', ')', '<script>f(1);</script>)'];
+        yield 'script that is written later' => ['{% set e %}</script>{% endset %}<script>{% set s %}</script>{% endset %}f({{ v }});{!! s !!}', ')', '<script>f(")");</script>'];
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('markupThatACaptureLeavesOpen')]
+    public function anOutputIsSafeAfterACaptureThatLeavesTheMarkupOpen(string $template, string $value, string $expected): void
+    {
+        self::assertSame($expected, $this->render($template, ['v' => $value]));
+        self::assertSame($expected, $this->engine(['main' => $template], options: new EngineOptions(optimize: false))->render('main', ['v' => $value])->output);
     }
 
     /** @return iterable<string, array{0: string, 1: string, 2: string}> template, expected with the condition, without it */
@@ -431,6 +484,19 @@ final class EscapingTest extends EngineTestCase
 
         self::assertSame("<p>\n<a href=\"\">", $this->render($template(6), ['v' => 'javascript:alert(1)']));
         $this->assertThatThePlacesAreTooMany($template(7));
+    }
+
+    /** Each branch ends after another number or word, and all that follows reads alike after any of them. */
+    #[Test]
+    public function manyBranchesMayEndInDifferentWordsOfAScript(): void
+    {
+        $branches = '{% if v == 0 %}a = 0' . implode('', array_map(
+            static fn(int $number): string => "{% elseif v == {$number} %}a = " . ($number % 2 === 0 ? $number : 'f' . str_repeat('x', $number)),
+            range(1, 100),
+        )) . '{% endif %}';
+
+        self::assertSame('<script>a = 42; b = 42;</script>', $this->render("<script>{$branches}; b = {{ v }};</script>", ['v' => 42]));
+        self::assertSame('<a onclick="a = fxxx; b = 3;">', $this->render("<a onclick=\"{$branches}; b = {{ v }};\">", ['v' => 3]));
     }
 
     /** Each output may name an element, and each of these would be in another part of the handler. */
@@ -607,6 +673,7 @@ final class EscapingTest extends EngineTestCase
         yield 'opened in each branch' => ['<script>let s = {% if u %}"a{% else %}"b{% endif %}{{ v }}";</script>', 'string'];
         yield 'type in a branch'      => ['<script{% if u %} type="text/template"{% endif %}>let s = "{{ v }}";</script>', 'string'];
         yield 'after an odd comment'  => ['<!--><script>let s = "{{ v }}";</script>', 'string'];
+        yield 'printed attributes'    => ['<script{!! u !!}>let s = "{{ v }}";</script>', 'string'];
         yield 'in an escaped script'  => ["<script><!-- <script></script>\n'{{ v }}'</script>", 'string'];
         yield 'mark over a comment'   => ['<script>/* it\'s *{# c #}/ let s = "{{ v }}";</script>', 'string'];
         yield 'element of an output'  => ["<{{ v }} onclick=\"go('{{ v }}')\">", 'string'];

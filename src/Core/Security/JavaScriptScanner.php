@@ -367,7 +367,14 @@ final class JavaScriptScanner
     /** The part of the tail that regexMayStart() can look at, now or after more characters. */
     private function lastToken(): string
     {
-        return preg_match('/(?:[\w$.\x80-\xff]++|[+]++|-++|.)? ?\z/s', $this->tail, $m) === 1 ? $m[0] : $this->tail;
+        if (preg_match('/([\w$.\x80-\xff]++) ?\z/', $this->tail, $m) !== 1) {
+            return preg_match('/(?:[+]++|-++|.)? ?\z/s', $this->tail, $m) === 1 ? $m[0] : $this->tail;
+        }
+
+        $mayBeKeyword = array_any(self::REGEX_KEYWORDS, static fn(string $keyword): bool => str_starts_with($keyword, $m[1]));
+
+        // Every other word or number reads alike, except for a digit at its end: the point after one is part of a number.
+        return $mayBeKeyword ? $m[0] : (string) preg_replace(['/\A.*?(\d?\.? ?)\z/s', '/\d/'], ['x$1', '0'], $m[0]);
     }
 
     /** Whether a `/` here starts a regular expression rather than a division (Go html/template, nextJSCtx). */

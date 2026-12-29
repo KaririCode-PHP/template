@@ -111,7 +111,8 @@ final class EscapeContextDetector
 
     /**
      * The context whose escaping is safe at every place where the render may be: $preferred when it is one of them
-     * and safe at all, or else that of text or of an attribute, where a value reads the same. Null when none is safe.
+     * and safe at all, or else that of text or of an attribute, where a value reads the same, or else that of a place
+     * which a capture leaves open. Null when none is safe.
      */
     public function commonContext(?HtmlContext $preferred = null): ?HtmlContext
     {
@@ -121,9 +122,15 @@ final class EscapeContextDetector
             return $places[0];
         }
 
-        $plain = [HtmlContext::Text, HtmlContext::Attribute, HtmlContext::AttrUnquoted, HtmlContext::Url, HtmlContext::UrlUnquoted];
+        $contexts = [HtmlContext::Text, HtmlContext::Attribute, HtmlContext::AttrUnquoted, HtmlContext::Url, HtmlContext::UrlUnquoted];
 
-        foreach (in_array($preferred, $places, true) ? [$preferred, ...$plain] : $plain as $context) {
+        foreach ($this->ways as $way) {
+            if ($way->isCaptured) {
+                $contexts[] = $way->markup->context();
+            }
+        }
+
+        foreach (in_array($preferred, $places, true) ? [$preferred, ...$contexts] : $contexts as $context) {
             if (EscaperService::isSafeAt($context, ...$places)) {
                 return $context;
             }
@@ -154,7 +161,7 @@ final class EscapeContextDetector
         $starts  = $this->urlStarts();
         $isStart = in_array(true, $starts, true);
 
-        return $isStart && in_array(false, $starts, true) ? null : $isStart;
+        return $isStart && in_array(false, $starts, true) && !$this->startsUrlOfCapture() ? null : $isStart;
     }
 
     /**
@@ -231,13 +238,19 @@ final class EscapeContextDetector
         $this->ways = self::distinct($this->ways);
     }
 
+    /** Whether a capture opened the URL that starts here. The render may write the capture again, as in a loop, so it always starts here. */
+    private function startsUrlOfCapture(): bool
+    {
+        return array_any($this->ways, static fn(HtmlReading $way): bool => $way->isCaptured && $way->markup->urlStart() === true);
+    }
+
     /** From here on $start holds, where a URL is being written: null when only the render can tell. */
     public function assumeUrlStart(?bool $start): void
     {
         $ways = [];
 
         foreach ($this->ways as $way) {
-            foreach ($start === null ? [true, false] : [$start] as $isStart) {
+            foreach ($start === null ? ($way->isCaptured ? [true] : [true, false]) : [$start] as $isStart) {
                 $next = clone $way;
                 $next->assumeUrlStart($isStart);
                 $ways[] = $next;
@@ -300,6 +313,35 @@ final class EscapeContextDetector
         $next->ways = self::distinct($next->ways);
 
         return $next->hasTooManyPlaces() ? null : $next;
+    }
+
+    /**
+     * After a capture, whose content ends at $end. The content is not written here, but an output such as `{!! … !!}`
+     * may write it next: what it leaves open, such as a script or a quote, may be open from here on. So the detector
+     * goes on from both places.
+     *
+     * @return bool false when that makes more places than a page has a reason for
+     */
+    public function mayGoOnFrom(self $end): bool
+    {
+        $here = clone $this;
+        $here->forgetValueStart();
+        $places = array_map(static fn(HtmlReading $way): string => $way->isCaptured ? '' : $way->place(), $here->ways);
+        $ways   = array_filter($this->ways, static fn(HtmlReading $way): bool => !$way->isCaptured);
+        $others = array_filter($end->ways, static fn(HtmlReading $way): bool => !in_array($way->place(), $places, true));
+
+        foreach ($others as $way) {
+            $way->isCaptured = true;
+            $ways[]          = $way;
+        }
+
+        $this->ways = $ways === [] ? $this->ways : self::distinct(array_values($ways));
+
+        if ($others !== [] && $this->urlStart() === null) {
+            $this->assumeUrlStart(true); // whether the start of the URL was written depends on what is printed next
+        }
+
+        return !$this->hasTooManyPlaces();
     }
 
     /**
@@ -462,6 +504,7 @@ final class EscapeContextDetector
         foreach ($ways as $way) {
             $same             = $distinct[$way->place()] ??= $way;
             $same->conditions = array_intersect_assoc($same->conditions, $way->conditions);
+            $same->isCaptured = $same->isCaptured && $way->isCaptured;
         }
 
         return array_values($distinct);

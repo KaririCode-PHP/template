@@ -834,8 +834,15 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
         $this->line('ob_start();');
         $this->enterCapture();
         $this->visitAll($node->body);
+        $place = $this->place;
+        $end   = $place?->here;
         $this->leaveCapture();
         $this->line("{$target} = new " . self::safeClass() . '((string) ob_get_clean());');
+
+        if ($place !== null && $end !== null && !$place->here->mayGoOnFrom($end)) {
+            throw CompilationException::markupInTooManyPlaces($node->line);
+        }
+
         $this->assign($node->name);
         $this->endScope($scope);
     }

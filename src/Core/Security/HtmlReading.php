@@ -57,6 +57,9 @@ final class HtmlReading
     /** Whether the compiled code has noted where the value without quotes starts that is expected here, or may be missing. */
     public bool $isStartNoted = false;
 
+    /** Whether this way goes through a capture as if its content were written where it stands. */
+    public bool $isCaptured = false;
+
     /** The reading before the unfinished end of the last text, and that end. */
     private HtmlTokenizer $known;
     private string $unfinished = '';
