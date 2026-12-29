@@ -66,6 +66,10 @@ which of two readings the author meant; it can only go on, or stop.
 - A directive inside a condition, a loop or a block of its tag applies whatever
   that says. 5.2.0 read it so where spaces stood around it, and printed it
   elsewhere. Write the condition into the directive.
+- A directive in template syntax of its tag, that is in a comment, a
+  `{% verbatim %}` block or a string of a statement, is off. 5.2.0 applied it
+  when spaces stood around it, so an element with such a comment can be shown
+  now that was hidden before.
 - A tag inside a comment, a script or the value of an attribute is read too,
   as before: the engine often writes markup there.
 - The text of a directive outside a tag stays text, and so does the one in a

@@ -20,6 +20,9 @@ All notable changes to this package are documented here. Format based on
   Refused are: a directive without a value in quotes, or in a tag whose quotes do not add up (7011); one
   given twice, one on a component, a slot or a closing tag, and any other attribute that starts with
   `t:`, such as `t:fi` (7012). `{% verbatim %}` prints such an attribute.
+- **A directive in a template comment of its tag is off**, and so is one in a `{% verbatim %}` block or in a
+  string of a statement. 5.2.0 applied it when spaces stood around it. **Look for such comments before you
+  update**: an element that one of them hid is shown now.
 - **An element with a directive ends at its own closing tag.** A tag with its name in a comment, a script, a
   style sheet, a `<textarea>` or a quoted value ended it, so the rest of the element was shown although
   `t:if` was false. **Update soon if such an element holds a comment with a closing tag**, as the conditional

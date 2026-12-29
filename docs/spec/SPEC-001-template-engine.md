@@ -83,7 +83,8 @@ closing tag: one in a comment, a CDATA section, a quoted value or the text of an
 void in HTML, such as `<link>`, has content when its closing tag is the next tag with its name. A
 tag that ends in `/>` has none; right after an output in a value without quotes the `/` belongs to
 the value when more closing tags with the name follow than the elements around need. A directive
-inside a condition of its tag applies whatever the condition says.
+inside a condition of its tag applies whatever the condition says; one in a comment, a `verbatim`
+block or a string of template syntax does nothing.
 
 ### 4.2 Expression precedence (low → high)
 
