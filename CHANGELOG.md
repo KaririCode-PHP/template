@@ -94,6 +94,8 @@ All notable changes to this package are documented here. Format based on
   object. `first` and `last` work on a generator; they failed the render (7020).
 - `DpoContextAdapter::merge()` exports an object that contains itself, as a child that knows its parent
   does; it ran until the memory was used up. Where the object comes back, the template sees `null`.
+- `cycle()` counts a negative position from the end, so `-1` is the last value. It printed nothing and
+  raised a PHP warning.
 
 ### Added
 

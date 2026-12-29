@@ -245,9 +245,10 @@ final class CoreExtension implements Extension
             'random'    => static fn(int $min = 0, int $max = PHP_INT_MAX): int => random_int($min, $max),
             'max'       => static fn(mixed ...$values): mixed => ($list = self::spread($values)) === [] ? null : max($list),
             'min'       => static fn(mixed ...$values): mixed => ($list = self::spread($values)) === [] ? null : min($list),
+            // The remainder of a negative number is negative in PHP; -1 is the last value.
             'cycle'     => static fn(mixed $values, int $position): mixed => ($list = array_values(self::arr($values))) === []
                 ? null
-                : $list[$position % count($list)],
+                : $list[($position % count($list) + count($list)) % count($list)],
             'attribute' => static fn(mixed $subject, string|int $key): mixed => match (true) {
                 is_array($subject) || $subject instanceof \ArrayAccess => $subject[$key] ?? null,
                 is_object($subject)                                    => $subject->{$key} ?? null,

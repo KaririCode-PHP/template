@@ -190,6 +190,7 @@ final class CoreFiltersTest extends TestCase
         self::assertNull($functions['cycle']([], 1));
         self::assertSame('a', $functions['cycle'](['a', 'b'], 0));
         self::assertSame('b', $functions['cycle'](['x' => 'a', 'y' => 'b'], 5));
+        self::assertSame(['c', 'a', 'c'], array_map(static fn(int $position): mixed => $functions['cycle'](['a', 'b', 'c'], $position), [-1, -3, -4]));
         self::assertSame(1, $functions['attribute'](['k' => 1], 'k'));
         self::assertSame(2, $functions['attribute'](new \ArrayObject(['k' => 2]), 'k'));
         self::assertSame('v', $functions['attribute']($object, 'p'));
