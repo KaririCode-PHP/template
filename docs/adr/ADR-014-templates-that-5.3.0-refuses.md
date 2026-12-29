@@ -45,6 +45,7 @@ which of two readings the author meant; it can only go on, or stop.
 | A directive on a closing tag, on a component or on a slot; in a tag whose name stands in another template or block | 7012 | printed the attribute, or gave it to the component as a prop | `{% if %}` around it |
 | Any other attribute whose name starts with `t:`, in HTML, e-mail, RSS and Atom | 7012 | printed it, so `t:fi` hid nothing | the right name; `{% verbatim %}` around an attribute that belongs to another tool or to an XML namespace |
 | An element with a directive that is never closed, where a tag of the same name inside it has a quote inside an output, or a stray one | 7013 | did not count the inner tag and took its closing tag for that of the element | the missing closing tag |
+| An element with a directive that is never closed, where 5.2.0 did not read the directive: `T:IF`, an element with a prefix or an unusual name, a tag with quotes inside an output | 7013 | printed the attribute and showed the element | the missing closing tag |
 | An element with a directive whose closing tag stands only where a browser reads none: in a comment, a CDATA section, a quoted value, or the text of a `<script>`, a `<style>` or an element like `<textarea>` | 7013 | ended the element there and showed the rest of it | the missing closing tag |
 | Nesting above 256 levels, in an expression or in blocks | 7014 | could end the PHP process | a macro, a partial, or a value prepared in PHP |
 | An output that a branch leaves inside a JavaScript string, or one between quotes in a script whose `type` depends on a condition | 7070 | escaped the value for another place | the output in code position (ADR-005) |
@@ -62,6 +63,9 @@ which of two readings the author meant; it can only go on, or stop.
 - The tag is read as an HTML parser reads it. A template delimiter counts as a
   whole, so a quote or `>` inside it ends nothing. No length of a tag is too
   long.
+- A directive inside a condition, a loop or a block of its tag applies whatever
+  that says. 5.2.0 read it so where spaces stood around it, and printed it
+  elsewhere. Write the condition into the directive.
 - A tag inside a comment, a script or the value of an attribute is read too,
   as before: the engine often writes markup there.
 - The text of a directive outside a tag stays text, and so does the one in a

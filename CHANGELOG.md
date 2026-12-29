@@ -16,9 +16,10 @@ All notable changes to this package are documented here. Format based on
 - **A `t:*` directive is applied or stops the compilation; it is never printed.** 5.2.0 wrote one that
   it did not read to the page as an attribute, and with it the element that `t:if` should hide.
   `T:IF`, elements with a prefix or an unusual name, unquoted values with `=`, and outputs with quotes
-  in the same tag now work. Refused are: a directive without a value in quotes, or in a tag whose
-  quotes do not add up (7011); one given twice, one on a component, a slot or a closing tag, and any
-  other attribute that starts with `t:`, such as `t:fi` (7012). `{% verbatim %}` prints such an attribute.
+  in the same tag now work. One inside a condition of its tag applies whatever the condition says.
+  Refused are: a directive without a value in quotes, or in a tag whose quotes do not add up (7011); one
+  given twice, one on a component, a slot or a closing tag, and any other attribute that starts with
+  `t:`, such as `t:fi` (7012). `{% verbatim %}` prints such an attribute.
 - **An element with a directive ends at its own closing tag.** A tag with its name in a comment, a script, a
   style sheet, a `<textarea>` or a quoted value ended it, so the rest of the element was shown although
   `t:if` was false. **Update soon if such an element holds a comment with a closing tag**, as the conditional
@@ -140,6 +141,8 @@ All notable changes to this package are documented here. Format based on
   the compiler merges have a new optional property for it, `$origin`.
 - An element with a `t:*` directive keeps the spelling of its name. `<pubDate t:if="…">` was written as
   `<pubdate>`, which no feed reader knows. `DirectiveNode::$tag` has the name as written too.
+- `t:class` merges with a `class` attribute that has no quotes or no value. The tag had two of them, and a
+  browser reads only the first.
 - In a feed, a directive on `<link>`, `<source>` or another element that is void in HTML covers its content
   and its closing tag. Both stayed when `t:if` was false, and `t:foreach` repeated only the opening tag.
   `DirectiveNode` has a new optional property for it, `$void`.

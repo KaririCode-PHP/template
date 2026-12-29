@@ -82,7 +82,8 @@ closing tag: one in a comment, a CDATA section, a quoted value or the text of an
 `<script>` does not count, and without another the element is unclosed (7013). An element that is
 void in HTML, such as `<link>`, has content when its closing tag is the next tag with its name. A
 tag that ends in `/>` has none; right after an output in a value without quotes the `/` belongs to
-the value when more closing tags with the name follow than the elements around need.
+the value when more closing tags with the name follow than the elements around need. A directive
+inside a condition of its tag applies whatever the condition says.
 
 ### 4.2 Expression precedence (low → high)
 

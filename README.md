@@ -411,7 +411,7 @@ assert($engine->render('form', ['errors' => ['name', 'e-mail']])->output
 
 → `<ul><li class="row first">a</li><li class="row">b</li></ul>`
 
-The value stands in quotes, and each directive once in a tag. The names are read in any letter case, on every element except components and slots. An attribute that starts with `t:` and cannot be applied, such as `t:fi="user"` or `t:if=user`, stops the compilation (`TM_7011`, `TM_7012`), because on the page it would hide nothing. To print one, for another tool or an XML namespace, put it between `{% verbatim %}` and `{% endverbatim %}` ([ADR-014](docs/adr/ADR-014-templates-that-5.3.0-refuses.md)).
+The value stands in quotes, and each directive once in a tag. The names are read in any letter case, on every element except components and slots. A directive inside an `{% if %}` of its tag applies whatever the condition says, so write the condition into the directive, and a class that depends on one into `t:class`. An attribute that starts with `t:` and cannot be applied, such as `t:fi="user"` or `t:if=user`, stops the compilation (`TM_7011`, `TM_7012`), because on the page it would hide nothing. To print one, for another tool or an XML namespace, put it between `{% verbatim %}` and `{% endverbatim %}` ([ADR-014](docs/adr/ADR-014-templates-that-5.3.0-refuses.md)).
 
 ## DPO integration
 

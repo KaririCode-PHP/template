@@ -75,6 +75,10 @@ comment, a value or an element that never ends hides no tag. An element that is 
 `<link>` or `<source>`, has content when its closing tag is the next tag with its name, as in RSS.
 A tag that ends in `/>` has none, unless the `/` is a part of a value without quotes (ADR-014).
 
+A directive applies to its element also when it stands inside a condition of the tag, whatever the
+condition says. `t:class` merges with the `class` attribute of the tag, with or without quotes; a class
+that depends on a condition belongs in `t:class`.
+
 The names are read in any letter case, on every element. Each directive stands once in a tag, with
 its value in quotes. An attribute whose name starts with `t:` and that cannot be applied stops the
 compilation (7011, 7012): on the page it would be an unknown attribute beside the content that it
