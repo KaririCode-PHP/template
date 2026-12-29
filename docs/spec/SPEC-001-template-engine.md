@@ -95,6 +95,8 @@ refused (7011, 7012), never printed; `verbatim` prints it (ADR-014).
 | unary | `not`/`!` (50), `-`/`+` (500) |
 | postfix | `.name`, `.method()`, `[expr]`, `\|filter(args)` |
 
+`m.0.1` reads the item 1 of the item 0 of `m`, or its key `"0.1"` where it has one.
+
 Literals: numbers as in PHP, so `010` is octal and `08` a syntax error, strings (`'` or `"`, with
 `\n \t \r \\ \" \'`), `true`, `false`, `null`/`none`, lists `[a, b]`, hashes `{k: v, "k": v, (expr): v, k}`.
 `$name` is an alias of `name`.
@@ -104,9 +106,10 @@ Tests: `defined`, `null`, `none`, `empty`, `even`, `odd`, `iterable`, `string`, 
 Nesting is limited by one constant, `NestingLimit::LEVELS` = 256, before anything recurses over
 the template. An expression has at most 256 levels: each operator, bracket and filter is one level
 above what it applies to, the operators of one chain included, and a comma inside brackets starts
-again. Content stands inside at most 256 blocks, `t:*` elements and components; the tree is
-measured again after inheritance, inlining and AST processors. More of either is a syntax error
-(`TM_7014`). Elements without a directive are text and have no limit.
+again; members count nothing, but for a pair of numbers such as `.0.1`, which is one level. Content
+stands inside at most 256 blocks, `t:*` elements and components; the tree is measured again after
+inheritance, inlining and AST processors. More of either is a syntax error (`TM_7014`). Elements
+without a directive are text and have no limit.
 
 ### 4.3 Runtime contract
 

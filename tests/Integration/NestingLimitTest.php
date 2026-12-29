@@ -69,6 +69,7 @@ final class NestingLimitTest extends EngineTestCase
         yield 'negated tests'      => ['', 'n', ' is not empty', '1'];
         yield 'not in'             => ['', 'n', ' not in ones', ''];
         yield 'numeric tests'      => ['', 'n', ' is number', ''];
+        yield 'pairs of numbers'   => ['', 'n', '.0.1', ''];
     }
 
     #[Test]
@@ -93,6 +94,7 @@ final class NestingLimitTest extends EngineTestCase
         yield 'conditionals, hostile'           => ['zero ? 2 : ', 'n', '', self::HOSTILE];
         yield 'sums, hostile'                   => ['', 'n', ' + 0', self::HOSTILE];
         yield 'filters, hostile'                => ['', 'n', '|trim', self::HOSTILE];
+        yield 'pairs of numbers, hostile'       => ['', 'n', '.0.1', self::HOSTILE];
         yield 'lists, hostile'                  => ['[', '1', ']', self::HOSTILE];
         yield 'hashes, hostile'                 => ['{a: ', '1', '}', self::HOSTILE];
         yield 'hash keys, hostile'              => ['{(', '1', '): 1}', self::HOSTILE];
@@ -157,7 +159,7 @@ final class NestingLimitTest extends EngineTestCase
     public function aLongExpressionThatDoesNotNestIsAccepted(): void
     {
         $list   = implode(', ', array_fill(0, 2_000, 'n ~ (n + 1)'));
-        $access = 'deep' . str_repeat('.a["b"]', 500);
+        $access = 'deep' . str_repeat('.a["b"].0', 500);
 
         self::assertSame('2000', $this->render('{{ [' . $list . ']|length }}', self::CONTEXT));
         self::assertSame('2000', $this->render('{% set all = [' . $list . '] %}{{ all|length }}', self::CONTEXT));

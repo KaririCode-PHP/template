@@ -422,6 +422,14 @@ final class ExpressionCompiler
         $calls = [];
 
         while (true) {
+            if ($this->atDottedNumber()) {
+                $code     = $this->dottedNumber($this->flushAccess(code: $code, segments: $segments, calls: $calls));
+                $segments = [];
+                $calls    = [];
+
+                continue;
+            }
+
             if ($this->isPunct('.')) {
                 $this->parseMemberAccess($segments, $calls);
 
@@ -437,24 +445,48 @@ final class ExpressionCompiler
             }
 
             if ($this->isPunct('|')) {
-                $code     = $this->flushAccess(code: $code, segments: $segments, calls: $calls);
+                $code     = $this->parseFilter($this->flushAccess(code: $code, segments: $segments, calls: $calls));
                 $segments = [];
                 $calls    = [];
-                ++$this->pos;
-                $filter = $this->current();
-
-                if ($filter->type !== TokenType::Name) {
-                    throw SyntaxException::tokenUnexpected(expression: $this->source, line: $this->line, found: $this->current()->type);
-                }
-
-                ++$this->pos;
-                $code = $this->filterCall(name: $filter->value, subject: $code, arguments: $this->isPunct('(') ? $this->parseArguments() : []);
 
                 continue;
             }
 
             return $this->flushAccess(code: $code, segments: $segments, calls: $calls);
         }
+    }
+
+    private function parseFilter(string $subject): string
+    {
+        ++$this->pos;
+        $filter = $this->current();
+
+        if ($filter->type !== TokenType::Name) {
+            throw SyntaxException::tokenUnexpected(expression: $this->source, line: $this->line, found: $filter->type);
+        }
+
+        ++$this->pos;
+
+        return $this->filterCall(name: $filter->value, subject: $subject, arguments: $this->isPunct('(') ? $this->parseArguments() : []);
+    }
+
+    /** Whether the members `.0.1` come next, which the lexer reads as the number 0.1. What is called has a name. */
+    private function atDottedNumber(): bool
+    {
+        return $this->isPunct('.')
+            && $this->peek(1)->type === TokenType::Number
+            && str_contains($this->peek(1)->value, '.')
+            && $this->peek(2)->value !== '(';
+    }
+
+    /** `.0.1` is the item 1 of the item 0. An array that has the key "0.1" gives that one. */
+    private function dottedNumber(string $code): string
+    {
+        $number     = $this->peek(1)->value;
+        $items      = implode(', ', array_map(static fn(string $key): string => var_export($key, true), explode('.', $number)));
+        $this->pos += 2;
+
+        return "(\$__access(\$__m = {$code}, [" . var_export($number, true) . "]) ?? \$__access(\$__m, [{$items}]))";
     }
 
     /**

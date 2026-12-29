@@ -18,7 +18,8 @@ use KaririCode\Template\Exception\SyntaxException;
  *
  * Each operator, bracket and filter is one level above what it applies to.
  * Operators in one chain are nested too: `a + b + c` is `((a + b) + c)`. A
- * comma inside brackets starts again, and access to members is flat.
+ * comma inside brackets starts again. Access to members is flat, but for a
+ * pair of numbers such as `.0.1`, which is read in two ways.
  *
  * Preconditions: the tokens come from ExpressionLexer.
  *
@@ -105,16 +106,15 @@ final class NestingLimit
         };
     }
 
-    /** `is not` and `not in` are one operator each. */
+    /** `is not` and `not in` are one operator each. The members `.0.1` count as one: the lexer reads the number 0.1. */
     private static function isOperator(TokenType $type, string $value, string $previous): bool
     {
-        if ($type === TokenType::Operator) {
-            return $value !== '=' && $value !== '=>';
-        }
-
-        return $type === TokenType::Name
-            && in_array($value, self::WORDS, true)
-            && !in_array("{$previous} {$value}", ['is not', 'not in'], true);
+        return match ($type) {
+            TokenType::Operator => $value !== '=' && $value !== '=>',
+            TokenType::Name     => in_array($value, self::WORDS, true) && !in_array("{$previous} {$value}", ['is not', 'not in'], true),
+            TokenType::Number   => $previous === '.' && str_contains($value, '.'),
+            default             => false,
+        };
     }
 
     private function open(): void

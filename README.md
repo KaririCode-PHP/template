@@ -280,7 +280,7 @@ The application adds its own, translation included (see [Ecosystem](#ecosystem))
 - **Comparison and logic:** comparisons, `and` / `or` / `not`, `in`, `not in`, and `..` for ranges.
 - **Conditional and fallback:** the ternary `?:` and `??`.
 - **Tests:** `is defined`, `null`, `empty`, `even`, `odd`, `iterable`, `string`, `number`, `divisible by(n)` and `same as(x)`.
-- **Access and literals:** member access `user.address.city`, subscripts `m[k]`, method calls, lists `[1, 2]` and hashes `{a: 1}`.
+- **Access and literals:** member access `user.address.city` and `rows.0.1`, subscripts `m[k]`, method calls, lists `[1, 2]` and hashes `{a: 1}`.
 
 ### Control flow
 
@@ -552,7 +552,7 @@ exit((new CompileCommand($engine->compiler, $engine->loader))->run(['--verbose' 
 - A generator can be read once. `first` takes only its first item; a loop, or any other filter that needs the items, reads all of them, and the next reading fails the render (`TM_7020`). `length` gives 0 for a generator, and for any iterator that is not `Countable`, because counting would leave nothing for the loop after it. Pass an array when a template needs the items more than once.
 - `CompileCommand` finds nothing in a loader that does not implement `TemplateCatalog`: it reports 0 templates and returns 0. Check the count when the loader is your own.
 - E-mail output is plain HTML: no CSS inlining ([ADR-004](docs/adr/ADR-004-multi-format.md)).
-- Nesting stops at 256 levels, or compilation fails with `TM_7014`. In one expression, each operator, bracket and filter counts, so a chain such as `a ~ b ~ c` holds at most 256 operators; items of a list and arguments of a call count separately. Around content, each block, element with a `t:*` directive and component counts; plain HTML elements do not.
+- Nesting stops at 256 levels, or compilation fails with `TM_7014`. In one expression, each operator, bracket and filter counts, and each pair of numbers in a path such as `rows.0.1`, so a chain such as `a ~ b ~ c` holds at most 256 operators; items of a list and arguments of a call count separately. Around content, each block, element with a `t:*` directive and component counts; plain HTML elements do not.
 - A `t:*` directive must stand in the same template as the tag of its element. In a macro, a `{% set %}` block or a partial included at runtime that writes only attributes, the engine does not see the tag around them and prints the directive.
 - Context-aware escaping sees only literal template text: dynamic tag or attribute names and markup emitted by `{!! !!}` are not analysed, and take the context of the surrounding text. Keep the markup of each branch balanced: where branches end in different attributes, what follows is escaped for one of them ([ADR-005](docs/adr/ADR-005-context-aware-escaping.md)).
 - The scheme of a URL is checked in the value that writes it. Print the start of a URL as one value: in `href="{{ host }}{{ port }}"` a port such as `:8080` is left out, because a value that starts with `:` could complete a scheme; in `href="{{ scheme }}:{{ rest }}"` the literal colon completes a scheme that nobody checked ([ADR-005](docs/adr/ADR-005-context-aware-escaping.md)).
