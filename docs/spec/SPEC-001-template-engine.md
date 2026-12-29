@@ -1,7 +1,7 @@
 # SPEC-001: KaririCode\Template V4.0 Technical Specification
 
 **Status:** Accepted  
-**Version:** 4.0 (revised 2026-11-27: kariricode/exception bases, gates through KaririCode Devkit; 2026-12-07: escaping review, codes 7070–7071; 2026-12-17: one named constructor per rule, Specification 4.8.1, ADR-012; 2026-12-28: compiled templates run from files, ADR-013, nesting limit, cache key over the format, a URL value after a branch that wrote nothing, directives applied or refused, ADR-014, an element with a directive that ends at its own closing tag, markup read by the rules of the HTML standard, Specification 4.11.0)  
+**Version:** 4.0 (revised 2026-11-27: kariricode/exception bases, gates through KaririCode Devkit; 2026-12-07: escaping review, codes 7070–7071; 2026-12-17: one named constructor per rule, Specification 4.8.1, ADR-012; 2026-12-28: compiled templates run from files, ADR-013, nesting limit, cache key over the format, a URL value after a branch that wrote nothing, directives applied or refused, ADR-014, an element with a directive that ends at its own closing tag, markup read by the rules of the HTML standard and on every way through the conditions, Specification 4.11.0)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Conformance:** ARFA 1.3 Level 1 (structural) · KaririCode Specification 4.11.0 · OWASP ASVS 5.0 target level 2
 
@@ -27,11 +27,11 @@ Loader/          FileLoader · ArrayLoader · ChainLoader · CachedLoader (PSR-1
 Lexer/ Parser/   TemplateLexer · TemplateParser (tokens → AST)
 Expression/      ExpressionLexer · ExpressionCompiler (closed language → PHP)
 AST/             Node + 17 node types · AbstractAstVisitor · AbstractAstTransformer
-Compiler/        TemplateCompiler · 4 optimizers · 4 code generators
+Compiler/        TemplateCompiler · 4 optimizers · 4 code generators · MarkupPlace
 Renderer/        TemplateRuntime · CompiledFiles · CompiledDirectory · Sync · Stream · Sandbox · MemberAccess
                  TraversedItems
-Security/        EscapeContextDetector · HtmlTokenizer · JavaScriptScanner · EscaperService · JsonLiteral
-                 ValueText · DefaultSecurityPolicy
+Security/        EscapeContextDetector · HtmlReading · HtmlTokenizer · JavaScriptScanner · EscaperService
+                 JsonLiteral · ValueText · DefaultSecurityPolicy
 Integration/     LifecycleEvents (PSR-14) · RenderLog (PSR-3)
 Event/           TemplateCompilationStarted · TemplateCompiled · TemplateRenderStarted · TemplateRendered
 Component/ Context/ Extension/ ValueObject/ Enum/ Exception/ Attribute/ Console/ Provider/
@@ -189,7 +189,7 @@ from CODE-BLOCKS.md of kariricode/exception.
 | 7052 | `ComponentException::alreadyRegistered()` | Configuration |
 | 7060 | `CacheException::writeFailed()` | Runtime |
 | 7061 | `CompiledFileException::directoryUnavailable()`, `directoryLinked()`, `directoryOfAnotherUser()`, `directoryWritableByOthers()`, `fileNotWritten()` | Runtime |
-| 7070 | `CompilationException::outputInJavaScriptString()`, `outputInTemplateLiteral()`, `outputInRegularExpression()` | Configuration |
+| 7070 | `CompilationException::outputInJavaScriptString()`, `outputInTemplateLiteral()`, `outputInRegularExpression()`, `outputInSeveralPlaces()`, `markupInTooManyPlaces()` | Configuration |
 | 7071 | `CompilationException::includeOutsideText()`, `componentOutsideText()`, `slotOutsideText()` | Configuration |
 
 The named constructors that took a text in 5.0 (`SyntaxException::unexpectedTag()` and
@@ -216,7 +216,7 @@ context comes from application code, so the failure is a defect, not client inpu
 ## 8. Security Model
 
 1. **Closed language.** Generated PHP is built only from validated names, `var_export`ed literals and a fixed operator table (ADR-008).
-2. **Context-aware escaping** at compile time (ADR-005), for the place that the tokenizer of the HTML standard finds, including URL scheme allow-listing; outputs inside the JavaScript strings, template literals and regular expressions of scripts and event handlers (7070) and runtime markup outside HTML text (7071) fail compilation.
+2. **Context-aware escaping** at compile time (ADR-005), for the place that the tokenizer of the HTML standard finds on every way through the conditions, including URL scheme allow-listing; outputs inside the JavaScript strings, template literals and regular expressions of scripts and event handlers, outputs at places that no one escaping fits (7070), and runtime markup outside HTML text (7071) fail compilation.
 3. **Sandbox.** `SecurityPolicy::enforce()` checks tags, filters, functions and method calls against compilation metadata before execution; `MemberAccess` restricts property and method access at runtime; no include resolver is wired.
 4. **Names.** `TemplateName` rejects traversal, absolute paths and illegal characters (7002).
 5. **Compiled files.** The engine runs only files that it wrote, in a directory that no other user can change (§4.3, 7061).
@@ -286,7 +286,7 @@ The tools come from `devkit.php` through KaririCode Devkit (ADR-010).
 | `Core/AST/Node/` | 17 | BlockNode, CommentNode, ComponentNode, DirectiveNode, FilterNode, ForNode, IfNode, ImportNode, IncludeNode, MacroNode, NullsafeFilterNode, SetNode, SlotNode, SpacelessNode, TemplateNode, TextNode, VariableNode |
 | `Core/AST/Visitor/` | 2 | AbstractAstTransformer, AbstractAstVisitor |
 | `Core/Compiler/` | 1 | TemplateCompiler |
-| `Core/Compiler/CodeGenerator/` | 5 | AbstractCodeGenerator, HtmlCodeGenerator, JsonCodeGenerator, TextCodeGenerator, XmlCodeGenerator |
+| `Core/Compiler/CodeGenerator/` | 6 | AbstractCodeGenerator, HtmlCodeGenerator, JsonCodeGenerator, MarkupPlace, TextCodeGenerator, XmlCodeGenerator |
 | `Core/Compiler/Optimizer/` | 5 | ConstantFoldingOptimizer, DeadCodeOptimizer, NumericExpression, StaticIncludeOptimizer, WhitespaceOptimizer |
 | `Core/Component/` | 3 | ComponentDefinition, ComponentRegistry, TemplateBackedComponent |
 | `Core/Console/` | 1 | CompileCommand |
@@ -297,7 +297,7 @@ The tools come from `devkit.php` through KaririCode Devkit (ADR-010).
 | `Core/Loader/` | 4 | ArrayLoader, CachedLoader, ChainLoader, FileLoader |
 | `Core/Parser/` | 1 | TemplateParser |
 | `Core/Renderer/` | 8 | CompiledDirectory, CompiledFiles, MemberAccess, SandboxRenderer, StreamRenderer, SyncRenderer, TemplateRuntime, TraversedItems |
-| `Core/Security/` | 7 | DefaultSecurityPolicy, EscapeContextDetector, EscaperService, HtmlTokenizer, JavaScriptScanner, JsonLiteral, ValueText |
+| `Core/Security/` | 8 | DefaultSecurityPolicy, EscapeContextDetector, EscaperService, HtmlReading, HtmlTokenizer, JavaScriptScanner, JsonLiteral, ValueText |
 | `Enum/` | 6 | CacheStrategy, EscapeStrategy, FormatType, HtmlContext, NodeKind, RenderMode |
 | `Event/` | 4 | TemplateCompilationStarted, TemplateCompiled, TemplateRenderStarted, TemplateRendered |
 | `Exception/` | 14 | CacheException, CompilationException, CompiledFileException, ComponentException, ExtensionException, InvalidTemplateNameException, RenderException, SecurityException, SyntaxException, TemplateException, TemplateNotFoundException, TmCode, TokenizationException, UnsupportedFormatException |
@@ -305,7 +305,7 @@ The tools come from `devkit.php` through KaririCode Devkit (ADR-010).
 | `Provider/` | 1 | TemplateServiceProvider |
 | `ValueObject/` | 6 | CompilationResult, RenderResult, SafeString, SourcePosition, TemplateName, TemplateSource |
 
-Total: **117 source files**. Generated from the source tree on 2026-12-28.
+Total: **119 source files**. Generated from the source tree on 2026-12-28.
 
 ## 14. Metrics
 

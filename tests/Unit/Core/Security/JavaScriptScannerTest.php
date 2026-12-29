@@ -200,4 +200,43 @@ final class JavaScriptScannerTest extends TestCase
 
         self::assertNull($scanner->enclosure());
     }
+
+    /** @return iterable<string, array{0: string, 1: string, 2: string|null}> two sources, what goes on differently after them; null when nothing does */
+    public static function places(): iterable
+    {
+        yield 'same end of other code'     => ['let a = (1)', '{ f(b, "c")', null];
+        yield 'same comment, other text'   => ['f(); // a', 'b(); // "', null];
+        yield 'same string, other text'    => ['f(); "a', "let b = 'c'; \"d", null];
+        yield 'same class of a character'  => ['/[a', '/b[c', null];
+        yield 'space after the same word'  => ["(a \t", '[a  ', null];
+        yield 'code or a string'           => ['(', '("', ''];
+        yield 'one string or the other'    => ["'", '"', '"'];
+        yield 'escaped or not'             => ['"\\', '"', '"'];
+        yield 'word or keyword'            => ['a', 'return', '/"/ + "'];
+        yield 'part of a keyword or not'   => ['re', 'xre', 'turn /"/ + "'];
+        yield 'property or keyword'        => ['.in', ';in', ' /"/ + "'];
+        yield 'number or property'         => ['1.', 'a.', '/"'];
+        yield 'one sign or two'            => ['a +', 'a ++', '/"/ + "'];
+        yield 'brace of a block or a part' => ['`${', '`${{', '}'];
+        yield 'a part, or code'            => ['`${', '{', '}'];
+        yield 'one part or two'            => ['`${`${', '`${', '}`}'];
+        yield 'start of a line or not'     => ["a;\n", 'a; ', '--> "'];
+    }
+
+    #[Test]
+    #[DataProvider('places')]
+    public function twoSourcesAreAtTheSamePlaceWhenAllThatFollowsReadsAlike(string $first, string $second, ?string $other): void
+    {
+        $one = new JavaScriptScanner();
+        $one->feed($first);
+        $two = new JavaScriptScanner();
+        $two->feed($second);
+
+        self::assertSame($other === null, $one->place() === $two->place());
+
+        $one->feed($other ?? ' /"/ + "');
+        $two->feed($other ?? ' /"/ + "');
+
+        self::assertSame($other === null, $one->enclosure() === $two->enclosure());
+    }
 }

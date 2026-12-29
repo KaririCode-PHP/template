@@ -10,12 +10,8 @@ use KaririCode\Template\Enum\HtmlContext;
  * Tracks the HTML context of the template stream at compile time (ADR-005).
  *
  * HtmlCodeGenerator feeds every literal text fragment through process() and
- * asks currentContext() before emitting an output expression. HtmlTokenizer
+ * asks for the context before emitting an output expression. HtmlTokenizer
  * reads the fragments as a browser reads the page.
- *
- * What the template writes nothing for, a comment or a statement, may stand
- * inside a mark such as `<!--` or `</script>`. So the end of a fragment is
- * read again together with the next one, unless an output stands between them.
  *
  * URL attributes (href, src, action, …) report HtmlContext::Url (or
  * UrlUnquoted) only while the output is at the start of the attribute value
@@ -28,9 +24,11 @@ use KaririCode\Template\Enum\HtmlContext;
  * javaScriptEnclosure() reports an output that would sit inside a JavaScript
  * string, template literal or regular expression.
  *
- * Where the render writes at most one of several parts (the branches of a condition), a
- * clone of the detector reads each part from the same place, and afterOneOf() says where
- * the markup goes on.
+ * Where the render writes one of several parts (the branches of a condition), a clone
+ * of the detector reads each part from the same place, and afterOneOf() joins them. From
+ * there on the detector follows every way that a render may take: an output gets the
+ * escaping that is safe at the place where each of them comes. Ways that come to the
+ * same place are one again.
  *
  * Preconditions: literal text is fed in the order it is written, and markValueEmitted() is
  * called after each output.
@@ -67,33 +65,23 @@ use KaririCode\Template\Enum\HtmlContext;
  */
 final class EscapeContextDetector
 {
-    /**
-     * The end of a text that may be the start of a mark: `<`, `</scr`, `<!-`, `--`, `&#3`, and in a
-     * script `*`, `$` or a carriage return. References in a handler can write marks too, hence `;`.
-     */
-    private const string UNFINISHED = '/(?:[-!;*$\r\/]|[<&][\/#]?[a-zA-Z0-9]*+)++\z/';
+    /** More places than the conditions of a page leave open; it keeps the time to compile a hostile template short. */
+    private const int MOST_WAYS = 64;
 
-    /** Longer than every mark. */
-    private const int LONGEST_MARK = 64;
-
-    private HtmlTokenizer $markup;
-
-    /** The reading before the unfinished end of the last text, and that end. */
-    private HtmlTokenizer $known;
-    private string $unfinished = '';
+    /** @var non-empty-list<HtmlReading> one for each way that ends at a place of its own */
+    private array $ways;
 
     private bool $isXml = false;
 
-    /** Grows with every text and output, so that equal numbers mean that nothing was written between. */
-    private int $written = 0;
+    /** Whether the conditions leave a way to this place; without one, the ways before them are read on. */
+    private bool $isPossible = true;
 
     /** Where the last text completed the prefix `t:` at the start of an attribute name. */
     private ?int $directive = null;
 
     public function __construct()
     {
-        $this->markup = new HtmlTokenizer();
-        $this->known  = $this->markup;
+        $this->ways = [new HtmlReading()];
     }
 
     /** For a format without scripts, styles and other elements whose text HTML reads in a way of its own. */
@@ -108,20 +96,45 @@ final class EscapeContextDetector
 
     public function __clone()
     {
-        $known        = $this->known === $this->markup ? null : clone $this->known;
-        $this->markup = clone $this->markup;
-        $this->known  = $known ?? $this->markup;
+        $this->ways = array_map(static fn(HtmlReading $way): HtmlReading => clone $way, $this->ways);
     }
 
+    /** The context whose escaping is safe here; Style, whose escaping keeps only letters and digits, where commonContext() is null. */
     public function currentContext(): HtmlContext
     {
-        return $this->markup->context();
+        return $this->commonContext() ?? HtmlContext::Style;
+    }
+
+    /**
+     * The context whose escaping is safe at every place where the render may be: $preferred when it is one of them
+     * and safe at all, or else that of text or of an attribute, where a value reads the same. Null when none is safe.
+     */
+    public function commonContext(?HtmlContext $preferred = null): ?HtmlContext
+    {
+        $places = $this->places();
+
+        if (count($places) === 1) {
+            return $places[0];
+        }
+
+        $plain = [HtmlContext::Text, HtmlContext::Attribute, HtmlContext::AttrUnquoted, HtmlContext::Url, HtmlContext::UrlUnquoted];
+
+        foreach (in_array($preferred, $places, true) ? [$preferred, ...$plain] : $plain as $context) {
+            if (EscaperService::isSafeAt($context, ...$places)) {
+                return $context;
+            }
+        }
+
+        return null;
     }
 
     /** Whether an output here is at the start of a URL value: null when only the render can tell, false outside URLs. */
     public function urlStart(): ?bool
     {
-        return $this->markup->urlStart();
+        $starts  = $this->urlStarts();
+        $isStart = in_array(true, $starts, true);
+
+        return $isStart && in_array(false, $starts, true) ? null : $isStart;
     }
 
     /**
@@ -133,31 +146,71 @@ final class EscapeContextDetector
         return $this->directive;
     }
 
-    /** From here on $start holds: true, or null when only the render can tell. */
+    /** From here on $start holds, where a URL is being written: null when only the render can tell. */
     public function assumeUrlStart(?bool $start): void
     {
-        $this->markup->assumeUrlStart($start);
-        $this->finish();
+        $ways = [];
+
+        foreach ($this->ways as $way) {
+            foreach ($start === null ? [true, false] : [$start] as $isStart) {
+                $next = clone $way;
+                $next->assumeUrlStart($isStart);
+                $ways[] = $next;
+            }
+        }
+
+        $this->ways = self::distinct($ways);
     }
 
     /**
-     * Where the markup goes on after parts of which the render writes one. The parts of a balanced template
-     * end at the same place; some may have written the start of the attribute value and others not, and then
-     * urlStart() is null. Where they end at different places, an event handler or a URL counts before a plain
-     * attribute, and among equals the last part that moved on from $before.
+     * From here on each condition has the value given for it: a way for which it had the other value ends here.
      *
-     * @param non-empty-list<self> $ends the detector after each part; $before itself where none may be written
+     * @param array<array-key, bool> $conditions
      */
-    public static function afterOneOf(self $before, array $ends): self
+    public function assume(array $conditions): void
     {
-        $next = clone $before;
+        $possible = array_filter($this->ways, static fn(HtmlReading $way): bool => !array_any(
+            $conditions,
+            static fn(bool $value, int|string $condition): bool => ($way->conditions[$condition] ?? $value) !== $value,
+        ));
 
-        if (array_any($ends, static fn(self $end): bool => $end->written !== $before->written)) {
-            $next->markup = HtmlTokenizer::afterOneOf($before->markup, array_map(static fn(self $end): HtmlTokenizer => $end->markup, $ends));
-            $next->finish();
+        $this->isPossible = $this->isPossible && $possible !== [];
+
+        foreach ($possible as $way) {
+            $way->conditions = $conditions + $way->conditions;
         }
 
-        return $next;
+        $this->ways = $possible === [] ? $this->ways : array_values($possible);
+    }
+
+    /** What was known of the conditions that contain $part no longer holds. */
+    public function forget(string $part): void
+    {
+        foreach ($this->ways as $way) {
+            $way->conditions = array_filter($way->conditions, static fn(int|string $condition): bool => !str_contains((string) $condition, $part), ARRAY_FILTER_USE_KEY);
+        }
+    }
+
+    /**
+     * The detector after parts of which the render writes one: it goes on from the end of each.
+     *
+     * @param non-empty-list<self> $ends the detector after each part; the one before them where none may be written
+     *
+     * @return self|null null when they end at more places than a page has a reason for
+     */
+    public static function afterOneOf(array $ends): ?self
+    {
+        $possible = array_values(array_filter($ends, static fn(self $end): bool => $end->isPossible));
+        $possible = $possible === [] ? $ends : $possible;
+        $next     = clone $possible[0];
+
+        foreach (array_slice($possible, 1) as $end) {
+            $next->ways = [...$next->ways, ...(clone $end)->ways];
+        }
+
+        $next->ways = self::distinct($next->ways);
+
+        return count($next->ways) > self::MOST_WAYS ? null : $next;
     }
 
     /**
@@ -168,7 +221,15 @@ final class EscapeContextDetector
      */
     public function javaScriptEnclosure(): ?string
     {
-        return $this->markup->javaScriptEnclosure();
+        foreach ($this->ways as $way) {
+            $enclosure = $way->markup->javaScriptEnclosure();
+
+            if ($enclosure !== null) {
+                return $enclosure;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -177,47 +238,87 @@ final class EscapeContextDetector
      */
     public function markValueEmitted(): void
     {
-        $this->markup->valueEmitted();
-        $this->finish();
+        foreach ($this->ways as $way) {
+            $way->valueEmitted();
+        }
+
+        $this->ways = self::distinct($this->ways);
     }
 
     public function reset(): void
     {
-        $this->markup    = new HtmlTokenizer($this->isXml);
-        $this->directive = null;
-        $this->finish();
+        $this->ways       = [new HtmlReading($this->isXml)];
+        $this->isPossible = true;
+        $this->directive  = null;
     }
 
     public function process(string $text): void
     {
-        $markup = $this->unfinished . $text;
-        $length = strlen($markup) - self::unfinishedLength($markup);
+        $starts          = count($this->ways) > 1 ? $this->urlStarts() : [];
+        $this->directive = null;
 
-        $this->markup = $this->known;
-        $this->markup->read(substr($markup, 0, $length));
-
-        $colon           = $this->markup->directiveAt();
-        $this->directive = $colon === null ? null : $colon - strlen($this->unfinished);
-
-        $this->finish();
-
-        if ($length < strlen($markup)) {
-            $this->markup     = clone $this->known;
-            $this->unfinished = substr($markup, $length);
-            $this->markup->read($this->unfinished);
+        foreach ($this->ways as $way) {
+            $colon = $way->read($text);
+            $this->directive ??= $colon;
         }
+
+        if ($starts !== [] && $this->urlStart() === null && $this->urlStarts() !== $starts) {
+            // The render knows whether the start of the URL was written before this text, not what the text did on each way.
+            $this->assumeUrlStart(true);
+        }
+
+        $this->ways = self::distinct($this->ways);
     }
 
-    /** What was read so far stands: no later text changes it. */
-    private function finish(): void
+    /**
+     * The contexts at the ends of the ways, each of them once. A comment does not count beside another place:
+     * nobody reads it, and every escaping is safe in it.
+     *
+     * @return non-empty-list<HtmlContext>
+     */
+    private function places(): array
     {
-        $this->known      = $this->markup;
-        $this->unfinished = '';
-        ++$this->written;
+        $shown  = array_filter($this->ways, static fn(HtmlReading $way): bool => $way->markup->context() !== HtmlContext::HtmlComment);
+        $isText = array_all($shown, static fn(HtmlReading $way): bool => $way->markup->context() === HtmlContext::Text);
+        $places = [];
+
+        foreach ($shown as $way) {
+            // An output that writes the names of a tag gets the escaping of text. Where it may be a value instead, it must stay one word.
+            $place = !$isText && $way->markup->isInTag() ? HtmlContext::AttrUnquoted : $way->markup->context();
+
+            if (!in_array($place, $places, true)) {
+                $places[] = $place;
+            }
+        }
+
+        return $places === [] ? [HtmlContext::HtmlComment] : $places;
     }
 
-    private static function unfinishedLength(string $markup): int
+    /** @return list<bool|null> for each way, whether an output here is at the start of the URL being written; null outside a URL */
+    private function urlStarts(): array
     {
-        return preg_match(self::UNFINISHED, substr($markup, -self::LONGEST_MARK), $m) === 1 ? strlen($m[0]) : 0;
+        return array_map(static fn(HtmlReading $way): ?bool => $way->markup->urlStart(), $this->ways);
+    }
+
+    /**
+     * @param non-empty-list<HtmlReading> $ways
+     *
+     * @return non-empty-list<HtmlReading> one for those that have come to the same place, with the conditions that
+     *                                     were the same for them
+     */
+    private static function distinct(array $ways): array
+    {
+        if (count($ways) === 1) {
+            return $ways;
+        }
+
+        $distinct = [];
+
+        foreach ($ways as $way) {
+            $same             = $distinct[serialize($way->place())] ??= $way;
+            $same->conditions = array_intersect_assoc($same->conditions, $way->conditions);
+        }
+
+        return array_values($distinct);
     }
 }

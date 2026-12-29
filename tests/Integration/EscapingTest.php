@@ -186,6 +186,181 @@ final class EscapingTest extends EngineTestCase
         self::assertSame($expected, $this->render($template, ['v' => $value, 'w' => '']));
     }
 
+    /** @return iterable<string, array{0: string, 1: string, 2: string, 3: string}> template, value, expected with the condition, without it */
+    public static function markupThatAConditionLeavesOpen(): iterable
+    {
+        $url  = 'javascript:alert(1)';
+        $more = 'a onmouseover=alert(1)';
+        $bare = 'a&#x20;onmouseover&#x3d;alert&#x28;1&#x29;';
+
+        yield 'name of the element, in one branch' => ['<a{% if x %}{% else %} b="c"{% endif %}href="{{ v }}">', $url, '<ahref="">', '<a b="c"href="">'];
+        yield 'space after it, in one branch'      => ['<a{% if x %}{% else %} {% endif %}href="{{ v }}">', $url, '<ahref="">', '<a href="">'];
+        yield 'slash after it, in one branch'      => ['<a{% if x %}{% else %}/{% endif %}href="{{ v }}">', $url, '<ahref="">', '<a/href="">'];
+        yield 'space after it, in an empty loop'   => ['<a{% for i in [] %}{% else %} {% endfor %}href="{{ v }}">', $url, '<a href="">', '<a href="">'];
+        yield 'prefix of the attribute'            => ['<img {% if x %}data-{% endif %}src="{{ v }}">', $url, '<img data-src="">', '<img src="">'];
+        yield 'prefix of the attribute, in else'   => ['<img {% if x %}{% else %}data-{% endif %}src="{{ v }}">', $url, '<img src="">', '<img data-src="">'];
+        yield 'end of the attribute before'        => ['<a b="{% if x %}" {% endif %}href="{{ v }}">', $url, '<a b="" href="">', '<a b="href="">'];
+        yield 'quote before the value'             => ['<p title={% if x %}"{% endif %}{{ v }}{% if x %}"{% endif %}>', $more, "<p title=\"{$bare}\">", "<p title={$bare}>"];
+        yield 'quote before a URL'                 => ['<a href={% if x %}"{% endif %}{{ v }}{% if x %}"{% endif %}>', $url, '<a href="">', '<a href=>'];
+        yield 'value or the text of the tag'       => ['<p {% if x %}title="{% endif %}{{ v }}">', $more, "<p title=\"{$bare}\">", "<p {$bare}\">"];
+        yield 'start of a comment'                 => ['{% if x %}<!-- {% endif %}<a href="{{ v }}">', $url, '<!-- <a href="">', '<a href="">'];
+        yield 'end of a comment'                   => ['<!-- {% if x %}-->{% endif %}<a href="{{ v }}">', $url, '<!-- --><a href="">', '<!-- <a href="">'];
+        yield 'end of a text area'                 => ['<textarea>{% if x %}</textarea>{% endif %}<a href="{{ v }}">', $url, '<textarea></textarea><a href="">', '<textarea><a href="">'];
+        yield 'handler or URL'                     => ['<a {% if x %}onclick{% else %}href{% endif %}="{{ v }}">', $url, '<a onclick="&quot;javascript:alert(1)&quot;">', '<a href="&quot;javascript:alert(1)&quot;">'];
+        yield 'text of a script or not'            => ['{% if x %}<script>{% endif %}f({{ v }}){% if x %}</script>{% endif %}', ')', '<script>f(")")</script>', 'f(")")'];
+        yield 'text of a style or not'             => ['{% if x %}<style>{% endif %}{{ v }}{% if x %}</style>{% endif %}', 'a}b', '<style>a\\00007Db</style>', 'a\\00007Db'];
+        yield 'reference that the branch begins'   => ['<a href="{% if x %}&#x{% endif %}20;{{ v }}">', $url, '<a href="&#x20;">', '<a href="20;">'];
+        yield 'tag that a branch begins'           => ['{% if y %}<a href="/{% elseif x %}<a href="{% else %}<{% endif %}a href="{{ v }}">', $url, '<a href="a href="">', '<a href="">'];
+        yield 'element with t:if'                  => ["<p t:if=\"x\">{% if y %}<b c=\"{% else %}<b c='\">{% endif %}</p><a href=\"{{ v }}\">", $url, "<p><b c='\"></p><a href=\"\">", '<a href="">'];
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('markupThatAConditionLeavesOpen')]
+    public function anOutputIsSafeAtEveryPlaceThatAConditionLeavesItAt(string $template, string $value, string $with, string $without): void
+    {
+        foreach ([$with => true, $without => null] as $expected => $condition) {
+            $data = ['v' => $value, 'x' => $condition, 'y' => null];
+
+            self::assertSame($expected, $this->render($template, $data));
+            self::assertSame($expected, $this->engine(['main' => $template], options: new EngineOptions(optimize: false))->render('main', $data)->output);
+        }
+    }
+
+    /** @return iterable<string, array{0: string, 1: string, 2: string}> template, expected with the condition, without it */
+    public static function markupThatTheSameConditionCloses(): iterable
+    {
+        $link = '<a href="{{ v }}">{{ v }}</a>';
+        $page = '<a href="/a b">/a b</a>';
+
+        yield 'script'            => ["{% if x %}<script>{% endif %}f(1);{% if x %}</script>{% endif %}{$link}", "<script>f(1);</script>{$page}", "f(1);{$page}"];
+        yield 'style'             => ["{% if x %}<style>{% endif %}b {}{% if x %}</style>{% endif %}{$link}", "<style>b {}</style>{$page}", "b {}{$page}"];
+        yield 'comment'           => ["{% if x %}<!-- {% endif %}{$link}{% if x %} -->{% endif %}{$link}", "<!-- {$page} -->{$page}", $page . $page];
+        yield 'quote'             => ["<p{% if x %} title=\"{% endif %}{% if x %}{{ v }}\"{% endif %}><script>f({{ v }})</script>", '<p title="/a b"><script>f("\/a b")</script>', '<p><script>f("\/a b")</script>'];
+        yield 'name of the tag'   => ["<{% if x %}style{% else %}pre{% endif %}>b {}</{% if x %}style{% else %}pre{% endif %}>{$link}", "<style>b {}</style>{$page}", "<pre>b {}</pre>{$page}"];
+        yield 'JavaScript string' => ['<script>let a = {% if x %}"{% endif %}1{% if x %}"{% endif %}; let b = {{ v }};</script>', '<script>let a = "1"; let b = "\/a b";</script>', '<script>let a = 1; let b = "\/a b";</script>'];
+        yield 'its opposite'      => ["{% if not x %}<style>{% endif %}b {}{% if not x %}</style>{% endif %}{% if x %}<!--{% endif %}{% if not x %}{$link}{% endif %}", 'b {}<!--', "<style>b {}</style>{$page}"];
+        yield 'opposite branches' => ["{% if x %}{% else %}<style>{% endif %}b {}{% if not x %}</style>{% endif %}{$link}", "b {}{$page}", "<style>b {}</style>{$page}"];
+        yield 'negated test'      => ["{% if x is empty %}<style>{% endif %}b {}{% if x is not empty %}<p>{% else %}</style>{% endif %}{$link}", "b {}<p>{$page}", "<style>b {}</style>{$page}"];
+        yield 'negated operator'  => ["{% if x not in [true] %}<style>{% endif %}b {}{% if x in [true] %}<p>{% else %}</style>{% endif %}{$link}", "b {}<p>{$page}", "<style>b {}</style>{$page}"];
+        yield 'filter'            => ["{% if x|default(0) %}<style>{% endif %}b {}{% if x|default(0) %}</style>{% endif %}{$link}", "<style>b {}</style>{$page}", "b {}{$page}"];
+        yield 'member'            => ["{% if u.a.b == x %}<style>{% endif %}b {}{% if u.a.b == x %}</style>{% endif %}{$link}", "b {}{$page}", "<style>b {}</style>{$page}"];
+        yield 'number'            => ["{% if 1 %}<style>{% endif %}b {}{% if 1 %}</style>{% endif %}{% if x %}{$link}{% endif %}", "<style>b {}</style>{$page}", '<style>b {}</style>'];
+        yield 'one of several'    => ["{% if v == 1 %}<script>{% elseif x %}<style>{% endif %}{% if v == 1 %}</script>{% elseif x %}</style>{% endif %}{$link}", "<style></style>{$page}", $page];
+        yield 'inside another'    => ["{% if x %}<style>{% if x %}b {}{% else %}<p title=\"{% endif %}</style>{% endif %}{$link}", "<style>b {}</style>{$page}", $page];
+        yield 'around a loop'     => ["{% if x %}<style>{% endif %}{% for i in [1, 2] %}b{{ i }} {}{% endfor %}{% if x %}</style>{% endif %}", '<style>b1 {}b2 {}</style>', 'b1 {}b2 {}'];
+        yield 'within a loop'     => ["{% for i in [1, 2] %}{% if loop.first %}<style>{% endif %}b {}{% if loop.first %}</style>{% endif %}{% endfor %}{% if x %}{$link}{% endif %}", "<style>b {}</style>b {}{$page}", '<style>b {}</style>b {}'];
+        yield 'around a variable' => ["{% if x %}<style>{% endif %}{% set y = 1 %}b {}{% if x %}</style>{% endif %}{$link}", "<style>b {}</style>{$page}", "b {}{$page}"];
+    }
+
+    #[Test]
+    #[DataProvider('markupThatTheSameConditionCloses')]
+    public function aConditionClosesWhatItOpened(string $template, string $with, string $without): void
+    {
+        foreach ([$with => true, $without => null] as $expected => $condition) {
+            $data = ['v' => '/a b', 'x' => $condition];
+
+            self::assertSame($expected, $this->render($template, $data));
+            self::assertSame($expected, $this->engine(['main' => $template], options: new EngineOptions(optimize: false))->render('main', $data)->output);
+        }
+    }
+
+    #[Test]
+    public function aConditionAroundAnInlinedPartialClosesWhatItOpened(): void
+    {
+        $template = '{% if x %}<style>{% endif %}{% include "css" %}{% if x %}</style>{% endif %}<a href="{{ v }}">';
+        $partials = ['css' => '{% set z = 1 %}b {}'];
+
+        self::assertSame('<style>b {}</style><a href="/a b">', $this->render($template, ['v' => '/a b', 'x' => true], $partials));
+        self::assertSame('b {}<a href="/a b">', $this->render($template, ['v' => '/a b', 'x' => false], $partials));
+    }
+
+    /** @return iterable<string, array{string}> what the partial is given */
+    public static function variablesOfAPartial(): iterable
+    {
+        yield 'some of its own' => ['with {"x": 1}'];
+        yield 'none'            => ['only'];
+        yield 'set in it'       => [''];
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('variablesOfAPartial')]
+    public function aConditionInAPartialMayBeAnotherOne(string $variables): void
+    {
+        $template = '{% if x %}<style>{% endif %}{% include "end" ' . $variables . ' %}';
+        $partial  = ($variables === '' ? '{% set x = 1 %}' : '') . '{% if x %}</style>{% endif %}{{ v }}';
+
+        $this->expectException(CompilationException::class);
+        $this->expectExceptionMessageMatches('/^\[TM_7070] Output whose place in the markup depends on a condition/');
+
+        $this->render($template, ['v' => 'a', 'x' => null], ['end' => $partial]);
+    }
+
+    /** @return iterable<string, array{0: string}> */
+    public static function outputsThatNoEscapingFits(): iterable
+    {
+        yield 'document or URL'        => ['<iframe {% if x %}srcdoc{% else %}src{% endif %}="{{ v }}">'];
+        yield 'script or attribute'    => ["{% if x %}<script>{% else %}<p title=\"{% endif %}\n{{ v }}"];
+        yield 'script or style'        => ['<{% if x %}script{% else %}style{% endif %}>{{ v }}'];
+        yield 'script or text'         => ['<{% if x %}script{% else %}pre{% endif %}>{{ v }}'];
+        yield 'style or text'          => ['<{% if x %}style{% else %}pre{% endif %}>{{ v }}'];
+        yield 'style or attribute'     => ['<p {% if x %}{% else %}data-{% endif %}style="{{ v }}">'];
+        yield 'handler or attribute'   => ['<p {% if x %}data-{% endif %}onclick="f({{ v }})">'];
+        yield 'handler or style'       => ['<p {% if x %}onclick{% else %}style{% endif %}="{{ v }}">'];
+        yield 'handler or name in a tag' => ['<a{% if x %}{% else %} {% endif %}onclick="f({{ v }})">'];
+        yield 'script or name in a tag' => ['{% if x %}<script>{% else %}<p {% endif %}{{ v }}'];
+        yield 'variable set in between' => ["{% if x %}<style>{% endif %}\n{% set x = 1 %}{% if x %}</style>{% endif %}{{ v }}"];
+        yield 'variable set by a loop' => ['{% if x %}<style>{% endif %}{% for x in [1] %}{% if x %}</style>{% endif %}{{ v }}{% endfor %}'];
+        yield 'variable of a loop, after it' => ['{% for x in [1] %}{% if x %}<style>{% endif %}{% endfor %}{% if x %}</style>{% endif %}{{ v }}'];
+        yield 'variable set in a loop, after it' => ['{% for i in [1] %}{% set x = 1 %}{% if x %}<style>{% endif %}{% endfor %}{% if x %}</style>{% endif %}{{ v }}'];
+        yield 'function'               => ['{% if max(x, 0) %}<style>{% endif %}{% if max(x, 0) %}</style>{% endif %}{{ v }}'];
+        yield 'method'                 => ['{% if x.y() %}<style>{% endif %}{% if x.y() %}</style>{% endif %}{{ v }}'];
+        yield 'macro'                  => ['{% macro m() %}{% endmacro %}{% if m() == "" %}<style>{% endif %}{% if m() == "" %}</style>{% endif %}{{ v }}'];
+        yield 'variable set in a capture' => ['{% if x %}<style>{% endif %}{% set y %}{% set x = 1 %}{% endset %}{% if x %}</style>{% endif %}{{ v }}'];
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('outputsThatNoEscapingFits')]
+    public function anOutputThatNoEscapingFitsFailsCompilation(string $template): void
+    {
+        try {
+            $this->render($template, ['v' => 'a', 'x' => null]);
+            self::fail("Compiled: {$template}");
+        } catch (CompilationException $exception) {
+            self::assertSame(TmCode::UnsafeOutputPosition, $exception->errorCode);
+            self::assertStringContainsString('Output whose place in the markup depends on a condition', $exception->getMessage());
+            self::assertSame(1 + substr_count((string) strstr($template, '{{', true), "\n"), $exception->position?->line);
+        }
+
+        self::assertSame(
+            $this->render(str_replace('{{ v }}', 'a', $template), ['x' => null]),
+            $this->render(str_replace('{{ v }}', '{!! v !!}', $template), ['v' => 'a', 'x' => null]),
+        );
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function conditionsThatLeaveTooManyPlacesFailCompilation(): void
+    {
+        $template = static fn(int $conditions): string => "<p>\n<a" . implode('', array_map(
+            static fn(int $number): string => "{% if v == {$number} %}b{$number}{% endif %}",
+            range(1, $conditions),
+        )) . ' href="{{ v }}">';
+
+        self::assertSame("<p>\n<a href=\"\">", $this->render($template(6), ['v' => 'javascript:alert(1)']));
+
+        try {
+            $this->render($template(7), ['v' => 'a']);
+            self::fail('Compiled.');
+        } catch (CompilationException $exception) {
+            self::assertSame(TmCode::UnsafeOutputPosition, $exception->errorCode);
+            self::assertStringContainsString('Conditions that leave the markup at too many places', $exception->getMessage());
+            self::assertSame(2, $exception->position?->line);
+        }
+    }
+
     /** @return iterable<string, array{string}> */
     public static function templatesWithoutLineEnds(): iterable
     {
@@ -234,6 +409,9 @@ final class EscapingTest extends EngineTestCase
         yield 'after an odd comment'  => ['<!--><script>let s = "{{ v }}";</script>', 'string'];
         yield 'in an escaped script'  => ["<script><!-- <script></script>\n'{{ v }}'</script>", 'string'];
         yield 'mark over a comment'   => ['<script>/* it\'s *{# c #}/ let s = "{{ v }}";</script>', 'string'];
+        yield 'closed in one branch'  => ['<script>let s = "{% if u %}"{% endif %}; let n = {{ v }};</script>', 'string'];
+        yield 'closed in the last one' => ['<script>let s = "{% if u %}{% else %}"{% endif %}; let n = {{ v }};</script>', 'string'];
+        yield 'opened in the first'   => ['<script>let s = {% if u %}"{% else %}1{% endif %}; let n = {{ v }};</script>', 'string'];
     }
 
     #[Test]

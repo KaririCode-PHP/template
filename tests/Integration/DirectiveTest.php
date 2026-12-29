@@ -218,6 +218,52 @@ final class DirectiveTest extends TestCase
         $engine->render('typo');
     }
 
+    /** @return iterable<string, array{0: string}> a directive that some render writes into a tag, although the text before it ends the tag */
+    public static function directivesInATagOfSomeRender(): iterable
+    {
+        yield 'in the other branch'       => ['<item {% if a %}>{% else %}t:if="no">{% endif %}s</item>'];
+        yield 'in the else of a loop'     => ['<item {% for i in list %}>{% else %}t:if="no">{% endfor %}s</item>'];
+        yield 'after the branches'        => ['{% if a %}<item>{% else %}<item {% if b %}>{% endif %}{% endif %}t:if="no">s</item>'];
+        yield 'after a loop'              => ['<item {% for i in list %}>{% endfor %}t:if="no">s</item>'];
+        yield 'after a capture'           => ['<item {% set b %}>{% endset %}t:if="no">s</item>'];
+        yield 'under the same condition'  => ['{% if a %}<item {% else %}<b>{% endif %}{% if a %}t:if="no">{% endif %}s</item>'];
+        yield 'under another condition'   => ['{% if a %}<item {% endif %}{% set a = 1 %}{% if a %}>{% endif %} t:if="no">s</item>'];
+        yield 'in the content of a slot'  => ['<x-card><item {% if a %}>{% endif %}t:if="no">s</item></x-card>'];
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('directivesInATagOfSomeRender')]
+    public function aDirectiveIsRefusedWhenItIsInATagOnOneWayThroughTheConditions(string $template): void
+    {
+        foreach ([FormatType::Html, FormatType::Rss] as $format) {
+            try {
+                $this->render($template, format: $format);
+                self::fail("{$format->name} was rendered");
+            } catch (SyntaxException $refusal) {
+                self::assertSame('[TM_7012] Misplaced directive (t:if, t:foreach and t:class belong in the opening tag of an element) at line 1 in "page"', $refusal->getMessage());
+            }
+        }
+    }
+
+    /** @return iterable<string, array{0: string, 1: string}> */
+    public static function directivesInTextOfEveryRender(): iterable
+    {
+        yield 'after the same condition'  => ['{% if no %}<item {% endif %}{% if no %}>{% endif %} t:if="no"', ' t:if="no"'];
+        yield 'after the other condition' => ['{% if no %}<item {% else %}<b {% endif %}{% if not no %}>{% endif %}{% if not no %} t:if="no"{% endif %}', '<b > t:if="no"'];
+        yield 'after both branches'       => ['<item {% if no %}a>{% else %}b>{% endif %} t:if="no"', '<item b> t:if="no"'];
+        yield 'after a capture'           => ['{% set b %}<item {% endset %}> t:if="no"', '> t:if="no"'];
+        yield 'after a macro'             => ['{% macro m() %}<item {% endmacro %}> t:if="no"', '> t:if="no"'];
+    }
+
+    #[Test]
+    #[DataProvider('directivesInTextOfEveryRender')]
+    public function aDirectiveInTextOnEveryWayThroughTheConditionsStays(string $template, string $expected): void
+    {
+        self::assertSame($expected, $this->render($template));
+        self::assertSame($expected, $this->render($template, format: FormatType::Rss));
+    }
+
     #[Test]
     #[Group('fail-closed')]
     public function aDirectiveThatAPartialOrAChildPutsIntoATagIsRefused(): void
@@ -248,10 +294,10 @@ final class DirectiveTest extends TestCase
         self::assertSame('<p t:foo="a">s</p> ', $engine->render('note', ['no' => false])->output);
     }
 
-    private function render(string $template, bool $optimize = true): string
+    private function render(string $template, bool $optimize = true, FormatType $format = FormatType::Html): string
     {
         $engine = new TemplateEngine(
-            new ArrayLoader(['page' => $template, 'card' => '<i>{{ title }}</i>']),
+            new ArrayLoader(['page' => $template, 'card' => '<i>{{ title }}</i>'], $format),
             new EngineOptions(optimize: $optimize),
         );
         $engine->addComponentTemplate('card', 'card');

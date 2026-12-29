@@ -131,6 +131,22 @@ class CompilationException extends ConfigurationException implements TemplateExc
         return $exception;
     }
 
+    public static function outputInSeveralPlaces(int $line): static
+    {
+        $exception = new static(code: TmCode::UnsafeOutputPosition, message: self::at(message: 'Output whose place in the markup depends on a condition (no escaping is safe at all of its places; write the output in each branch)', line: $line));
+        $exception->position = self::position($line);
+
+        return $exception;
+    }
+
+    public static function markupInTooManyPlaces(int $line): static
+    {
+        $exception = new static(code: TmCode::UnsafeOutputPosition, message: self::at(message: 'Conditions that leave the markup at too many places (end the branches of a condition at the same place)', line: $line));
+        $exception->position = self::position($line);
+
+        return $exception;
+    }
+
     public static function includeOutsideText(int $line): static
     {
         $exception = new static(code: TmCode::MarkupOutsideText, message: self::at(message: 'Runtime include outside HTML text (its markup is escaped for text; place it between elements)', line: $line));

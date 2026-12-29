@@ -31,6 +31,13 @@ All notable changes to this package are documented here. Format based on
   `--!>`, declarations, an HTML comment around a `<script>` tag inside a script, and an open comment or
   quote in the text of a `<textarea>`, a `<title>` or an `<iframe>`. After such markup an output inside a
   JavaScript string, and an include, a component or a slot outside text, now fail to compile (7070, 7071).
+- **An output after a condition is safe whichever branch was written.** Where the branches end at different
+  places of the markup, 5.2.0 escaped the output for one of them. **Update soon if a condition writes a part of
+  a tag, such as the start of an attribute's name, or only one end of a comment, before an output.** The output
+  now gets an escaping that is safe at each place: a URL is checked there too, and a value may be written with
+  more character references. Where none is safe, as inside a script on one way and in text on the other, and
+  where conditions leave more than 64 places, the template fails to compile (7070). A condition that opens
+  something and the same condition that closes it later count as one, so such pages keep their output.
 - Compiled templates run from PHP files that the engine writes, checks and
   includes, no longer through `eval()` (ADR-013). **Rendering now needs a
   directory that the user of the PHP process owns and can write**:

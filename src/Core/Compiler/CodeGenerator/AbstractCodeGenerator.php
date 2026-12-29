@@ -87,6 +87,9 @@ use KaririCode\Template\ValueObject\SourcePosition;
  */
 abstract class AbstractCodeGenerator extends AbstractAstVisitor
 {
+    /** In an expression that ExpressionCompiler wrote: the call of a function, a macro or a method. */
+    private const string CALL = '/\$__(?:fns|macros)\[|\], \[\d+ => \[/';
+
     protected ExpressionCompiler $expressions;
 
     private string $code = '';
@@ -100,6 +103,9 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
 
     /** How many nodes are being written around the current one. */
     private int $nesting = 0;
+
+    /** @var list<string|null> the variables that got a value so far, in order; null stands for all of them */
+    private array $assigned = [];
 
     /** @var list<string> tags used by the last generated template */
     public array $usedTags {
@@ -126,8 +132,10 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
         get => array_map('strval', array_keys($this->dependencySet));
     }
 
+    /** @param MarkupPlace|null $place follows the markup from part to part; null in a format without markup */
     public function __construct(
         private readonly ?ExtensionRegistry $extensions = null,
+        private readonly ?MarkupPlace $place = null,
     ) {
         $this->expressions = new ExpressionCompiler($extensions);
     }
@@ -141,6 +149,7 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
         $this->tags          = [];
         $this->dependencySet = [];
         $this->hoisted      = [];
+        $this->assigned     = [];
 
         $macros            = self::collectMacros($root->body);
         $this->expressions = new ExpressionCompiler(
@@ -185,31 +194,66 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
 
     abstract protected function emitOutput(string $value, EscapeStrategy $escape, int $line): void;
 
-    protected function beginDocument(): void {}
+    protected function beginDocument(): void
+    {
+        $this->place?->reset();
+    }
 
     /** Called before markup rendered out of the main flow (macro bodies, component slots). */
-    protected function enterIsolatedMarkup(): void {}
+    protected function enterIsolatedMarkup(): void
+    {
+        $this->enterCapture();
+        $this->place?->here->reset();
+    }
 
     /** Called after it, so the surrounding markup continues where it was. */
-    protected function leaveIsolatedMarkup(): void {}
+    protected function leaveIsolatedMarkup(): void
+    {
+        $this->leaveCapture();
+    }
 
     /** Called before the body of a `{% set %}`, which goes into a variable and not into the markup around it. */
-    protected function enterCapture(): void {}
+    protected function enterCapture(): void
+    {
+        $this->place?->enterCapture();
+    }
 
     /** Called after it. */
-    protected function leaveCapture(): void {}
+    protected function leaveCapture(): void
+    {
+        $this->place?->leaveCapture();
+    }
 
     /** Called before parts of which the render writes at most one: the branches of a condition, or a loop and its `else`. */
-    protected function openAlternatives(): void {}
+    protected function openAlternatives(): void
+    {
+        $this->place?->openAlternatives();
+    }
 
-    /** Called before each part; a part that $repeats is the body of a loop. */
-    protected function enterAlternative(bool $repeats): void {}
+    /**
+     * Called before each part; a part that $repeats is the body of a loop.
+     *
+     * @param array<array-key, bool> $conditions what is known of the conditions, in PHP, when the render writes the part
+     */
+    protected function enterAlternative(bool $repeats, array $conditions): void
+    {
+        $this->place?->enterAlternative($conditions);
+    }
 
-    /** Called after each part. */
-    protected function leaveAlternative(): void {}
-
-    /** Called after the last part: whether one of them is always written. */
-    protected function closeAlternatives(bool $always): void {}
+    /**
+     * Called after the last part.
+     *
+     * @param array<array-key, bool>|null $unless what is known when the render writes none of them; null when it always writes one
+     * @param int                         $line   where the construct starts
+     *
+     * @throws CompilationException when the parts end at too many places of the markup
+     */
+    protected function closeAlternatives(?array $unless, int $line): void
+    {
+        if ($this->place?->closeAlternatives($unless) === false) {
+            throw CompilationException::markupInTooManyPlaces($line);
+        }
+    }
 
     /**
      * Called before markup compiled elsewhere is written here (runtime includes, components, slots).
@@ -217,15 +261,6 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
      * @param 'Runtime include'|'Component'|'Slot' $construct
      */
     protected function placeMarkup(string $construct, int $line): void {}
-
-    /**
-     * Called after literal text of the template: the offset in it of the colon of an attribute whose name
-     * starts with `t:`, null when there is none or the format has no attributes.
-     */
-    protected function directiveAt(): ?int
-    {
-        return null;
-    }
 
     protected function line(string $php): void
     {
@@ -246,7 +281,7 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     public function visitText(TextNode $node): ?Node
     {
         $this->emitText($node->content);
-        $colon = $node->verbatim ? null : $this->directiveAt();
+        $colon = $node->verbatim ? null : $this->place?->here->directiveAt();
 
         if ($colon !== null) {
             self::refuseDirective($node, $colon);
@@ -287,20 +322,22 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     {
         $this->markTag('if');
         $this->openAlternatives();
+        $conditions = [];
 
         foreach ($node->branches as $index => $branch) {
             $condition = $this->expressions->compile($branch['condition'], $node->line);
             $this->line(($index === 0 ? 'if' : '} elseif') . " ({$condition}) {");
-            $this->visitAlternative($branch['body']);
+            $this->visitAlternative($branch['body'], conditions: self::decided($condition, true) + $conditions);
+            $conditions = self::decided($condition, false) + $conditions;
         }
 
         if ($node->elseBranch !== null) {
             $this->line('} else {');
-            $this->visitAlternative($node->elseBranch);
+            $this->visitAlternative($node->elseBranch, conditions: $conditions);
         }
 
         $this->line('}');
-        $this->closeAlternatives(always: $node->elseBranch !== null);
+        $this->closeAlternatives(unless: $node->elseBranch === null ? $conditions : null, line: $node->line);
 
         return $node;
     }
@@ -309,11 +346,13 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     public function visitFor(ForNode $node): ?Node
     {
         $this->markTag('for');
+        $scope = $this->assign(...array_filter([$node->valueVar, $node->keyVar, 'loop'], is_string(...)));
         $this->openAlternatives();
         $loop = $this->openLoop(collection: $node->collection, key: $node->keyVar, value: $node->valueVar, line: $node->line);
         $this->visitAlternative($node->body, repeats: true);
         $this->closeLoop($loop, $node->elseBody);
-        $this->closeAlternatives(always: $node->elseBody !== null);
+        $this->closeAlternatives(unless: $node->elseBody === null ? [] : null, line: $node->line);
+        $this->endScope($scope);
 
         return $node;
     }
@@ -354,18 +393,7 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
         $with = $node->with === null ? null : '(array) (' . $this->expressions->compile($node->with, $node->line) . ')';
 
         if ($node->inlined !== null) {
-            $saved = $this->tmp('include');
-            $this->line("{$saved} = \$__ctx;");
-
-            if ($node->only) {
-                $this->line('$__ctx = ' . ($with === null ? '$__globals' : "array_merge(\$__globals, {$with})") . ';');
-            } elseif ($with !== null) {
-                $this->line("\$__ctx = array_merge(\$__ctx, {$with});");
-            }
-
-            $inlined = $node->inlined;
-            self::readFrom($this->expressions->literalString($node->template), fn() => $this->visitAll($inlined));
-            $this->line("\$__ctx = {$saved};");
+            $this->emitInlinedInclude(include: $node, body: $node->inlined, with: $with);
 
             return $node;
         }
@@ -391,6 +419,32 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
         return $node;
     }
 
+    /**
+     * @param list<Node>  $body the partial, compiled where the include stands
+     * @param string|null $with the variables given to it, in PHP
+     */
+    private function emitInlinedInclude(IncludeNode $include, array $body, ?string $with): void
+    {
+        $saved     = $this->tmp('include');
+        $variables = match (true) {
+            $include->only && $with === null => '$__globals',
+            $include->only                   => "array_merge(\$__globals, {$with})",
+            $with !== null                   => "array_merge(\$__ctx, {$with})",
+            default                          => null,
+        };
+
+        $this->line("{$saved} = \$__ctx;");
+
+        if ($variables !== null) {
+            $this->line("\$__ctx = {$variables};");
+        }
+
+        $scope = $variables === null ? $this->assign() : $this->assign(null);
+        self::readFrom($this->expressions->literalString($include->template), fn() => $this->visitAll($body));
+        $this->line("\$__ctx = {$saved};");
+        $this->endScope($scope);
+    }
+
     #[\Override]
     public function visitMacro(MacroNode $node): ?Node
     {
@@ -413,6 +467,7 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
         $this->markTag('component');
         $this->placeMarkup('Component', $node->line);
         $slots = $this->tmp('slots');
+        $scope = $this->assign();
         $this->line("{$slots} = [];");
 
         foreach ($node->slots as $name => $body) {
@@ -422,6 +477,8 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
             $this->leaveIsolatedMarkup();
             $this->line("{$slots}[" . var_export($name, true) . '] = (string) ob_get_clean();');
         }
+
+        $this->endScope($scope);
 
         $props = [];
 
@@ -445,16 +502,18 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     {
         $this->markTag('slot');
         $this->placeMarkup('Slot', $node->line);
+        $this->openAlternatives();
         $slot = "\$__ctx['__slots'][" . var_export($node->name, true) . ']';
         $this->line("if (isset({$slot})) {");
         $this->line("echo {$slot};");
 
         if ($node->defaultBody !== null) {
             $this->line('} else {');
-            $this->visitAll($node->defaultBody);
+            $this->visitAlternative($node->defaultBody);
         }
 
         $this->line('}');
+        $this->closeAlternatives(unless: [], line: $node->line);
 
         return $node;
     }
@@ -462,18 +521,25 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     #[\Override]
     public function visitDirective(DirectiveNode $node): ?Node
     {
-        $directives = $node->directives;
-        $loop       = $this->openDirectiveScopes($node);
+        $isConditional = isset($node->directives['if']);
+        $scope         = $this->assign(...self::loopVariables($node->directives));
+        $this->openAlternatives();
+        $loop = $this->openDirectiveScopes($node);
 
+        $this->enterAlternative(repeats: $loop !== null, conditions: []);
         $this->emitDirectiveElement($node);
+        $this->place?->leaveAlternative();
 
-        if (isset($directives['if'])) {
+        if ($isConditional) {
             $this->line('}');
         }
 
         if ($loop !== null) {
             $this->closeLoop($loop, null);
         }
+
+        $this->closeAlternatives(unless: $isConditional || $loop !== null ? [] : null, line: $node->line);
+        $this->endScope($scope);
 
         return $node;
     }
@@ -506,6 +572,18 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
         }
 
         return $loop;
+    }
+
+    /**
+     * @param array<string, string> $directives
+     *
+     * @return list<string> the variables that the t:foreach of an element sets
+     */
+    private static function loopVariables(array $directives): array
+    {
+        return isset($directives['foreach'])
+            ? [$directives['foreach.value'] ?? 'item', ...array_filter([$directives['foreach.key'] ?? '']), 'loop']
+            : [];
     }
 
     /** The element itself: its tag with t:class merged, attributes, body and closing tag. */
@@ -563,12 +641,62 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
         }
     }
 
-    /** @param list<Node> $nodes a branch of a condition, the body of a loop ($repeats) or its `else` */
-    private function visitAlternative(array $nodes, bool $repeats = false): void
+    /**
+     * @param list<Node>          $nodes      a branch of a condition, the body of a loop ($repeats) or its `else`
+     * @param array<array-key, bool> $conditions see enterAlternative()
+     */
+    private function visitAlternative(array $nodes, bool $repeats = false, array $conditions = []): void
     {
-        $this->enterAlternative(repeats: $repeats);
+        $this->enterAlternative(repeats: $repeats, conditions: $conditions);
         $this->visitAll($nodes);
-        $this->leaveAlternative();
+        $this->place?->leaveAlternative();
+    }
+
+    /**
+     * What is known wherever $condition, in PHP, was $value: nothing after a call, which may return another value
+     * the next time. A negation, `!(…)` or `!` before a test, says it of the condition without it as well, so that
+     * `x` and `not x` are known to differ.
+     *
+     * @return array<array-key, bool>
+     */
+    private static function decided(string $condition, bool $value): array
+    {
+        return match (true) {
+            preg_match(self::CALL, $condition) === 1 => [],
+            str_starts_with($condition, '!')         => [substr($condition, 1) => !$value, substr($condition, 2, -1) => !$value],
+            default                                  => [$condition => $value],
+        };
+    }
+
+    /**
+     * The variables get a value, null for all of them.
+     *
+     * @return int for endScope(), when they have the old value again after a loop, a partial or a capture
+     */
+    private function assign(?string ...$variables): int
+    {
+        $scope = count($this->assigned);
+
+        foreach ($variables as $variable) {
+            $this->assigned[] = $variable;
+            $this->forgetConditions($variable);
+        }
+
+        return $scope;
+    }
+
+    /** A condition that names $variable, null for every variable, may now be another one. */
+    private function forgetConditions(?string $variable): void
+    {
+        $this->place?->here->forget($variable === null ? '' : var_export($variable, true));
+    }
+
+    /** The variables that got a value since assign() returned $scope change once more. */
+    private function endScope(int $scope): void
+    {
+        foreach (array_slice($this->assigned, $scope) as $variable) {
+            $this->forgetConditions($variable);
+        }
     }
 
     /** @param list<\KaririCode\Template\Core\AST\Node\FilterNode> $filters */
@@ -641,15 +769,19 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
 
         if ($node->body === null) {
             $this->line("{$target} = " . $this->expressions->compile((string) $node->expression, $node->line) . ';');
+            $this->assign($node->name);
 
             return;
         }
 
+        $scope = $this->assign();
         $this->line('ob_start();');
         $this->enterCapture();
         $this->visitAll($node->body);
         $this->leaveCapture();
         $this->line("{$target} = new " . self::safeClass() . '((string) ob_get_clean());');
+        $this->assign($node->name);
+        $this->endScope($scope);
     }
 
     private function emitMacro(MacroNode $macro): void

@@ -128,6 +128,16 @@ final class JavaScriptScanner
         };
     }
 
+    /**
+     * What the reading of the source that follows depends on: equal for two scanners that read it alike.
+     *
+     * @return list<mixed>
+     */
+    public function place(): array
+    {
+        return [$this->state, $this->substitutions, $this->escaped, $this->lineStart, $this->lastToken()];
+    }
+
     /** An output was written here; in code it is a complete value. */
     public function valueEmitted(): void
     {
@@ -352,6 +362,12 @@ final class JavaScriptScanner
         if ($char !== ' ' || !str_ends_with($this->tail, ' ')) {
             $this->tail = substr($this->tail . $char, -self::TAIL);
         }
+    }
+
+    /** The part of the tail that regexMayStart() can look at, now or after more characters. */
+    private function lastToken(): string
+    {
+        return preg_match('/(?:[\w$.\x80-\xff]++|[+]++|-++|.)? ?\z/s', $this->tail, $m) === 1 ? $m[0] : $this->tail;
     }
 
     /** Whether a `/` here starts a regular expression rather than a division (Go html/template, nextJSCtx). */

@@ -50,37 +50,25 @@ use KaririCode\Template\ValueObject\SafeString;
 final class XmlCodeGenerator extends AbstractCodeGenerator
 {
     /** Follows the tags, only to find a directive that would be written as an attribute. */
-    private readonly EscapeContextDetector $detector;
+    private readonly MarkupPlace $place;
 
     public function __construct(?ExtensionRegistry $extensions = null)
     {
-        parent::__construct($extensions);
-        $this->detector = EscapeContextDetector::forXml();
-    }
-
-    #[\Override]
-    protected function beginDocument(): void
-    {
-        $this->detector->reset();
-    }
-
-    #[\Override]
-    protected function directiveAt(): ?int
-    {
-        return $this->detector->directiveAt();
+        $this->place = new MarkupPlace(EscapeContextDetector::forXml());
+        parent::__construct($extensions, $this->place);
     }
 
     #[\Override]
     protected function emitText(string $text): void
     {
-        $this->detector->process($text);
+        $this->place->here->process($text);
         $this->line('echo ' . var_export($text, true) . ';');
     }
 
     #[\Override]
     protected function emitOutput(string $value, EscapeStrategy $escape, int $line): void
     {
-        $this->detector->markValueEmitted();
+        $this->place->here->markValueEmitted();
 
         if ($escape === EscapeStrategy::None) {
             $this->line('echo ' . ValueText::expression($value) . ';');

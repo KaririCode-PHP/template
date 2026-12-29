@@ -10,6 +10,7 @@ use Dom\Attr;
 use Dom\Comment;
 use Dom\HTMLDocument;
 use Dom\XPath;
+use KaririCode\Template\Core\Security\HtmlReading;
 use KaririCode\Template\Core\Security\HtmlTokenizer;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -17,6 +18,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(EscapeContextDetector::class)]
+#[CoversClass(HtmlReading::class)]
 #[CoversClass(HtmlTokenizer::class)]
 final class EscapeContextDetectorTest extends TestCase
 {
@@ -365,7 +367,28 @@ final class EscapeContextDetectorTest extends TestCase
         self::assertSame(HtmlContext::Attribute, $detector->currentContext());
     }
 
-    /** @return iterable<string, array{0: string, 1: list<string>, 2: HtmlContext, 3: ?bool}> before, parts, context, start of the URL */
+    /**
+     * The detector after one of the parts, each of them written when the condition with its number holds.
+     *
+     * @param list<string> $parts
+     */
+    private static function afterOneOf(EscapeContextDetector $before, array $parts): ?EscapeContextDetector
+    {
+        $ends = [];
+
+        foreach ($parts as $number => $part) {
+            $end = clone $before;
+            $end->assume(["c{$number}" => true]);
+            $end->process($part);
+            $ends[] = $end;
+        }
+
+        self::assertNotEmpty($ends);
+
+        return EscapeContextDetector::afterOneOf($ends);
+    }
+
+    /** @return iterable<string, array{0: string, 1: list<string>, 2: ?HtmlContext, 3: ?bool}> before, parts, context, start of the URL */
     public static function parts(): iterable
     {
         yield 'none wrote'              => ['<a href="', ['', ' '], HtmlContext::Url, true];
@@ -373,41 +396,201 @@ final class EscapeContextDetectorTest extends TestCase
         yield 'all wrote'               => ['<a href="', ['/x', '/y'], HtmlContext::Attribute, false];
         yield 'one wrote, unquoted'     => ['<a href=', ['/x', ''], HtmlContext::UrlUnquoted, null];
         yield 'all closed the value'    => ['<a href="', ['/x"', '"'], HtmlContext::Text, false];
-        yield 'one opened an attribute' => ['<p ', ['title="', ''], HtmlContext::Attribute, false];
-        yield 'url before attribute'    => ['<img ', ['src="', 'title="'], HtmlContext::Url, true];
-        yield 'handler before url'      => ['<a ', ['href="', 'onclick="'], HtmlContext::EventHandler, false];
-        yield 'handler before url, in front' => ['<a ', ['onclick="', 'href="'], HtmlContext::EventHandler, false];
-        yield 'url before srcdoc'       => ['<iframe ', ['src="', 'srcdoc="'], HtmlContext::Url, true];
-        yield 'srcdoc before style'     => ['<iframe ', ['srcdoc="', 'style="'], HtmlContext::SrcDoc, false];
-        yield 'style before attribute'  => ['<p ', ['style="', 'title="'], HtmlContext::Style, false];
-        yield 'attribute before text'   => ['<p ', ['title="', '>'], HtmlContext::Text, false];
-        yield 'last that moved on'      => ['<p>', ['<b title="', '<!-- ', ''], HtmlContext::HtmlComment, false];
+        yield 'one opened an attribute' => ['<p ', ['title="', ''], HtmlContext::AttrUnquoted, false];
+        yield 'one opened a quote'      => ['<p title=', ['"', ''], HtmlContext::AttrUnquoted, false];
+        yield 'url or attribute'        => ['<img ', ['src="', 'title="'], HtmlContext::Url, true];
+        yield 'url or unquoted value'   => ['<img ', ['src="', 'title='], HtmlContext::UrlUnquoted, true];
+        yield 'url or handler'          => ['<a ', ['href="', 'onclick="'], null, true];
+        yield 'handler or url'          => ['<a ', ['onclick="', 'href="'], null, true];
+        yield 'url or document'         => ['<iframe ', ['src="', 'srcdoc="'], null, true];
+        yield 'document or style'       => ['<iframe ', ['srcdoc="', 'style="'], null, false];
+        yield 'style or attribute'      => ['<p ', ['style="', 'title="'], null, false];
+        yield 'script or text'          => ['<p>', ['<script>', ''], null, false];
+        yield 'attribute or text'       => ['<p ', ['title="', '>'], HtmlContext::Attribute, false];
+        yield 'name in a tag, or text'  => ['<p', [' ', '>'], HtmlContext::Text, false];
+        yield 'attribute or a comment'  => ['<p>', ['<b title="', '<!-- ', ''], HtmlContext::Attribute, false];
+        yield 'script or a comment'     => ['<p>', ['<script>', '<!-- '], HtmlContext::Script, false];
+        yield 'comments'                => ['<p>', ['<!-- ', '<!-- a -'], HtmlContext::HtmlComment, false];
         yield 'same markup, new place'  => ['<p>', ['<script>', '<script>let a = 1;'], HtmlContext::Script, false];
-        yield 'name of the tag'         => ['<', ['a href="', 'b'], HtmlContext::Url, true];
+        yield 'name of the tag'         => ['<', ['a href="', 'b'], HtmlContext::UrlUnquoted, true];
         yield 'nothing inside a mark'   => ['<a href="&#x', ['', ''], HtmlContext::Attribute, false];
     }
 
     /** @param list<string> $parts */
     #[Test]
     #[DataProvider('parts')]
-    public function theMarkupGoesOnAfterOneOfTheParts(string $before, array $parts, HtmlContext $expected, ?bool $start): void
+    public function anOutputAfterOneOfThePartsIsSafeAfterEach(string $before, array $parts, ?HtmlContext $expected, ?bool $start): void
     {
         $detector = new EscapeContextDetector();
         $detector->process($before);
 
-        $ends = array_map(static function (string $part) use ($detector): EscapeContextDetector {
-            $end = clone $detector;
-            $end->process($part);
+        $next = self::afterOneOf($detector, $parts);
 
-            return $end;
-        }, $parts);
-
-        self::assertNotEmpty($ends);
-
-        $next = EscapeContextDetector::afterOneOf($detector, $ends);
-
-        self::assertSame($expected, $next->currentContext());
+        self::assertSame($expected, $next?->commonContext());
+        self::assertSame($expected ?? HtmlContext::Style, $next?->currentContext());
         self::assertSame($start, $next->urlStart());
+    }
+
+    /** @return iterable<string, array{0: list<string>, 1: HtmlContext, 2: ?HtmlContext}> parts, preferred, context */
+    public static function preferences(): iterable
+    {
+        yield 'safe at both'              => [['<p style="', '<p title="'], HtmlContext::Style, HtmlContext::Style];
+        yield 'code or text'              => [['<script>', '<p>'], HtmlContext::Script, HtmlContext::Script];
+        yield 'not safe in the script'    => [['<script>', '<p>'], HtmlContext::Text, null];
+        yield 'not safe in the attribute' => [['<p title="', '<p>'], HtmlContext::Text, HtmlContext::Attribute];
+        yield 'more than is needed'       => [['<p title="', '<p>'], HtmlContext::Style, HtmlContext::Attribute];
+        yield 'only one place'            => [['<p title="', '<b title="'], HtmlContext::Style, HtmlContext::Attribute];
+    }
+
+    /** @param list<string> $parts */
+    #[Test]
+    #[DataProvider('preferences')]
+    public function anOutputGetsThePreferredEscapingWhereItIsSafeAfterEachPart(array $parts, HtmlContext $preferred, ?HtmlContext $expected): void
+    {
+        self::assertSame($expected, self::afterOneOf(new EscapeContextDetector(), $parts)?->commonContext($preferred));
+    }
+
+    #[Test]
+    public function aKnownConditionEndsTheWaysThatItContradicts(): void
+    {
+        $detector = self::afterOneOf(new EscapeContextDetector(), ['<style>', '<p title="']);
+
+        self::assertNull($detector?->commonContext());
+
+        $detector->assume(['c0' => false]);
+        self::assertSame(HtmlContext::Attribute, $detector->commonContext());
+
+        // No way is left; the markup is read on from where it was.
+        $detector->assume(['c1' => false]);
+        self::assertSame(HtmlContext::Attribute, $detector->commonContext());
+    }
+
+    #[Test]
+    public function aPartThatNoWayLeadsToDoesNotCount(): void
+    {
+        $possible = new EscapeContextDetector();
+        $possible->process('<style>');
+        $possible->assume(['c0' => true]);
+
+        $impossible = clone $possible;
+        $impossible->assume(['c0' => false]);
+        $possible->process('</style>');
+
+        self::assertSame(HtmlContext::Text, EscapeContextDetector::afterOneOf([$impossible, $possible])?->commonContext());
+        self::assertSame(HtmlContext::Style, EscapeContextDetector::afterOneOf([$impossible])?->commonContext());
+    }
+
+    #[Test]
+    public function aConditionIsForgottenWithItsVariable(): void
+    {
+        $detector = new EscapeContextDetector();
+        $detector->assume(["\$a['x'] == 1" => true, "\$a['y']" => true]);
+
+        $other = clone $detector;
+        $other->forget("'x'");
+        $other->process('<style>');
+        $other->assume(["\$a['x'] == 1" => false]);
+        $next = EscapeContextDetector::afterOneOf([$other]);
+
+        self::assertSame(HtmlContext::Style, $next?->commonContext());
+
+        $detector->assume(["\$a['y']" => false]);
+        $joined = EscapeContextDetector::afterOneOf([$detector, $other]);
+
+        self::assertSame(HtmlContext::Style, $joined?->commonContext());
+
+        $other->forget('');
+        $other->assume(["\$a['y']" => false]);
+
+        self::assertSame(HtmlContext::Style, EscapeContextDetector::afterOneOf([$detector, $other])?->commonContext());
+    }
+
+    #[Test]
+    public function placesThatAreTheSameCountOnce(): void
+    {
+        $names  = array_map(static fn(int $number): string => "<a{$number}", range(1, 65));
+        $before = new EscapeContextDetector();
+
+        self::assertNull(self::afterOneOf($before, $names));
+        self::assertNotNull(self::afterOneOf($before, array_slice($names, 1)));
+        self::assertNotNull(self::afterOneOf($before, array_map(static fn(string $name): string => "{$name}>", $names)));
+        self::assertNotNull(self::afterOneOf($before, [...array_slice($names, 1), ...array_slice($names, 1)]));
+    }
+
+    /** @return list<string> markup that leaves the reading at places which differ in one thing only; `§` is an output */
+    private static function placesInMarkup(): array
+    {
+        return [
+            // Text, comments and names
+            '', 'a', '<', '</', '<!', '<!-', '<!-->', '<!-- ', '<!-- a -', '<!-- a --', '<!-- a --!', '<!-- a§-', '<![CDATA[', '<?', '<b', '</b', '<b>', '<a§', '<b t', '<b T', '<b t:if',
+            '<b a', '<b a ', '<b onclick', '<b href', '<b href ', '<b type', '<script', '</script', '<script ', '</script ', '<script a', '<script a ', '<script type', '<style', '<title', '<B HREF="',
+            // Values
+            '<b a=', '<b a= ', '<b a="', "<b a='", '<b a="x', '<b a=x', '<b c="', '<b type=a ', '<b type="', '<script a="', '<script type=', '<script type="', '<script type="text/', '<script type="§',
+            '<b href=', '<b href="', "<b href='", '<b href="x', '<b href="/', '<b href="&', '<b href="&#x2', '<b href="&#x20;', '<b href=/', '<b href="§',
+            '<b onclick=', '<b onclick="', "<b onclick='", '<b onclick="\'', '<b onclick="&#39;', '<b onclick="a', '<b onclick="a =', '<b style="', '<b style=', '<b srcdoc="', '<b srcdoc=',
+            // Elements with a text of their own
+            '<style>', '<style></style', '<title>', '<textarea>', '<textarea></title>', '<textarea></textarea>', '<textarea></textarea', '<xmp>', '<plaintext>',
+            '<script type="text/plain"', '<script type="text/plain">', '<script type="text/plain"><!--', '<script type=module>', '<script type=a', '<script type=a ',
+            '<script>', '<script><!--', "<script><!--\n", "<script><!--\n<script>", '<script><!-- <script', '<script><!-- <script>', '<script></script', '<script></script>', '<script>x</scrip',
+            // JavaScript
+            '<script>a', '<script>a ', '<script>a = ', "<script>a =\n", '<script>a++', '<script>a + +', '<script>return', '<script>)', '<script>§', '<script>"', "<script>'", '<script>"\\', "<script>\n",
+            '<script>`', '<script>`${', '<script>`${{', '<script>`${`', '<script>/', '<script>/a', '<script>/[', '<script>a /', '<script>//', '<script>/*', '<script>/* *',
+        ];
+    }
+
+    /** What an output meets after $text, and the directive in it. */
+    private static function after(HtmlReading $reading, string $text): string
+    {
+        $next  = clone $reading;
+        $colon = $next->read($text);
+
+        return json_encode([$colon, $next->markup->context()->name, $next->markup->urlStart(), $next->markup->isInTag(), $next->markup->javaScriptEnclosure()], JSON_THROW_ON_ERROR);
+    }
+
+    #[Test]
+    public function aNameOfAnElementThatIsNotCompleteIsAPlaceOfItsOwn(): void
+    {
+        $place = static function (string $markup): array {
+            $tokenizer = new HtmlTokenizer();
+            $tokenizer->read($markup);
+
+            return $tokenizer->place();
+        };
+
+        self::assertNotEquals($place('<b'), $place('<scr'));
+        self::assertNotEquals($place('</scr'), $place('<scr'));
+        self::assertEquals($place('<SCR'), $place('<scr'));
+    }
+
+    #[Test]
+    public function readingsAtTheSamePlaceGoOnAlike(): void
+    {
+        $texts  = [
+            '', 'a', '-', '->', '-->', '>', '!>', '"', "'", '`', '}', '}`', '/', '/a', '*/', "\n", ' ', '=', '="', '=\'', ' href="', 'ref="', 'if="', ':if', 'x2F;', '"> "', 'in>', 'cript>"',
+            '><p title="', '"><p title="', ' ><p title="', '>"', '"', ' type="text/plain">"', 'text/plain">"', ' type=module>"', ' /"/ + "', '); "', "\n--> \"", '--> "',
+            '<!-- </script><p title="', '<!-- </style><p title="', '<!-- </title><p title="', '<!-- </textarea><p title="', '<!-- </xmp><p title="', '<script></script><p title="', '-- <script>"</script>', 'script></script>"',
+        ];
+        $places = [];
+
+        foreach (self::placesInMarkup() as $markup) {
+            $reading = new HtmlReading();
+
+            foreach (explode('§', $markup) as $index => $text) {
+                if ($index > 0) {
+                    $reading->valueEmitted();
+                }
+
+                $reading->read($text);
+            }
+
+            $places[serialize($reading->place())][$markup] = array_map(static fn(string $text): string => self::after($reading, $text), $texts);
+        }
+
+        self::assertGreaterThan(80, count($places));
+
+        foreach ($places as $readings) {
+            self::assertCount(1, array_unique($readings, SORT_REGULAR), implode(' | ', array_keys($readings)));
+        }
     }
 
     #[Test]
@@ -419,10 +602,10 @@ final class EscapeContextDetectorTest extends TestCase
         $typed = clone $detector;
         $typed->process(' type="text/template"');
 
-        $next = EscapeContextDetector::afterOneOf($detector, [$typed, clone $detector]);
-        $next->process('>let s = "');
+        $next = EscapeContextDetector::afterOneOf([$typed, clone $detector]);
+        $next?->process('>let s = "');
 
-        self::assertSame('string', $next->javaScriptEnclosure());
+        self::assertSame('string', $next?->javaScriptEnclosure());
 
         $typed->process('>let s = "');
 
@@ -443,18 +626,10 @@ final class EscapeContextDetectorTest extends TestCase
     #[DataProvider('scriptsThatRunInOneBranch')]
     public function aScriptThatRunsInOneBranchCountsAsCode(array $parts): void
     {
-        $detector = new EscapeContextDetector();
-        $ends     = array_map(static function (string $part): EscapeContextDetector {
-            $end = new EscapeContextDetector();
-            $end->process($part);
+        $next = self::afterOneOf(new EscapeContextDetector(), $parts);
+        $next?->process(str_ends_with($parts[0], '>') ? 'let s = "' : '>let s = "');
 
-            return $end;
-        }, $parts);
-
-        $next = EscapeContextDetector::afterOneOf($detector, $ends);
-        $next->process(str_ends_with($parts[0], '>') ? 'let s = "' : '>let s = "');
-
-        self::assertSame('string', $next->javaScriptEnclosure());
+        self::assertSame('string', $next?->javaScriptEnclosure());
     }
 
     #[Test]
@@ -463,10 +638,10 @@ final class EscapeContextDetectorTest extends TestCase
         $detector = new EscapeContextDetector();
         $detector->process('<');
 
-        $next = EscapeContextDetector::afterOneOf($detector, [clone $detector, clone $detector]);
-        $next->process('a href="');
+        $next = self::afterOneOf($detector, ['', '']);
+        $next?->process('a href="');
 
-        self::assertSame(HtmlContext::Url, $next->currentContext());
+        self::assertSame(HtmlContext::Url, $next?->currentContext());
         self::assertSame(HtmlContext::Text, $detector->currentContext());
     }
 

@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Tests\Unit\Core\Security;
 
+use Dom\HTMLDocument;
+use Dom\Node;
+use Dom\XPath;
 use KaririCode\Template\Enum\EscapeStrategy;
 use KaririCode\Template\Enum\HtmlContext;
 use KaririCode\Template\Core\Security\EscaperService;
 use KaririCode\Template\ValueObject\SafeString;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -200,5 +204,81 @@ final class EscaperServiceTest extends TestCase
     {
         self::assertSame($expected, (new EscaperService())->escapeForContext($value, $context));
         self::assertSame($expected, self::inline($value, $context));
+    }
+
+    /** @return iterable<string, array{0: HtmlContext, 1: HtmlContext}> the escaping, the place */
+    public static function escapingsAndPlaces(): iterable
+    {
+        foreach (HtmlContext::cases() as $context) {
+            foreach (HtmlContext::cases() as $place) {
+                yield "{$context->name} at {$place->name}" => [$context, $place];
+            }
+        }
+    }
+
+    /** The answer is what the HTML parser of PHP finds, not what this package thinks. */
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('escapingsAndPlaces')]
+    public function anEscapingIsSafeAtThePlacesWhereEveryValueStaysOneValue(HtmlContext $context, HtmlContext $place): void
+    {
+        $escaper = new EscaperService();
+        $values  = ['a', '', '<b>', '"', "'", 'a b=c', '>', '-->', '</script>', '</style>', 'javascript:x', '&lt;b&gt;', ');x(', '}', '\\', 1, null, [' "<b>']];
+        $isSafe  = array_all($values, static fn(mixed $value): bool => self::isOneValue($escaper->escapeForContext($value, $context), $place));
+        $markup  = $escaper->escapeForContext(new SafeString('<b title="c d">'), $context);
+
+        // Markup that the author vouches for may be markup where text stands, and nowhere else.
+        $isSafe = $isSafe && (in_array($place, [HtmlContext::Text, HtmlContext::HtmlComment, HtmlContext::SrcDoc], true) || self::isOneValue($markup, $place));
+
+        self::assertSame($isSafe, EscaperService::isSafeAt($context, $place));
+    }
+
+    private static function isOneValue(string $escaped, HtmlContext $place): bool
+    {
+        $markup = match ($place) {
+            HtmlContext::Text                 => '<p>%s</p>',
+            HtmlContext::HtmlComment          => '<!-- %s -->',
+            HtmlContext::Attribute            => '<p title="%s"></p>',
+            HtmlContext::AttrUnquoted         => '<p title=%s></p>',
+            HtmlContext::Url                  => '<a href="%s"></a>',
+            HtmlContext::UrlUnquoted          => '<a href=%s></a>',
+            HtmlContext::SrcDoc               => '<iframe srcdoc="%s"></iframe>',
+            HtmlContext::EventHandler         => '<p onclick="f(%s)"></p>',
+            HtmlContext::EventHandlerUnquoted => '<p onclick=f(%s)></p>',
+            HtmlContext::Script               => '<script>f(%s)</script>',
+            HtmlContext::Style                => '<style>a{b:%s}</style>',
+        };
+        $written = (string) self::read(sprintf($markup, $escaped))->evaluate(
+            'string(//@href | //@srcdoc | //@onclick | //*[local-name() = "script" or local-name() = "style"])',
+        );
+
+        return self::names(sprintf($markup, $escaped)) === self::names(sprintf($markup, 'a')) && match ($place) {
+            HtmlContext::Url, HtmlContext::UrlUnquoted => !str_starts_with($written, 'javascript:'),
+            HtmlContext::SrcDoc                        => self::names($written) === self::names('a'),
+            HtmlContext::Style                         => preg_match('/^a\{b:(?:[a-zA-Z0-9]|\\\\[0-9A-F]{6})*+\}$/', $written) === 1,
+            HtmlContext::Script,
+            HtmlContext::EventHandler,
+            HtmlContext::EventHandlerUnquoted          => preg_match('/^f\((.*)\)$/s', $written, $m) === 1 && json_validate($m[1]),
+            default                                    => true,
+        };
+    }
+
+    private static function read(string $markup): XPath
+    {
+        return new XPath(HTMLDocument::createFromString("<!DOCTYPE html><body>{$markup}", LIBXML_NOERROR));
+    }
+
+    /** @return list<string> the names of the elements, the attributes and the comments */
+    private static function names(string $markup): array
+    {
+        return array_map(static fn(Node $node): string => $node->nodeName, iterator_to_array(self::read($markup)->query('//* | //@* | //comment()'), false));
+    }
+
+    #[Test]
+    public function anEscapingIsSafeAtSeveralPlacesWhenItIsSafeAtEachOfThem(): void
+    {
+        self::assertTrue(EscaperService::isSafeAt(HtmlContext::Url, HtmlContext::Attribute, HtmlContext::Url, HtmlContext::Text));
+        self::assertFalse(EscaperService::isSafeAt(HtmlContext::Url, HtmlContext::Attribute, HtmlContext::UrlUnquoted));
+        self::assertFalse(EscaperService::isSafeAt(HtmlContext::Url, HtmlContext::UrlUnquoted, HtmlContext::Attribute));
     }
 }

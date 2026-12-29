@@ -84,6 +84,28 @@ final class EscaperService
     private const int JSON = JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT
         | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE;
 
+    /**
+     * Whether a value escaped for $context stays what it is, one value, at each of $places too: for an output
+     * whose place only the render knows.
+     */
+    public static function isSafeAt(HtmlContext $context, HtmlContext ...$places): bool
+    {
+        $text   = [HtmlContext::Text, HtmlContext::HtmlComment];
+        $quoted = [...$text, HtmlContext::Attribute];
+        $bare   = [...$quoted, HtmlContext::AttrUnquoted];
+        $others = match ($context) {
+            HtmlContext::Text, HtmlContext::HtmlComment, HtmlContext::Attribute, HtmlContext::Script => $text,
+            HtmlContext::AttrUnquoted, HtmlContext::Url                                              => $quoted,
+            HtmlContext::EventHandler                                                                => [...$quoted, HtmlContext::Url, HtmlContext::SrcDoc],
+            HtmlContext::SrcDoc                                                                      => $bare,
+            HtmlContext::UrlUnquoted                                                                 => [...$bare, HtmlContext::Url],
+            HtmlContext::Style                                                                       => [...$bare, HtmlContext::Url, HtmlContext::UrlUnquoted, HtmlContext::SrcDoc],
+            HtmlContext::EventHandlerUnquoted                                                        => [...$bare, HtmlContext::Url, HtmlContext::UrlUnquoted, HtmlContext::SrcDoc, HtmlContext::EventHandler],
+        };
+
+        return array_all($places, static fn(HtmlContext $place): bool => in_array($place, [$context, ...$others], true));
+    }
+
     public function escape(mixed $value, EscapeStrategy $strategy): string
     {
         $string = $value instanceof \Stringable || is_scalar($value) || $value === null ? (string) $value : '';

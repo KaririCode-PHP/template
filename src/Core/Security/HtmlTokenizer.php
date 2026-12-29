@@ -23,7 +23,7 @@ use KaririCode\Template\Enum\HtmlContext;
  * markup, so that a script in a code sample still gets JavaScript literals.
  *
  * Preconditions: no text ends inside a mark such as `<!--` or `&quot;` that
- * the next one goes on with; EscapeContextDetector sees to that.
+ * the next one goes on with; HtmlReading sees to that.
  *
  * Thread-safety: mutable; one instance per template being compiled.
  *
@@ -37,8 +37,8 @@ use KaririCode\Template\Enum\HtmlContext;
  *
  * ARFA 1.3 P4: Protocol Agnosticism — the syntax of HTML stays inside the HTML adapter.
  *
- * Spec V4.3.3 §28 #1 (Single Responsibility): one text after another; what a condition or a comment
- * of the template does to it is EscapeContextDetector's.
+ * Spec V4.3.3 §28 #1 (Single Responsibility): one text after another; what a comment of the template
+ * does to it is HtmlReading's, and what a condition does EscapeContextDetector's.
  *
  * References: ADR-005; SPEC-001 §8.
  *
@@ -74,8 +74,8 @@ final class HtmlTokenizer
     /** In a script: 1 after `<!--`, 2 after a `<script>` in there, otherwise 0. */
     private int $escaped = 0;
 
-    /** Whether an output would be at the start of the attribute value; null when only the render can tell. */
-    private ?bool $valueStart = false;
+    /** Whether an output would be at the start of the attribute value. */
+    private bool $valueStart = false;
 
     /** The `type` of the `<script>` tag being read; null once an output wrote part of it. */
     private ?string $scriptType = '';
@@ -143,20 +143,19 @@ final class HtmlTokenizer
     public function context(): HtmlContext
     {
         return match (true) {
-            $this->context === HtmlContext::Url && $this->valueStart === false         => HtmlContext::Attribute,
-            $this->context === HtmlContext::UrlUnquoted && $this->valueStart === false => HtmlContext::AttrUnquoted,
-            default                                                                    => $this->context,
+            $this->context === HtmlContext::Url && !$this->valueStart         => HtmlContext::Attribute,
+            $this->context === HtmlContext::UrlUnquoted && !$this->valueStart => HtmlContext::AttrUnquoted,
+            default                                                           => $this->context,
         };
     }
 
-    /** Whether an output here is at the start of a URL value: null when only the render can tell, false outside URLs. */
+    /** Whether an output here is at the start of the URL being written; null outside a URL. */
     public function urlStart(): ?bool
     {
-        return in_array($this->context, [HtmlContext::Url, HtmlContext::UrlUnquoted], true) ? $this->valueStart : false;
+        return in_array($this->context, [HtmlContext::Url, HtmlContext::UrlUnquoted], true) ? $this->valueStart : null;
     }
 
-    /** From here on $start holds: true, or null when only the render can tell. */
-    public function assumeUrlStart(?bool $start): void
+    public function assumeUrlStart(bool $start): void
     {
         $this->valueStart = $start;
     }
@@ -170,81 +169,42 @@ final class HtmlTokenizer
     /** @return 'string'|'template literal'|'regular expression'|null what an output here would sit inside, in JavaScript */
     public function javaScriptEnclosure(): ?string
     {
-        $tracked = match ($this->context) {
+        return $this->isInJavaScript() ? $this->javaScript->enclosure() : null;
+    }
+
+    /** Whether an output here would be part of a tag, but not of a value: a name, or the space between two attributes. */
+    public function isInTag(): bool
+    {
+        return in_array($this->state, ['tagName', 'tag', 'name', 'afterName'], true);
+    }
+
+    /**
+     * What the reading of the text that follows depends on: equal for two tokenizers that read it alike.
+     *
+     * @return list<mixed>
+     */
+    public function place(): array
+    {
+        $place = [$this->state, $this->context, $this->textElement, $this->isInJavaScript() ? $this->javaScript->place() : []];
+        $tag   = [$this->element(), $this->scriptType];
+
+        return match ($this->state) {
+            'tagName'                          => [...$place, $this->closing, $this->tag],
+            'tag'                              => [...$place, ...$tag],
+            'name', 'afterName'                => [...$place, ...$tag, strtolower($this->attribute)],
+            'beforeValue', 'value', 'unquoted' => [...$place, ...$tag, $this->readsScriptType(), $this->quote, $this->urlStart()],
+            'script'                           => [...$place, $this->escaped],
+            default                            => $place,
+        };
+    }
+
+    private function isInJavaScript(): bool
+    {
+        return match ($this->context) {
             HtmlContext::Script                                          => $this->scriptIsCode,
             HtmlContext::EventHandler, HtmlContext::EventHandlerUnquoted => true,
             default                                                      => false,
         };
-
-        return $tracked ? $this->javaScript->enclosure() : null;
-    }
-
-    /**
-     * Where the markup goes on after one of several parts: see EscapeContextDetector::afterOneOf().
-     *
-     * @param non-empty-list<self> $ends
-     */
-    public static function afterOneOf(self $before, array $ends): self
-    {
-        $last = $ends[0];
-
-        foreach ($ends as $end) {
-            $moved = $end->place() !== $before->place() || $end->javaScript != $before->javaScript;
-
-            if ($end->caution() > $last->caution() || ($moved && $end->caution() === $last->caution())) {
-                $last = $end;
-            }
-        }
-
-        $here  = array_values(array_filter($ends, static fn(self $end): bool => $end->place() === $last->place()));
-        $start = $here[0]->valueStart;
-        $next  = clone $last;
-
-        $next->valueStart = array_all($here, static fn(self $end): bool => $end->valueStart === $start) ? $start : null;
-        $next->scriptType = array_all($ends, static fn(self $end): bool => $end->scriptType === $last->scriptType) ? $last->scriptType : null;
-
-        return $next;
-    }
-
-    /** @return list<mixed> the position in the markup, as far as the escaping of an output depends on it */
-    private function place(): array
-    {
-        return [
-            $this->context,
-            match ($this->state) {
-                'beforeValue'                  => 'unquoted',
-                'commentStart', 'commentValue' => 'comment',
-                'tagName'                      => 'tag',
-                default                        => $this->state,
-            },
-            $this->state === 'value' ? $this->quote : '',
-            $this->isInAttribute() ? strtolower($this->attribute) : '',
-            $this->isInAttribute() || in_array($this->state, ['tagName', 'tag'], true) ? [$this->tag, $this->closing] : [],
-            $this->textElement,
-            $this->escaped,
-            $this->scriptIsCode,
-        ];
-    }
-
-    /** Which rule wins where parts end in different attributes or scripts: the higher one is the safer guess. */
-    private function caution(): int
-    {
-        if ($this->state === 'script' && $this->scriptIsCode) {
-            return 5;
-        }
-
-        return match ($this->isInAttribute() ? $this->attributeContext(strtolower($this->attribute), '"') : HtmlContext::Text) {
-            HtmlContext::EventHandler => 4,
-            HtmlContext::Url          => 3,
-            HtmlContext::SrcDoc       => 2,
-            HtmlContext::Style        => 1,
-            default                   => 0,
-        };
-    }
-
-    private function isInAttribute(): bool
-    {
-        return in_array($this->state, ['name', 'afterName', 'beforeValue', 'value', 'unquoted'], true);
     }
 
     // ── States of the standard's tokenizer, reduced ──────────────────────
@@ -501,7 +461,7 @@ final class HtmlTokenizer
 
     private function closeTag(): void
     {
-        $element         = $this->closing || $this->xml ? '' : $this->tag;
+        $element         = $this->element();
         $this->attribute = '';
 
         if ($element === 'script' || $element === 'style') {
@@ -513,16 +473,26 @@ final class HtmlTokenizer
             return;
         }
 
-        if ($this->textElement === '' && in_array($element, TagOutline::TEXT_ELEMENTS, true)) {
+        if ($this->textElement === '') {
             $this->textElement = $element;
         }
 
         $this->enter('text', HtmlContext::Text);
     }
 
+    /** The element that the tag opens, when HTML reads its text in a way of its own; otherwise empty. */
+    private function element(): string
+    {
+        $isKnown = !$this->closing && !$this->xml
+            && in_array($this->tag, ['script', 'style', ...TagOutline::TEXT_ELEMENTS], true);
+
+        return $isKnown ? $this->tag : '';
+    }
+
     /** Enter "before attribute value": an output here is an unquoted value start. */
     private function enterValue(): void
     {
+        $this->quote      = '';
         $this->valueStart = true;
         $this->javaScript->reset();
         $this->enter('beforeValue', $this->attributeContext(strtolower($this->attribute), ''));

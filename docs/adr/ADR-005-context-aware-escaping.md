@@ -4,7 +4,7 @@
 **Date:** 2026-03-07  
 **Revised:** 2026-09-29 (Deep Review R2 — URL rules, SafeString, UTF-8, tokenizer states)  
 **Amended:** 2026-12-07 (event handlers, JavaScript literals, srcdoc, URL start, markup compiled elsewhere)  
-**Amended:** 2026-12-28 (a value that starts with `:`; three limits of the URL check; comments, scripts and cut marks read by the HTML standard; values without a JSON form; arrays)  
+**Amended:** 2026-12-28 (a value that starts with `:`; three limits of the URL check; comments, scripts and cut marks read by the HTML standard; values without a JSON form; arrays; every way through the conditions)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Component:** KaririCode\Template V4.0
 
@@ -74,10 +74,25 @@ Rules:
   `javascript`. A scheme split anywhere else leaves the colon in a part that starts with a
   letter, which the allow-list refuses.
 - **Text of a branch counts only when it is written.** Each branch of a condition, the
-  body of a loop and its `else` are read from the place where the construct stands, not
-  one after the other. Where only the render can tell whether a branch wrote the start
-  of the URL, the compiled code remembers it, and the next value is checked while the
-  start is missing.
+  body of a loop and its `else`, the default content of a `{% slot %}` and an element with
+  `t:if` or `t:foreach` are read from the place where the construct stands, not one after
+  the other. Where only the render can tell whether a branch wrote the start of the URL,
+  the compiled code remembers it, and the next value is checked while the start is missing.
+- **An output is safe on every way through the conditions.** Branches that end at different
+  places of the markup leave a way from each of them, and `EscapeContextDetector` follows
+  them all until they meet again. An output where they are at different places gets an
+  escaping that is safe at each: with the scheme check where one place is a URL, for a value
+  without quotes where one has none. Of two that are safe, it takes the one for the place
+  that the template shows when it is read from top to bottom, as 5.2.0 did. Where none is
+  safe, as between a script and an attribute, compilation fails with `TM_7070`; so it does
+  when conditions leave more than 64 places, which bounds the time to compile. An include, a
+  component or a slot needs text or a comment on every way (`TM_7071`). `EscaperServiceTest`
+  compares the table behind this, `EscaperService::isSafeAt()`, with the HTML parser of PHP.
+- **A condition that is written twice is one condition.** What `{% if a %}` opens, a later
+  `{% if a %}` may close, and `{% if not a %}` stands for the other ways. Two conditions are
+  the same when they compile to the same PHP, no variable in them gets a value in between,
+  and they call no function, macro or method, because such a call may answer differently the
+  next time. A filter has to give the same result for the same value.
 - **An attribute value is decoded before it is read again.** The HTML parser decodes
   `on*` values before the script engine runs them and `srcdoc` values before they are
   parsed as a document, so a JavaScript literal or escaped text alone would come back
@@ -106,6 +121,8 @@ Rules:
 |---|---|
 | Uniform `htmlspecialchars()` (Blade, Twig default strategy) | Unsafe in script, style, event-handler and unquoted contexts. |
 | Runtime HTML parsing of output | Costs a parse per render; context is knowable at compile time for literal markup. |
+| Refuse branches that end at different places (Go `html/template`) | Refuses templates that 5.2.0 rendered right, such as a quote or an element that the same condition opens and closes. |
+| One branch wins, by a fixed order | Whatever the order, the value is escaped for one place and printed at another whenever a different branch was written. |
 | `rawurlencode()` for URLs | Breaks valid URLs (R2-11); scheme filtering is what prevents `javascript:`. |
 
 ## Consequences
@@ -122,12 +139,12 @@ Rules:
 - The detector sees only literal template text. Dynamic tag or attribute *names*
   (`<{{ tag }}>`, `<div {{ attr }}="…">`) and markup emitted by `{!! !!}` are not
   analysed; such output is treated with the context of the surrounding literal text.
-- The branches of a condition, and the body and the `else` of a loop, should end at the
-  same place of the markup. Where they do not, what follows is escaped for one of the
-  places: an event handler or a URL before a plain attribute, as in
-  `<img {% if lazy %}data-src{% else %}src{% endif %}="{{ url }}">`, a script that runs
-  before a data block, and otherwise the last branch that moved on. Keep each branch's
-  markup balanced.
+- The body of a loop is read once, from the place where the loop starts. When it ends at
+  another place, the outputs in it and after it are escaped as if the loop had one round at
+  most. Close in the body of a loop what it opens.
+- Where a condition chooses between a URL attribute and another one, as in
+  `<img {% if lazy %}data-src{% else %}src{% endif %}="{{ url }}">`, both values get the
+  scheme check, so a `data:` image is left out of `data-src` too.
 - Literal text can complete a scheme that an output wrote: in
   `href="{{ scheme }}:{{ rest }}"` no value holds the colon, so `javascript` passes.
   Refusing the position would break templates that work today, `{{ scheme }}://{{ host }}`
