@@ -105,7 +105,7 @@ final class DirectiveReader
         foreach ($tag->attributes as $attribute) {
             $end = $attribute->end;
 
-            if (strncasecmp($attribute->name, 't:', 2) !== 0 && !self::hasDirectiveText($attribute)) {
+            if (strncasecmp($attribute->name, 't:', 2) !== 0 && !$this->hasDirectiveText($attribute)) {
                 continue;
             }
 
@@ -189,53 +189,61 @@ final class DirectiveReader
             return false;
         }
 
+        $name = $tag->start + ($tag->closing ? 2 : 1);
+
         // The text at the start of the name is the name of an element, as in `<t:if>`.
-        return array_any($tag->attributes, self::hasDirectiveText(...))
-            || preg_match('/.' . self::DIRECTIVE . '(?:\s*=|\z)/is', $tag->name) === 1
-            || (!$tag->isReadable() && $this->hides($tag));
+        return array_any($tag->attributes, $this->hasDirectiveText(...))
+            || preg_match('/.' . self::DIRECTIVE . '\z/is', $tag->name) === 1
+            || $this->hides($name + 1, $name + strlen($tag->name))
+            || (!$tag->isReadable() && $this->hides($name, $tag->end));
     }
 
     /**
      * Whether an attribute is a directive, or has the text of one where a browser would not see it as an attribute.
      */
-    private static function hasDirectiveText(TagAttribute $attribute): bool
+    private function hasDirectiveText(TagAttribute $attribute): bool
     {
+        $value = $attribute->quoted ? '' : (string) $attribute->value;
+
         return preg_match('/' . self::DIRECTIVE . '\z/i', $attribute->name) === 1
-            || (!$attribute->quoted && preg_match('/' . self::DIRECTIVE . '\s*=/i', (string) $attribute->value) === 1);
+            || (preg_match('/' . self::DIRECTIVE . '\s*=/i', $value) === 1 && $this->hides($attribute->end - strlen($value), $attribute->end));
     }
 
     /**
-     * Whether a directive stands in the quoted values of a tag that cannot be read. The quotes may not be
-     * where the author thinks, so it counts, unless it belongs to another tag that starts in there.
+     * Whether a directive stands in a part of a tag where a browser would not see it: in the name, in a value without
+     * quotes, or in the quoted values of a tag that cannot be read, whose quotes may not be where the author thinks. It
+     * counts there, unless it belongs to another tag that starts in the part, or to a delimiter: a comment and a verbatim
+     * block turn a directive off.
      */
-    private function hides(Tag $tag): bool
+    private function hides(int $from, int $end): bool
     {
-        $from = $tag->start + 1;
+        while (($directive = $this->find('/' . self::DIRECTIVE . '\s*=/i', $from)) !== null && $directive < $end) {
+            $after = $this->endAround($directive, $from);
 
-        while (($directive = $this->find('/' . self::DIRECTIVE . '\s*=/i', $from)) !== null && $directive < $tag->end) {
-            $inner = $this->tagAround($directive, $from);
-
-            if ($inner === null) {
+            if ($after === null) {
                 return true;
             }
 
-            $from = $inner->end;
+            $from = $after;
         }
 
         return false;
     }
 
-    /** The first tag from $from on that reaches over $offset, null when none does. */
-    private function tagAround(int $offset, int $from): ?Tag
+    /** The end of the first tag or delimiter from $from on that reaches over $offset, null when none does. */
+    private function endAround(int $offset, int $from): ?int
     {
-        while (($start = $this->find('/' . self::TAG . '/', $from)) !== null && $start < $offset) {
-            $tag = $this->tags->tagAt($start);
+        while (($start = $this->find('/' . Delimiter::OPENER . '|' . self::TAG . '/', $from)) !== null && $start < $offset) {
+            $isDelimiter = $this->source[$start] === '{';
+            $end         = $isDelimiter
+                ? Delimiter::endAt($this->source, $start) ?? strlen($this->source)
+                : $this->tags->tagAt($start)->end;
 
-            if ($tag->end > $offset) {
-                return $tag;
+            if ($end > $offset) {
+                return $end;
             }
 
-            $from = $start + 1;
+            $from = $isDelimiter ? $end : $start + 1;
         }
 
         return null;
