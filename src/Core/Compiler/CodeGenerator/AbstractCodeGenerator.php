@@ -521,7 +521,7 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
         $this->emitText($node->selfClosing ? ' />' : '>');
         $this->visitAll($node->body);
 
-        if (!$node->selfClosing && !in_array($node->tag, TemplateLexer::VOID_ELEMENTS, true)) {
+        if (!$node->selfClosing && !($node->void ?? in_array($node->tag, TemplateLexer::VOID_ELEMENTS, true))) {
             $this->emitText('</' . $node->tag . '>');
         }
     }

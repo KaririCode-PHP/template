@@ -57,7 +57,7 @@ use KaririCode\Template\Exception\TokenizationException;
  */
 final class TemplateLexer
 {
-    /** @var list<string> HTML void elements — never have a closing tag. */
+    /** @var list<string> elements that have no content and no closing tag in HTML; in a feed they may have both */
     public const array VOID_ELEMENTS = [
         'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input',
         'link', 'meta', 'param', 'source', 'track', 'wbr',
@@ -214,15 +214,22 @@ final class TemplateLexer
         }
 
         if ($top['next'][1] < $this->cursor) {
-            $tag         = preg_quote($top['tag'], '/');
-            $top['next'] = preg_match("/<\\/{$tag}\\s*>|<{$tag}(?=[\\s>\\/])/i", $top['markup'], $m, PREG_OFFSET_CAPTURE, $this->cursor) === 1
-                ? [$m[0][0][1] === '/' ? 'nestedClose' : 'nestedOpen', $m[0][1], $m[0][0]]
-                : [null, PHP_INT_MAX, ''];
+            $top['next'] = self::tagAfter(offset: $this->cursor, element: $top['tag'], markup: $top['markup']);
         }
 
         $this->openDirectives[] = $top;
 
         return $top['next'];
+    }
+
+    /** @return array{0: ?string, 1: int, 2: string} the next opening or closing tag of an element */
+    private static function tagAfter(int $offset, string $element, string $markup): array
+    {
+        $tag = preg_quote($element, '/');
+
+        return preg_match("/<\\/{$tag}\\s*>|<{$tag}(?=[\\s>\\/])/i", $markup, $m, PREG_OFFSET_CAPTURE, $offset) === 1
+            ? [$m[0][0][1] === '/' ? 'nestedClose' : 'nestedOpen', $m[0][1], $m[0][0]]
+            : [null, PHP_INT_MAX, ''];
     }
 
     // ── Delimiters ───────────────────────────────────────────────────────
@@ -360,28 +367,45 @@ final class TemplateLexer
         ['tag' => $tag, 'directives' => $directives, 'markup' => $markup] = $this->directives->read($this->cursor, $this->line);
 
         $element = strtolower($tag->name);
-        $void    = in_array($element, self::VOID_ELEMENTS, true);
-        $line    = $this->line;
+        $content = $this->contentOf($tag, $element);
         $meta    = [
             'directives'  => $directives,
             'markup'      => $markup->text,
             'selfClosing' => $tag->selfClosing,
-            'void'        => $void,
+            'void'        => $content === null && in_array($element, self::VOID_ELEMENTS, true),
         ];
 
-        if ($markup->lines !== [0 => $line]) {
+        if ($markup->lines !== [0 => $this->line]) {
             $meta['lines'] = $markup->lines;
         }
 
-        $this->tokens[] = new Token(type: TokenType::DirectiveOpen, value: $element, line: $line, offset: $this->cursor, meta: $meta);
+        $this->tokens[] = new Token(type: TokenType::DirectiveOpen, value: $element, line: $this->line, offset: $this->cursor, meta: $meta);
         $this->advanceTo($tag->end);
 
-        if (!$tag->selfClosing && !$void) {
-            $this->outline        ??= TagOutline::of($this->source);
-            // An element that stands in a comment or a script itself has its tags there.
-            $markup                 = $this->outline[$tag->start] === '<' ? $this->outline : $this->source;
-            $this->openDirectives[] = ['tag' => $element, 'depth' => 0, 'line' => $line, 'markup' => $markup, 'next' => [null, -1, '']];
+        if ($content !== null) {
+            $this->openDirectives[] = $content;
         }
+    }
+
+    /**
+     * What $openDirectives holds for an element, null when it has no content. A `<link>` or another element
+     * that is void in a page has some when its closing tag is the next tag with its name, as in a feed.
+     *
+     * @return array{tag: string, depth: int, line: int, markup: string, next: array{0: ?string, 1: int, 2: string}}|null
+     */
+    private function contentOf(Tag $tag, string $element): ?array
+    {
+        if ($tag->selfClosing) {
+            return null;
+        }
+
+        $this->outline ??= TagOutline::of($this->source);
+        // An element that stands in a comment or a script itself has its tags there.
+        $markup = $this->outline[$tag->start] === '<' ? $this->outline : $this->source;
+        $next   = self::tagAfter(offset: $tag->end, element: $element, markup: $markup);
+        $isVoid = in_array($element, self::VOID_ELEMENTS, true) && $next[0] !== 'nestedClose';
+
+        return $isVoid ? null : ['tag' => $element, 'depth' => 0, 'line' => $this->line, 'markup' => $markup, 'next' => $next];
     }
 
     /**

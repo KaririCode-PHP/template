@@ -116,6 +116,9 @@ All notable changes to this package are documented here. Format based on
 - An error in a parent, a partial or a macro library names that template and its line, in the message and in
   `$position`. Most such errors named the rendered template with the line of the other one. The nodes that
   the compiler merges have a new optional property for it, `$origin`.
+- In a feed, a directive on `<link>`, `<source>` or another element that is void in HTML covers its content
+  and its closing tag. Both stayed when `t:if` was false, and `t:foreach` repeated only the opening tag.
+  `DirectiveNode` has a new optional property for it, `$void`.
 - An error in the attributes of an element with a `t:*` directive names its line in the template. The line was
   counted from the start of the tag, without the lines of the directives.
 - `m.0.1` reads the item 1 of the item 0. The two numbers were one key, `"0.1"`, so it printed nothing. An

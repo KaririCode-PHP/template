@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Tests\Integration;
 
+use KaririCode\Contract\Processor\Processor;
+use KaririCode\Template\Core\AST\Node\TemplateNode;
+use KaririCode\Template\Core\AST\Visitor\AbstractAstTransformer;
+use KaririCode\Template\Core\EngineOptions;
+use KaririCode\Template\Enum\FormatType;
 use KaririCode\Template\Exception\SyntaxException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -84,6 +89,59 @@ final class DirectiveElementTest extends EngineTestCase
 
         self::assertSame($rest, $this->render($element . $rest, ['on' => false]));
         self::assertSame(str_replace(' t:if="on"', '', $element) . $rest, $this->render($element . $rest, ['on' => true]));
+    }
+
+    /** @return iterable<string, array{0: string, 1?: string}> element with `t:if="on"`, and what comes after it */
+    public static function elementsWithTheNameOfAVoidOne(): iterable
+    {
+        yield 'link of a feed'               => ['<link t:if="on">a</link>', '<link>b</link>'];
+        yield 'link of a feed, upper case'   => ['<LINK t:if="on">a</LINK>', '<title>b</title>'];
+        yield 'link without content'         => ['<link t:if="on" href="a"></link>'];
+        yield 'link over lines'              => ["<link\n t:if=\"on\">\n  a\n</link>", "\n<link>b</link>\n"];
+        yield 'source with elements'         => ['<source t:if="on"><id>a</id><title>b</title></source>', '<source url="c">d</source>'];
+        yield 'image with an end tag'        => ['<img t:if="on" src="a"></img>', '<img src="b">'];
+        yield 'link that closes itself'      => ['<link t:if="on" href="a" />', '<link>b</link>'];
+        yield 'link of a page'               => ['<link t:if="on" rel="a">', '<link rel="b"><p>c</p>'];
+        yield 'link before a feed link'      => ['<link t:if="on" rel="a">', '<link>b</link>'];
+        yield 'last link of a page'          => ['<link t:if="on" rel="a">', '<p>b</p>'];
+        yield 'line break'                   => ['<br t:if="on">', 'a<br>b'];
+        yield 'end tag in a comment'         => ['<link t:if="on" rel="a">', '<!-- </link> -->'];
+    }
+
+    #[Test]
+    #[DataProvider('elementsWithTheNameOfAVoidOne')]
+    public function anElementWithItsOwnClosingTagHasContentWhateverItsName(string $element, string $rest = ''): void
+    {
+        $shown = str_replace(["\n t:if=\"on\"", ' t:if="on"'], '', $element);
+
+        foreach ([FormatType::Rss, FormatType::Html] as $format) {
+            self::assertSame($rest, $this->render($element . $rest, ['on' => false], format: $format));
+            self::assertSame(strtolower($shown) . $rest, strtolower($this->render($element . $rest, ['on' => true], format: $format)));
+        }
+    }
+
+    #[Test]
+    public function aLoopRepeatsTheContentOfALinkInAFeed(): void
+    {
+        $feed = '<item><link t:foreach="urls as url">{{ url }}</link></item>';
+
+        self::assertSame('<item><link>/a?b&amp;c</link><link>/d</link></item>', $this->render($feed, ['urls' => ['/a?b&c', '/d']], format: FormatType::Rss));
+        self::assertSame('<item></item>', $this->render($feed, ['urls' => []], format: FormatType::Rss));
+    }
+
+    #[Test]
+    public function anAstProcessorThatRebuildsTheTreeKeepsTheContentOfALink(): void
+    {
+        $copier = new class extends AbstractAstTransformer implements Processor {
+            #[\Override]
+            public function process(mixed $input): mixed
+            {
+                return $input instanceof TemplateNode ? $this->visit($input) : $input;
+            }
+        };
+        $engine = $this->engine(['main' => '<link t:if="on">a</link><br t:if="on">'], FormatType::Rss, new EngineOptions(astProcessor: $copier));
+
+        self::assertSame('<link>a</link><br>', $engine->render('main', ['on' => true])->output);
     }
 
     /** @return iterable<string, array{0: string}> */

@@ -643,6 +643,7 @@ final class TemplateParser
             classAttribute: $class,
             selfClosing: $selfClosing,
             line: $line,
+            void: $open->meta['void'] ?? null,
         );
     }
 

@@ -61,6 +61,8 @@ final readonly class DirectiveNode extends Node
         public readonly array $classAttribute = [],
         public readonly bool $selfClosing = false,
         public readonly int $line = 0,
+        /** Whether the element has no content and no closing tag, as `<br>`; null when its name decides */
+        public readonly ?bool $void = null,
     ) {
         parent::__construct(NodeKind::Directive);
     }

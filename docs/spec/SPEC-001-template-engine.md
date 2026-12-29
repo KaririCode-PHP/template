@@ -77,7 +77,8 @@ letter case, each at most once and with its value in quotes. The tag is read as 
 it, with every template delimiter as a unit. An attribute whose name starts with `t:` is applied or
 refused (7011, 7012), never printed; `verbatim` prints it (ADR-014). An element ends at its own
 closing tag: one in a comment, a CDATA section, a quoted value or the text of an element such as
-`<script>` does not count, and without another the element is unclosed (7013).
+`<script>` does not count, and without another the element is unclosed (7013). An element that is
+void in HTML, such as `<link>`, has content when its closing tag is the next tag with its name.
 
 ### 4.2 Expression precedence (low → high)
 

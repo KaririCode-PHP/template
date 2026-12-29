@@ -176,6 +176,7 @@ abstract class AbstractAstTransformer extends AbstractAstVisitor
                 classAttribute: $this->visitList($node->classAttribute),
                 selfClosing: $node->selfClosing,
                 line: $node->line,
+                void: $node->void,
             ),
             default                        => $node,
         };
