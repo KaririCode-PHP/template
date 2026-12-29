@@ -385,13 +385,27 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     public function visitSpaceless(SpacelessNode $node): ?Node
     {
         $this->markTag('spaceless');
+        $keepsStart = $this->needsSpace();
         $this->line('ob_start();');
         $this->enterBuffer();
         $this->visitAll($node->body);
+        $keepsEnd = $this->needsSpace();
         $this->leaveBuffer();
-        $this->line("echo trim((string) preg_replace('/>\\s+</', '><', (string) ob_get_clean()));");
+        $trim = match (true) {
+            $keepsStart && $keepsEnd => '',
+            $keepsStart              => 'rtrim',
+            $keepsEnd                => 'ltrim',
+            default                  => 'trim',
+        };
+        $this->line("echo {$trim}((string) preg_replace('/>\\s+</', '><', (string) ob_get_clean()));");
 
         return $node;
+    }
+
+    /** Whether two parts of a tag would become one if whitespace were left out here. */
+    private function needsSpace(): bool
+    {
+        return $this->place !== null && $this->place->here->needsSpace();
     }
 
     #[\Override]

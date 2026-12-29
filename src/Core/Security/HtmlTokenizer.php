@@ -220,6 +220,12 @@ final class HtmlTokenizer
         return in_array($this->state, ['tagName', 'tag', 'name', 'afterName'], true);
     }
 
+    /** Whether a space here ends something in a tag: a name, or a value without quotes. */
+    public function endsAtSpace(): bool
+    {
+        return $this->isInTag() || $this->state === 'optionalValue' || $this->state === 'unquoted';
+    }
+
     /** What the reading of the text that follows depends on: equal for two tokenizers that read it alike. */
     public function place(): string
     {

@@ -72,6 +72,8 @@ Tags: `extends` (first, literal), `block` (long and shorthand), `if/elseif/else`
 `for k, v in x … else`, `set` (assignment and capture), `include … [ignore missing] [with h] [only]`,
 `macro name(p, q = default)`, `import "t" as a`, `from "t" import m [as n]`, `spaceless`,
 `slot name`. Components: `<x-name attr="s" :prop="expr">…<x-slot name="n">…</x-slot></x-name>`.
+`spaceless` leaves out the whitespace between `>` and `<` and at its ends, except at an end that
+stands in a tag, outside quotes.
 Directives on any element: `t:if`, `t:foreach` (`items as v`, `items as k => v`), `t:class`, in any
 letter case, each at most once and with its value in quotes. The tag is read as an HTML parser reads
 it, with every template delimiter as a unit. An attribute whose name starts with `t:` is applied or

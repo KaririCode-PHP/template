@@ -204,6 +204,12 @@ final class EscapeContextDetector
         return false;
     }
 
+    /** Whether a space here separates two parts of a tag on some way: without it they would be one. */
+    public function needsSpace(): bool
+    {
+        return array_any($this->ways, static fn(HtmlReading $way): bool => $way->markup->endsAtSpace());
+    }
+
     /** The compiled code writes `""` here if the value is missing. */
     public function completeValue(): void
     {

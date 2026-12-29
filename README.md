@@ -293,7 +293,8 @@ The application adds its own, translation included (see [Ecosystem](#ecosystem))
 The `loop` variable provides `index`, `index0`, `revindex`, `first`, `last`, `length` and `parent`.
 Loops restore the outer context when they end, and `{% for k, v in map %}` iterates keys.
 The other control tags are `{% if %}…{% elseif %}…{% else %}`, `{% set x = … %}`, the capture form
-`{% set html %}…{% endset %}` and `{% spaceless %}`.
+`{% set html %}…{% endset %}` and `{% spaceless %}`, which leaves out the whitespace between two tags
+and at its ends; an end that stands in a tag keeps it, because there it separates the attributes.
 
 ### Inheritance
 

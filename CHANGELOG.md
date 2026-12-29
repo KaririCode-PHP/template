@@ -137,6 +137,9 @@ All notable changes to this package are documented here. Format based on
   array that has such a key, as in `prices.1.5`, still gives that value.
 - The `-` marks of `{% verbatim -%}`, `{%- endverbatim %}` and `{% endverbatim -%}` remove the whitespace
   next to them, as in every other tag. They had no effect.
+- `{% spaceless %}` that starts or ends in a tag keeps the whitespace there. An attribute in it was joined to
+  the name, or to the value without quotes, that stands next to it, so its own value was escaped for quotes that
+  a browser did not see.
 - `SourcePosition::fromOffset()` cuts the excerpt of a long line around the column also when the line has
   accented letters or other multibyte text. The excerpt was cut in the wrong place, or was only `…`.
 - `SyntaxException::$found` tells the caller of `render()` or `compile()` which kind of token was found. It

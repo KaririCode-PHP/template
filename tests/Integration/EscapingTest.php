@@ -465,6 +465,7 @@ final class EscapingTest extends EngineTestCase
         yield 'end of a spaceless block'    => ['{% spaceless %}<a class={{ c }}{% endspaceless %} title="{{ t }}">', '<a class="" title="b d=e">', '<a class=x title="b d=e">'];
         yield 'value of a spaceless block'  => ['<a class={% spaceless %}{{ c }}{% if c %} id="{{ t }}"{% endif %}{% endspaceless %}>', '<a class=>', '<a class=x id="b&#x20;d&#x3d;e">'];
         yield 'value after such a block'    => ['{% spaceless %}<a class={% endspaceless %}{{ t }} id="{{ t }}">', '<a class=b&#x20;d&#x3d;e id="b&#x20;d&#x3d;e">', '<a class=b&#x20;d&#x3d;e id="b&#x20;d&#x3d;e">'];
+        yield 'attribute in such a block'   => ['<a class={{ c }}{% spaceless %} title="{{ t }}"{% endspaceless %}>', '<a class= title="b&#x20;d&#x3d;e">', '<a class=x title="b&#x20;d&#x3d;e">'];
         yield 'element with a directive'    => ['<a t:if="t" class={{ c }} title="{{ t }}">s</a>', '<a class="" title="b d=e">s</a>', '<a class=x title="b d=e">s</a>'];
         yield 'at the end of the tag'       => ['<a class={{ c }}>{{ t }}', '<a class=>b d=e', '<a class=x>b d=e'];
         yield 'before the end, with a slash' => ['<a class={{ c }}/>{{ t }}', '<a class=/>b d=e', '<a class=x/>b d=e'];
@@ -501,6 +502,31 @@ final class EscapingTest extends EngineTestCase
         $engine = $this->engine(['main' => '<a class={% include "p" %} title="{{ t }}">', 'p' => $partial]);
 
         self::assertSame($expected, $engine->render('main', ['d' => '', 't' => 'b d=e'])->output);
+    }
+
+    /** @return iterable<string, array{0: string, 1: string}> template, expected */
+    public static function spacelessBlocks(): iterable
+    {
+        yield 'after a value without quotes' => ['<a class=x{% spaceless %} title="{{ t }}"{% endspaceless %}>', '<a class=x title="b d=e">'];
+        yield 'after the name of the tag'    => ['<a{% spaceless %} title="{{ t }}"{% endspaceless %}>', '<a title="b d=e">'];
+        yield 'after the name of an attribute' => ['<a hidden{% spaceless %} title="{{ t }}"{% endspaceless %}>', '<a hidden title="b d=e">'];
+        yield 'before an attribute'          => ['{% spaceless %} <a class={{ c }} {% endspaceless %}title="{{ t }}">', '<a class=y title="b d=e">'];
+        yield 'between two attributes'       => ['<a class=x{% spaceless %} title="{{ t }}" lang={{ c }} {% endspaceless %}id="{{ t }}">', '<a class=x title="b d=e" lang=y id="b d=e">'];
+        yield 'condition at its start'       => ['<a class=x{% spaceless %}{% if c %} title="{{ t }}"{% endif %}{% endspaceless %}>', '<a class=x title="b d=e">'];
+        yield 'on one way only'              => ['{% if c %}<a class=x{% endif %}{% spaceless %} title="{{ t }}"{% endspaceless %}', '<a class=x title="b d=e"'];
+        yield 'end of the tag in it'         => ['<a class=x{% spaceless %} title="{{ t }}"> <b> {% endspaceless %}', '<a class=x title="b d=e"><b>'];
+        yield 'inside a quoted value'        => ['<a class="{% spaceless %} {{ c }} {% endspaceless %}" title="{{ t }}">', '<a class="y" title="b d=e">'];
+        yield 'around whole tags'            => ['{% spaceless %} <a title="{{ t }}"> </a> {% endspaceless %}', '<a title="b d=e"></a>'];
+    }
+
+    /** What the block leaves out separates nothing: a space in a tag stays. */
+    #[Test]
+    #[DataProvider('spacelessBlocks')]
+    public function aSpacelessBlockJoinsNoAttributes(string $template, string $expected): void
+    {
+        foreach ([FormatType::Html, FormatType::Email, FormatType::Rss] as $format) {
+            self::assertSame($expected, $this->render($template, ['c' => 'y', 't' => 'b d=e'], format: $format));
+        }
     }
 
     /** @return iterable<string, array{string}> */
