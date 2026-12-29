@@ -56,9 +56,13 @@ final class DirectiveTest extends TestCase
         yield 'slash between attributes'               => ['<p a/b t:if="no">s</p>.', '.'];
         yield 'slash before a directive'               => ['<p a/t:if="yes" b>s</p>.', '<p a/ b>s</p>.'];
         yield 'space after the last slash'             => ['<p t:if="no" / >s</p>.', '.'];
+        yield 'slash at the end of an unquoted value'  => ['<a t:if="no" href=/x/>s</a>.', '.'];
         yield 'attribute without its value'            => ['<p t:if="no" title=>s</p>.', '.'];
+        yield 'spaces around the equals sign'          => ['<p t:if = "no">s</p>.', '.'];
         yield 'form feed and vertical tab'             => ["<p\fa\vt:if=\"no\">s</p>.", '.'];
         yield 'quotes inside an output'                => ['<a title="{{ gone|default("y") }}" t:if="yes">s</a>', '<a title="y">s</a>'];
+        yield 'quotes inside a second output'          => ['<a title="{{ name }} {{ gone|default("y") }}" t:if="yes">s</a>', '<a title="title y">s</a>'];
+        yield 'brace in a value'                       => ['<p title="{" t:if="no">s</p>.', '.'];
         yield 'greater-than sign inside a tag'         => ['<p {% if 2 > 1 %}class="x"{% endif %} t:if="yes">s</p>', '<p class="x">s</p>'];
         yield 'output as an attribute'                 => ['<p {{ name|default("a") }} t:if="yes">s</p>', '<p title>s</p>'];
         yield 'directive after a condition'            => ['<p {% if yes %}id="x"{% endif %}t:if="no">s</p>.', '.'];
@@ -103,6 +107,8 @@ final class DirectiveTest extends TestCase
         yield 'directive in a template comment'  => ['a{# <p t:if=x> #}b', 'ab'];
         yield 'directive in a verbatim block'    => ['{% verbatim %}<p t:if=x t:foo="y">s</p>{% endverbatim %}', '<p t:if=x t:foo="y">s</p>'];
         yield 'verbatim attribute'               => ['<p {% verbatim %}t:foo="y"{% endverbatim %}>s</p>', '<p t:foo="y">s</p>'];
+        yield 'verbatim attribute in upper case' => ['<p {% verbatim %}T:FOO="y"{% endverbatim %}>s</p>', '<p T:FOO="y">s</p>'];
+        yield 'directive in a prop'              => ['<x-card title="t:if=1"/>', '<i>t:if=1</i>'];
         yield 'names that only contain it'       => ['<p at:if="a" x-t:if="b" :t:if="c" data-t:foo="d">s</p>', '<p at:if="a" x-t:if="b" :t:if="c" data-t:foo="d">s</p>'];
         yield 'label after a comparison'         => ['<script>let r = a <n ? t:e; b > c</script>', '<script>let r = a <n ? t:e; b > c</script>'];
         yield 'prefixed element'                 => ['<t:if>s</t:if>', '<t:if>s</t:if>'];
@@ -161,6 +167,7 @@ final class DirectiveTest extends TestCase
         yield 'on a closing tag'                    => ['<p>s</p t:if="no">', SyntaxException::class, 7012, $misplaced];
         yield 'on a component'                      => ["\n<x-a t:if=\"no\">s</x-a>", SyntaxException::class, 7012, $misplaced, 2];
         yield 'on a component in upper case'        => ['<x-a T:IF="no"/>', SyntaxException::class, 7012, $misplaced];
+        yield 'on a component, on a line of its own' => ["\n<x-a b=\"c\"\n t:if=\"no\"/>", SyntaxException::class, 7012, $misplaced, 3];
         yield 'on a slot'                           => ['<x-a><x-slot name="b" t:if="no">s</x-slot></x-a>', SyntaxException::class, 7012, $misplaced];
         yield 'in a script'                         => ['<script>let s = "<p t:if=no>s</p>";</script>', TokenizationException::class, 7011, $unquoted];
     }
@@ -188,7 +195,8 @@ final class DirectiveTest extends TestCase
         self::assertSame('T:IF', $this->refusal('<p t:if="no" T:IF="yes">s</p>')?->subject);
         self::assertSame('t:if', $this->refusal('<x-a t:if="no"/>')?->subject);
         self::assertSame('t:foreach', $this->refusal('<p t:foreach>s</p>')?->subject);
-        self::assertSame('<p t:if="no" "x">', $this->refusal('<p t:if="no" "x">s</p>')?->subject);
+        self::assertSame('<p t:if="no" "x">', $this->refusal('<b>a</b><p t:if="no" "x">s</p>')?->subject);
+        self::assertSame('<p t:if="no" "x" class="a bc de fg hi jk', $this->refusal('<p t:if="no" "x" class="a bc de fg hi jk lm">s</p>')?->subject);
     }
 
     #[Test]

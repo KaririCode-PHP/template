@@ -21,6 +21,7 @@ final class TagOutlineTest extends TestCase
         yield 'comment ending with a bang'    => ['<!-- <b> --!>c', 'xxxxxxxxxxxxxc'];
         yield 'empty comments'                => ['<!--><b><!---><b><!----><b>', 'xxxxx<b>xxxxxx<b>xxxxxxx<b>'];
         yield 'comment without an end'        => ['<!-- <b> - -- >', '<!-- <b> - -- >'];
+        yield 'value after an open comment'   => ['<!-- <a b="<c>">', '<!-- <a b="xxx">'];
         yield 'character data'                => ['<![CDATA[ a > <b> ]]>c', 'xxxxxxxxxxxxxxxxxxxxxc'];
         yield 'character data without an end' => ['<![CDATA[ <b> ] ]>', '<![CDATA[ <b> ] ]>'];
         yield 'declaration'                   => ['<!DOCTYPE html><b>', '<!DOCTYPE html><b>'];
@@ -31,10 +32,12 @@ final class TagOutlineTest extends TestCase
         yield 'quotes that hold no value'     => ['<a "<b>" c>', '<a "<b>" c>'];
         yield 'value before another tag'      => ['<a b="<c>" <d>', '<a b="xxx" <d>'];
         yield 'value without an end'          => ['<a b="<c>', '<a b="<c>'];
+        yield 'value after an open value'     => ["<a b='<c d=\"<e>\">", "<a b='<c d=\"xxx\">"];
         yield 'script'                        => ['<script a="b">if (c <d>e) "</b>"</script><f>', '<script a="x">xxxxxxxxxxxxxxxxxx</script><f>'];
         yield 'script in mixed case'          => ["<Script>\"<b>\"</SCRIPT\n><c>", "<Script>xxxxx</SCRIPT\n><c>"];
         yield 'script with a longer name'     => ['<script>"</scripts>"</script>', '<script>xxxxxxxxxxxx</script>'];
         yield 'escaped script'                => ['<script><!-- <script></script> <b> --></script><c>', '<script>xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</script><c>'];
+        yield 'escaped script in upper case'  => ['<SCRIPT><!--<script></script><b>--></SCRIPT>', '<SCRIPT>xxxxxxxxxxxxxxxxxxxxxxxxxxx</SCRIPT>'];
         yield 'escaped script, twice'         => ['<script><!--<script></script><script></script>--></script>', '<script>xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</script>'];
         yield 'script after the escape'       => ['<script><!-- <script> --></script><b>', '<script>xxxxxxxxxxxxxxxxx</script><b>'];
         yield 'script with an empty comment'  => ['<script><!--><script></script><b>', '<script>xxxxxxxxxxxxx</script><b>'];
@@ -42,6 +45,8 @@ final class TagOutlineTest extends TestCase
         yield 'script that is never closed'   => ['<script><!--<script></script><b>', '<script><!--<script></script><b>'];
         yield 'style sheet'                   => ['<style><!-- <b> </style><c>', '<style>xxxxxxxxx</style><c>'];
         yield 'text elements'                 => ['<title><b></title><textarea><b></textarea>', '<title>xxx</title><textarea>xxx</textarea>'];
+        yield 'text elements around a tag'    => ['<title><b></title><c><title><d></title>', '<title>xxx</title><c><title>xxx</title>'];
+        yield 'text element and longer name'  => ['<title></titles><b></title>', '<title>xxxxxxxxxxxx</title>'];
         yield 'text element with its name'    => ['<textarea><textarea></textarea><b>', '<textarea>xxxxxxxxxx</textarea><b>'];
         yield 'text element that closes'      => ['<title/><b><title><c></title>', '<title/><b><title>xxx</title>'];
         yield 'text element without an end'   => ['<title><b><title><c>', '<title><b><title><c>'];

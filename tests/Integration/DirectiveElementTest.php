@@ -29,6 +29,8 @@ final class DirectiveElementTest extends EngineTestCase
         yield 'closing tag in a value'             => ['<p t:if="on">a<b title="</p>">b</b>c</p>'];
         yield 'opening tag in a value'             => ["<div t:if=\"on\">a<b title='<div>'>b</b>c</div>"];
         yield 'value of a tag of the same name'    => ['<div t:if="on">a<div title="</div>">b</div>c</div>'];
+        yield 'element that closes itself'         => ['<g t:if="on"><g/><g>a</g>b</g>'];
+        yield 'name with a dot'                    => ['<a.b t:if="on">a</a-b>b</a.b>'];
         yield 'value of a closing tag'             => ['<p t:if="on">a<b>b</b title="</p>">c</p>'];
         yield 'value of a tag with a stray quote'  => ['<p t:if="on">a<b title="</p>"">b</b>c</p>'];
         yield 'apostrophes in the text'            => ["<p t:if=\"on\">it's <b title=\"it's\">one</b> of 'em</p>"];

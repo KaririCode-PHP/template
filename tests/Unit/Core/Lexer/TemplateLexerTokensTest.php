@@ -6,6 +6,11 @@ namespace KaririCode\Template\Tests\Unit\Core\Lexer;
 
 use KaririCode\Template\Exception\SyntaxException;
 use KaririCode\Template\Exception\TokenizationException;
+use KaririCode\Template\Core\Lexer\Delimiter;
+use KaririCode\Template\Core\Lexer\DirectiveReader;
+use KaririCode\Template\Core\Lexer\SourceText;
+use KaririCode\Template\Core\Lexer\TagOutline;
+use KaririCode\Template\Core\Lexer\TagReader;
 use KaririCode\Template\Core\Lexer\TemplateLexer;
 use KaririCode\Template\Core\Lexer\Token;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -19,6 +24,11 @@ use PHPUnit\Framework\TestCase;
  * elements; and the delimiter each unclosed tag names.
  */
 #[CoversClass(TemplateLexer::class)]
+#[CoversClass(Delimiter::class)]
+#[CoversClass(DirectiveReader::class)]
+#[CoversClass(TagReader::class)]
+#[CoversClass(TagOutline::class)]
+#[CoversClass(SourceText::class)]
 final class TemplateLexerTokensTest extends TestCase
 {
     /** @return iterable<string, array{0: string, 1: list<array{0: string, 1: string, 2: int, 3: int, 4: array<string, mixed>}>}> */
@@ -63,6 +73,10 @@ final class TemplateLexerTokensTest extends TestCase
         yield 'more 11: <div t:if="a"><div class="x">y</div></di' => ['<div t:if="a"><div class="x">y</div></div>', [['DirectiveOpen', 'div', 1, 0, ['directives' => ['if' => 'a'], 'markup' => '', 'selfClosing' => false, 'void' => false]], ['Text', '<div class="x">y</div>', 1, 14, []], ['DirectiveClose', 'div', 1, 36, []], ['Eof', '', 1, 42, []]]];
         yield 'more 12: <div t:if="a"><div/>x</div>' => ['<div t:if="a"><div/>x</div>', [['DirectiveOpen', 'div', 1, 0, ['directives' => ['if' => 'a'], 'markup' => '', 'selfClosing' => false, 'void' => false]], ['Text', '<div/>x', 1, 14, []], ['DirectiveClose', 'div', 1, 21, []], ['Eof', '', 1, 27, []]]];
         yield 'more 13: <div t:if="a"><div><div>x</div></div></d' => ['<div t:if="a"><div><div>x</div></div></div>', [['DirectiveOpen', 'div', 1, 0, ['directives' => ['if' => 'a'], 'markup' => '', 'selfClosing' => false, 'void' => false]], ['Text', '<div><div>x</div></div>', 1, 14, []], ['DirectiveClose', 'div', 1, 37, []], ['Eof', '', 1, 43, []]]];
+        yield 'hash right before the end of an output' => ['{{ {a: {b: 1}}}}', [['Output', '{a: {b: 1}}', 1, 2, []], ['Eof', '', 1, 16, []]]];
+        yield 'string right before the end of an output' => ['{{ "a"}}', [['Output', '"a"', 1, 2, []], ['Eof', '', 1, 8, []]]];
+        yield 'backslash at the end of a string' => ['{{ "a\\\\" }}', [['Output', '"a\\\\"', 1, 2, []], ['Eof', '', 1, 11, []]]];
+        yield 'key in quotes right after a brace' => ['{{ {"}}": 1} }}', [['Output', '{"}}": 1}', 1, 2, []], ['Eof', '', 1, 15, []]]];
         yield 'trim marker with nothing before it' => ['{{- x }}', [['Output', 'x', 1, 2, []], ['Eof', '', 1, 8, []]]];
         yield 'trim marker after an output' => ['{{ x }}{{- y }}', [['Output', 'x', 1, 2, []], ['Output', 'y', 1, 9, []], ['Eof', '', 1, 15, []]]];
         yield 'trim marker that removes a blank text' => ["{{ x }} \n {{- y }}", [['Output', 'x', 1, 2, []], ['Output', 'y', 2, 12, []], ['Eof', '', 2, 18, []]]];
@@ -97,6 +111,7 @@ final class TemplateLexerTokensTest extends TestCase
         yield 'case 22: {!! y' => ['{!! y', '{!!'];
         yield 'text before it' => ["a\n{{ x }}\n{% if y", '{%', 3];
         yield 'closer inside a string that never ends' => ["{% set a = 'b %}", '{%'];
+        yield 'output in the tag of a directive' => ["\n<p t:if=\"a\"\n title=\"{{ b\">c</p>", '{{', 3];
     }
 
     #[Test]

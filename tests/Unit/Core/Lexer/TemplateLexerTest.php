@@ -6,6 +6,9 @@ namespace KaririCode\Template\Tests\Unit\Core\Lexer;
 
 use KaririCode\Template\Exception\SyntaxException;
 use KaririCode\Template\Exception\TokenizationException;
+use KaririCode\Template\Core\Lexer\Delimiter;
+use KaririCode\Template\Core\Lexer\DirectiveReader;
+use KaririCode\Template\Core\Lexer\TagReader;
 use KaririCode\Template\Core\Lexer\TemplateLexer;
 use KaririCode\Template\Core\Lexer\Token;
 use KaririCode\Template\Core\Lexer\TokenType;
@@ -15,6 +18,9 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(TemplateLexer::class)]
+#[CoversClass(Delimiter::class)]
+#[CoversClass(DirectiveReader::class)]
+#[CoversClass(TagReader::class)]
 final class TemplateLexerTest extends TestCase
 {
     /** @return list<array{0: string, 1: string}> [type name, value] */
