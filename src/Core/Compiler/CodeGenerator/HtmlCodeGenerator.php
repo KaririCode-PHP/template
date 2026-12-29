@@ -74,6 +74,9 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
     /** The markup with every part one after the other, as the template shows it, whether a render writes the part or not. */
     private HtmlReading $inOrder;
 
+    /** @var list<string|null> what follows it and is read when an output needs it: a text, or null for an output */
+    private array $unread = [];
+
     /** The variable of the compiled code that tells whether the URL value being written is still at its start; null while the compiler knows. */
     private ?string $startFlag = null;
 
@@ -83,7 +86,7 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
     /** @var list<string|null> that variable of each buffer around this one */
     private array $writtenAround = [];
 
-    /** @var list<array{HtmlReading, string|null}> the reading in order and the start flag around each capture being compiled */
+    /** @var list<array{HtmlReading, list<string|null>, string|null}> the first three around each capture being compiled */
     private array $suspended = [];
 
     public function __construct(?ExtensionRegistry $extensions = null)
@@ -99,6 +102,7 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
     {
         parent::beginDocument();
         $this->inOrder       = new HtmlReading();
+        $this->unread        = [];
         $this->startFlag     = null;
         $this->written       = null;
         $this->writtenAround = [];
@@ -110,13 +114,14 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
     {
         parent::enterIsolatedMarkup();
         $this->inOrder = new HtmlReading();
+        $this->unread  = [];
     }
 
     #[\Override]
     protected function enterCapture(): void
     {
         parent::enterCapture();
-        $this->suspended[] = [clone $this->inOrder, $this->startFlag];
+        $this->suspended[] = [clone $this->inOrder, $this->unread, $this->startFlag];
         $this->startFlag   = null;
         $this->enterBuffer();
 
@@ -130,7 +135,7 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
     {
         $this->leaveBuffer();
         parent::leaveCapture();
-        [$this->inOrder, $this->startFlag] = array_pop($this->suspended) ?? [$this->inOrder, null];
+        [$this->inOrder, $this->unread, $this->startFlag] = array_pop($this->suspended) ?? [$this->inOrder, [], null];
     }
 
     #[\Override]
@@ -158,7 +163,6 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
     protected function allowNothing(): void
     {
         $this->place->here->allowNoValue();
-        $this->inOrder->allowNoValue();
     }
 
     #[\Override]
@@ -215,7 +219,7 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
     {
         if (in_array($this->place->here->currentContext(), [HtmlContext::Text, HtmlContext::HtmlComment], true)) {
             $this->place->here->markValueEmitted();
-            $this->inOrder->valueEmitted();
+            $this->unread[] = null;
 
             return;
         }
@@ -230,19 +234,28 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
     #[\Override]
     protected function emitText(string $text): void
     {
-        $before = $this->place->here->urlStart();
+        $before = $this->startFlag === null ? null : $this->place->here->urlStart();
 
         if (strspn($text, " \t\n\r\f") > 0) {
             $this->completeValue();
         }
 
         $this->place->here->process($text);
-        $this->inOrder->read($text);
+        $this->unread[] = $text;
         $this->line('echo ' . var_export($text, true) . ';');
         $this->noteValueStart();
+
+        if ($this->startFlag !== null) {
+            $this->updateStartFlag($before);
+        }
+    }
+
+    /** @param bool|null $before what urlStart() was before the last text */
+    private function updateStartFlag(?bool $before): void
+    {
         $start = $this->place->here->urlStart();
 
-        if ($this->startFlag === null || $start === null || ($start === false && $before === false)) {
+        if ($start === null || ($start === false && $before === false)) {
             return;
         }
 
@@ -268,7 +281,7 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
 
         $this->line('echo ' . ($escape === EscapeStrategy::None ? ValueText::expression($value) : $this->escaped($value, $line)) . ';');
         $this->place->here->markValueEmitted();
-        $this->inOrder->valueEmitted();
+        $this->unread[] = null;
     }
 
     /** Where a value without quotes starts, the compiled code notes how much was written so far. */
@@ -286,13 +299,13 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
         if ($this->place->here->mayLackValue()) {
             $this->line("if (ob_get_length() === ({$this->written} ?? null)) { echo '\"\"'; }");
             $this->place->here->completeValue();
-            $this->inOrder->completeValue('""');
         }
     }
 
     private function escaped(string $value, int $line): string
     {
-        $context = $this->place->here->commonContext(preferred: $this->inOrder->markup->context()) ?? throw CompilationException::outputInSeveralPlaces($line);
+        $here    = $this->place->here;
+        $context = $here->commonContext(preferred: $here->isOnePlace() ? null : $this->contextInOrder()) ?? throw CompilationException::outputInSeveralPlaces($line);
         $escaped = $this->escaper->phpEscapeExpression($value, $context);
         $rest    = match ($context) {
             HtmlContext::Url         => HtmlContext::Attribute,
@@ -300,10 +313,21 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
             default                  => null,
         };
 
-        if ($rest === null || $this->place->here->urlStart() !== null) {
+        if ($rest === null || $here->urlStart() !== null) {
             return $escaped;
         }
 
         return "(({$this->startFlag} ?? true) ? {$escaped} : {$this->escaper->phpEscapeExpression($value, $rest)})";
+    }
+
+    private function contextInOrder(): HtmlContext
+    {
+        foreach ($this->unread as $text) {
+            $text === null ? $this->inOrder->valueEmitted() : $this->inOrder->read($text);
+        }
+
+        $this->unread = [];
+
+        return $this->inOrder->markup->context();
     }
 }

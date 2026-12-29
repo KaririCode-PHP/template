@@ -129,9 +129,19 @@ final class EscapeContextDetector
         return null;
     }
 
+    /** Whether every way comes to the same place, as after conditions that change nothing in the markup. */
+    public function isOnePlace(): bool
+    {
+        return count($this->ways) === 1;
+    }
+
     /** Whether an output here is at the start of a URL value: null when only the render can tell, false outside URLs. */
     public function urlStart(): ?bool
     {
+        if (count($this->ways) === 1) {
+            return $this->ways[0]->markup->urlStart() === true;
+        }
+
         $starts  = $this->urlStarts();
         $isStart = in_array(true, $starts, true);
 
@@ -153,8 +163,10 @@ final class EscapeContextDetector
      */
     public function noteValueStart(): bool
     {
-        if (array_any($this->ways, static fn(HtmlReading $way): bool => !$way->markup->isValueExpected())) {
-            return false;
+        foreach ($this->ways as $way) {
+            if (!$way->markup->isValueExpected()) {
+                return false;
+            }
         }
 
         foreach ($this->ways as $way) {
@@ -183,7 +195,13 @@ final class EscapeContextDetector
     /** Whether an output or a condition may have written nothing where a value is expected, and the compiled code can tell. */
     public function mayLackValue(): bool
     {
-        return array_any($this->ways, static fn(HtmlReading $way): bool => $way->isStartNoted && $way->markup->isValueOptional());
+        foreach ($this->ways as $way) {
+            if ($way->isStartNoted && $way->markup->isValueOptional()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** The compiled code writes `""` here if the value is missing. */
@@ -221,18 +239,21 @@ final class EscapeContextDetector
      */
     public function assume(array $conditions): void
     {
-        $possible = array_filter($this->ways, static fn(HtmlReading $way): bool => !array_any(
-            $conditions,
-            static fn(bool $value, int|string $condition): bool => ($way->conditions[$condition] ?? $value) !== $value,
-        ));
-
-        $this->isPossible = $this->isPossible && $possible !== [];
-
-        foreach ($possible as $way) {
-            $way->conditions = $conditions + $way->conditions;
+        if ($conditions === []) {
+            return;
         }
 
-        $this->ways = $possible === [] ? $this->ways : array_values($possible);
+        $possible = [];
+
+        foreach ($this->ways as $way) {
+            if (array_diff_assoc(array_intersect_key($way->conditions, $conditions), $conditions) === []) {
+                $way->conditions = $conditions + $way->conditions;
+                $possible[]      = $way;
+            }
+        }
+
+        $this->isPossible = $this->isPossible && $possible !== [];
+        $this->ways       = $possible === [] ? $this->ways : $possible;
     }
 
     /** What was known of the conditions that contain $part no longer holds. */
@@ -246,7 +267,8 @@ final class EscapeContextDetector
     /**
      * The detector after parts of which the render writes one: it goes on from the end of each.
      *
-     * @param non-empty-list<self> $ends the detector after each part; the one before them where none may be written
+     * @param non-empty-list<self> $ends the detector after each part; the one before them where none may be written.
+     *                                   They are used up: the next one takes their readings
      *
      * @return self|null null when they end at more places than a page has a reason for
      */
@@ -254,10 +276,10 @@ final class EscapeContextDetector
     {
         $possible = array_values(array_filter($ends, static fn(self $end): bool => $end->isPossible));
         $possible = $possible === [] ? $ends : $possible;
-        $next     = clone $possible[0];
+        $next     = $possible[0];
 
         foreach (array_slice($possible, 1) as $end) {
-            $next->ways = [...$next->ways, ...(clone $end)->ways];
+            $next->ways = [...$next->ways, ...$end->ways];
         }
 
         $next->ways = self::distinct($next->ways);
@@ -349,6 +371,10 @@ final class EscapeContextDetector
      */
     private function places(): array
     {
+        if (count($this->ways) === 1) {
+            return [$this->ways[0]->markup->context()];
+        }
+
         $shown  = array_filter($this->ways, static fn(HtmlReading $way): bool => $way->markup->context() !== HtmlContext::HtmlComment);
         $isText = array_all($shown, static fn(HtmlReading $way): bool => $way->markup->context() === HtmlContext::Text);
         $places = [];
@@ -386,7 +412,7 @@ final class EscapeContextDetector
         $distinct = [];
 
         foreach ($ways as $way) {
-            $same             = $distinct[serialize($way->place())] ??= $way;
+            $same             = $distinct[$way->place()] ??= $way;
             $same->conditions = array_intersect_assoc($same->conditions, $way->conditions);
         }
 

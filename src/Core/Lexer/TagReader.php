@@ -40,6 +40,16 @@ final class TagReader
 {
     public const string SPACE = " \t\n\r\v\f";
 
+    private const string SPACES = '[ \t\n\r\x0B\f]*+';
+
+    /** A value of a plain tag, up to what may follow it. An output in it holds no quote and no brace. */
+    private const string PLAIN_VALUE
+        = '(?:"(?:[^"{]++|\{\{[^"\'{}]*+}})*+"|\'(?:[^\'{]++|\{\{[^"\'{}]*+}})*+\'|[^ \t\n\r\x0B\f><{"\']++)(?=[ \t\n\r\x0B\f\/>])';
+
+    /** Most tags: no quote or equals sign where none belongs, and template syntax in quoted values only. */
+    private const string PLAIN = '/\G<\/?[a-zA-Z][^ \t\n\r\x0B\f\/><{"\']*+(?:[ \t\n\r\x0B\f\/]++(?:[^ \t\n\r\x0B\f\/>=<{"\']++'
+        . '(?:' . self::SPACES . '=' . self::SPACES . self::PLAIN_VALUE . ')?+)?+)*+>/';
+
     private readonly int $length;
     private int $cursor = 0;
 
@@ -52,6 +62,15 @@ final class TagReader
     public function __construct(private readonly string $source)
     {
         $this->length = strlen($source);
+    }
+
+    /**
+     * The text of a plain tag, faster than reading its attributes; null for any other. A plain tag is
+     * readable, ends at the `>` after its last attribute, and has quotes around values only.
+     */
+    public function plainTagAt(int $offset): ?string
+    {
+        return preg_match(self::PLAIN, $this->source, $m, 0, $offset) === 1 ? $m[0] : null;
     }
 
     public function tagAt(int $offset): Tag

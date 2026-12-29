@@ -54,7 +54,7 @@ final class DirectiveReader
     private readonly TagReader $tags;
 
     /** The tag that the last search found, and how far it went. */
-    private ?int $next = null;
+    private ?Tag $next = null;
     private int $searched = -1;
 
     /** The next text of a directive, wherever it stands: past the end of the source when there is none. */
@@ -72,7 +72,7 @@ final class DirectiveReader
             $this->next = $this->search($from);
         }
 
-        return $this->next;
+        return $this->next?->start;
     }
 
     /**
@@ -87,7 +87,7 @@ final class DirectiveReader
      */
     public function read(int $offset, int $line): array
     {
-        $tag = $this->tags->tagAt($offset);
+        $tag = $this->tagAt($offset);
 
         if ($tag->closing) {
             throw SyntaxException::directiveMisplaced($this->excerpt($tag), $line);
@@ -132,16 +132,16 @@ final class DirectiveReader
 
     // ── Search ───────────────────────────────────────────────────────────
 
-    private function search(int $from): ?int
+    private function search(int $from): ?Tag
     {
         while (($offset = $this->nextMark($from)) !== null) {
             $this->searched = $offset;
             $isDelimiter    = $this->source[$offset] === '{';
             $isComponent    = $this->find('/\G' . self::COMPONENT . '/', $offset) !== null;
-            $tag            = $isDelimiter || $isComponent ? null : $this->tags->tagAt($offset);
+            $tag            = $isDelimiter || $isComponent || $this->endsBeforeDirective($offset) ? null : $this->tags->tagAt($offset);
 
             if ($tag !== null && $tag->endedBy !== '{' && $this->carries($tag)) {
-                return $offset;
+                return $tag;
             }
 
             $next = match (true) {
@@ -173,6 +173,14 @@ final class DirectiveReader
         return $this->directive === PHP_INT_MAX
             ? null
             : $this->find('/' . self::TAG . '|' . Delimiter::OPENER . '/', $from);
+    }
+
+    /** Whether the tag at $offset is a plain one that ends before the next text of a directive. */
+    private function endsBeforeDirective(int $offset): bool
+    {
+        $tag = $this->tags->plainTagAt($offset);
+
+        return $tag !== null && $offset + strlen($tag) <= $this->directive;
     }
 
     private function carries(Tag $tag): bool
@@ -244,6 +252,14 @@ final class DirectiveReader
     }
 
     // ── Reading ──────────────────────────────────────────────────────────
+
+    /** The search has read the tag that it found: there is no need to read it again. */
+    private function tagAt(int $offset): Tag
+    {
+        $found = $this->next;
+
+        return $found !== null && $found->start === $offset ? $found : $this->tags->tagAt($offset);
+    }
 
     /** The directive in lower case, without its prefix. */
     private static function directiveName(TagAttribute $attribute, int $line): string

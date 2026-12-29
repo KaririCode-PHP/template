@@ -89,12 +89,20 @@ final class HtmlReading
         $this->finish();
 
         if ($length < strlen($markup)) {
-            $this->markup     = clone $this->known;
-            $this->unfinished = substr($markup, $length);
-            $this->markup->read($this->unfinished);
+            $this->readUnfinished(substr($markup, $length));
         }
 
         return $colon === null ? null : $colon - $before;
+    }
+
+    private function readUnfinished(string $end): void
+    {
+        if (!$this->known->goesOnFrom($end)) {
+            $this->markup     = clone $this->known;
+            $this->unfinished = $end;
+        }
+
+        $this->markup->read($end);
     }
 
     /** An output was written here. */
@@ -130,14 +138,10 @@ final class HtmlReading
         }
     }
 
-    /**
-     * What the reading of the text that follows depends on: equal for two readings that go on alike.
-     *
-     * @return list<mixed>
-     */
-    public function place(): array
+    /** What the reading of the text that follows depends on: equal for two readings that go on alike. */
+    public function place(): string
     {
-        return [$this->unfinished, $this->isStartNoted, $this->known->place()];
+        return $this->unfinished . ($this->isStartNoted ? ' noted ' : ' ') . $this->known->place();
     }
 
     /** What was read so far stands: no later text changes it. */
@@ -149,6 +153,9 @@ final class HtmlReading
 
     private static function unfinishedLength(string $markup): int
     {
-        return preg_match(self::UNFINISHED, substr($markup, -self::LONGEST_MARK), $m) === 1 ? strlen($m[0]) : 0;
+        // Most texts end with a quote, a space or a `>`, which end every mark.
+        return strspn($markup, " \n\"'>=", -1) === 0 && preg_match(self::UNFINISHED, substr($markup, -self::LONGEST_MARK), $m) === 1
+            ? strlen($m[0])
+            : 0;
     }
 }

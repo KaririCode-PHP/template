@@ -662,7 +662,7 @@ final class EscapeContextDetectorTest extends TestCase
     #[Test]
     public function aNameOfAnElementThatIsNotCompleteIsAPlaceOfItsOwn(): void
     {
-        $place = static function (string $markup): array {
+        $place = static function (string $markup): string {
             $tokenizer = new HtmlTokenizer();
             $tokenizer->read($markup);
 
@@ -695,7 +695,7 @@ final class EscapeContextDetectorTest extends TestCase
                 $reading->read($text);
             }
 
-            $places[serialize($reading->place())][$markup] = array_map(static fn(string $text): string => self::after($reading, $text), $texts);
+            $places[$reading->place()][$markup] = array_map(static fn(string $text): string => self::after($reading, $text), $texts);
         }
 
         self::assertGreaterThan(80, count($places));
@@ -714,7 +714,7 @@ final class EscapeContextDetectorTest extends TestCase
         $typed = clone $detector;
         $typed->process(' type="text/template"');
 
-        $next = EscapeContextDetector::afterOneOf([$typed, clone $detector]);
+        $next = EscapeContextDetector::afterOneOf([clone $typed, $detector]);
         $next?->process('>let s = "');
 
         self::assertSame('string', $next?->javaScriptEnclosure());

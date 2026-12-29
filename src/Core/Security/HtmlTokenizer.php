@@ -120,6 +120,12 @@ final class HtmlTokenizer
         }
     }
 
+    /** Whether $end, which may be the start of a mark, starts a tag: the next text goes on with its name, so it needs no second reading. */
+    public function goesOnFrom(string $end): bool
+    {
+        return $this->state === 'text' && $this->textElement === '' && preg_match('/<\/?[a-zA-Z][a-zA-Z0-9]*+\z/', $end) === 1;
+    }
+
     /** An output was written here. It may print nothing, so it does not end the start of a value. */
     public function valueEmitted(): void
     {
@@ -202,25 +208,32 @@ final class HtmlTokenizer
         return in_array($this->state, ['tagName', 'tag', 'name', 'afterName'], true);
     }
 
-    /**
-     * What the reading of the text that follows depends on: equal for two tokenizers that read it alike.
-     *
-     * @return list<mixed>
-     */
-    public function place(): array
+    /** What the reading of the text that follows depends on: equal for two tokenizers that read it alike. */
+    public function place(): string
     {
-        $place = [$this->state, $this->context, $this->textElement, $this->isInJavaScript() ? $this->javaScript->place() : []];
-        $tag   = [$this->element(), $this->scriptType];
+        // The type may hold a space, so it comes last.
+        $type = $this->scriptType === null ? 'unknown' : "={$this->scriptType}";
 
-        return match ($this->state) {
-            'tagName'                          => [...$place, $this->closing, $this->tag],
-            'tag'                              => [...$place, ...$tag],
-            'name', 'afterName'                => [...$place, ...$tag, strtolower($this->attribute)],
-            'script'                           => [...$place, $this->escaped],
+        return "{$this->state} {$this->textElement} " . match ($this->state) {
+            'text', 'style'                 => '',
+            'tagName'                       => ($this->closing ? '/' : '') . $this->tag,
+            'tag'                           => "{$this->element()} {$type}",
+            'name', 'afterName'             => "{$this->element()} " . strtolower($this->attribute) . " {$type}",
             'beforeValue', 'optionalValue',
-            'value', 'unquoted'                => [...$place, ...$tag, $this->readsScriptType(), $this->quote, $this->urlStart()],
-            default                            => $place,
+            'value', 'unquoted'             => $this->valuePlace() . "{$this->element()} {$type}",
+            'script'                        => $this->escaped . $this->scriptPlace(),
+            default                         => '',
         };
+    }
+
+    private function valuePlace(): string
+    {
+        return "{$this->context->name} {$this->quote} " . var_export($this->urlStart(), true) . ($this->readsScriptType() ? ' type ' : ' ') . $this->scriptPlace() . ' ';
+    }
+
+    private function scriptPlace(): string
+    {
+        return $this->isInJavaScript() ? serialize($this->javaScript->place()) : '';
     }
 
     private function isInJavaScript(): bool
@@ -256,6 +269,10 @@ final class HtmlTokenizer
     {
         $i += strcspn($text, '<', $i);
 
+        if ($i === strlen($text)) {
+            return $i;
+        }
+
         if ($this->xml && substr($text, $i, 9) === '<![CDATA[') {
             return $i + 9;
         }
@@ -272,7 +289,7 @@ final class HtmlTokenizer
             return $i + strlen($m[0]);
         }
 
-        return min($i + 1, strlen($text));
+        return $i + 1;
     }
 
     private function inComment(string $text, int $i): int
@@ -593,6 +610,10 @@ final class HtmlTokenizer
      */
     private static function decoded(string $value): string
     {
+        if (!str_contains($value, '&')) {
+            return $value;
+        }
+
         $value = (string) preg_replace_callback(
             '/&#(?:0*+([1-9]|[12][0-9]|3[01])(?![0-9])|[xX]0*+(1?[0-9a-fA-F])(?![0-9a-fA-F]));?+/',
             static fn(array $m): string => chr($m[1] === '' ? (int) hexdec($m[2]) : (int) $m[1]),

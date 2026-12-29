@@ -63,6 +63,9 @@ final class TagOutline
 
     private readonly TagReader $tags;
 
+    /** @var non-empty-string the start of an opening tag whose element holds only text */
+    private readonly string $textElement;
+
     /** The outline so far; its length is the offset that the drawing has reached. */
     private string $outline = '';
 
@@ -72,7 +75,8 @@ final class TagOutline
     /** @param string $text a source without template syntax */
     private function __construct(private readonly string $text)
     {
-        $this->tags = new TagReader($text);
+        $this->tags        = new TagReader($text);
+        $this->textElement = '/\A<(?:script|style|' . implode('|', self::TEXT_ELEMENTS) . ')' . self::NAME_END . '/i';
     }
 
     public static function of(string $source): string
@@ -99,17 +103,36 @@ final class TagOutline
             [$mark, $start] = $m[0];
             $this->keep($start);
 
-            if (!isset(self::ENDS[$mark])) {
+            if (isset(self::ENDS[$mark])) {
+                $end = $this->endOf($mark, $start + strlen($mark));
+                $end === null ? $this->keep($start + 1) : $this->cover($end);
+            } elseif (!$this->drawPlainTag($start)) {
                 $this->drawTag($this->tags->tagAt($start));
-
-                continue;
             }
-
-            $end = $this->endOf($mark, $start + strlen($mark));
-            $end === null ? $this->keep($start + 1) : $this->cover($end);
         }
 
         return $this->outline . substr($this->text, strlen($this->outline));
+    }
+
+    /** Draws most tags without reading their attributes; false for one that drawTag() has to draw. */
+    private function drawPlainTag(int $start): bool
+    {
+        $tag = $this->tags->plainTagAt($start);
+
+        if ($tag === null || preg_match($this->textElement, $tag) === 1) {
+            return false;
+        }
+
+        preg_match_all('/"[^"]*+"|\'[^\']*+\'/', $tag, $m, PREG_OFFSET_CAPTURE);
+
+        foreach ($m[0] as [$value, $at]) {
+            $this->keep($start + $at + 1);
+            $this->cover($start + $at + strlen($value) - 1);
+        }
+
+        $this->keep($start + strlen($tag));
+
+        return true;
     }
 
     private function drawTag(Tag $tag): void

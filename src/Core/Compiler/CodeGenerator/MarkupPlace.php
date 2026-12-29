@@ -78,9 +78,10 @@ final class MarkupPlace
         return $this->alternatives[array_key_last($this->alternatives) ?? 0]['before'] ?? $this->here;
     }
 
+    /** Nothing is written before the first part. */
     public function openAlternatives(): void
     {
-        $this->alternatives[] = ['before' => clone $this->here, 'ends' => []];
+        $this->alternatives[] = ['before' => $this->here, 'ends' => []];
     }
 
     /** @param array<array-key, bool> $conditions what is known of the conditions when the render writes the part */
