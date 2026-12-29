@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace KaririCode\Template\Tests\Integration;
 
 use KaririCode\Template\Core\Compiler\TemplateCompiler;
+use KaririCode\Template\Core\EngineOptions;
 use KaririCode\Template\Exception\CompilationException;
 use KaririCode\Template\Exception\TemplateNotFoundException;
 use KaririCode\Template\ValueObject\TemplateSource;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -83,6 +85,32 @@ final class InheritanceAndMacrosTest extends EngineTestCase
     public function selfImport(): void
     {
         self::assertSame('<b>x</b>', $this->render('{% import _self as ui %}{% macro bold(t) %}<b>{{ t }}</b>{% endmacro %}{{ ui.bold("x") }}'));
+    }
+
+    /** @return iterable<string, array{0: string, 1: string}> partial "part" of a page with a macro m() of its own, output */
+    public static function partialsWithMacros(): iterable
+    {
+        yield 'import in a block'     => ['{% block b %}{% import "lib" as l %}{{ l.m() }}{% endblock %}', 'page lib page'];
+        yield 'import in a condition' => ['{% if true %}{% from "lib" import m as n %}{% endif %}{{ n() }}', 'page lib page'];
+        yield 'macro'                 => ['{% macro m() %}part{% endmacro %}{{ m() }}', 'page part page'];
+        yield 'macro in a block'      => ['{% block a %}{% block b %}{% macro m() %}part{% endmacro %}{% endblock %}{{ m() }}{% endblock %}', 'page part page'];
+        yield 'deeper partial'        => ['{% include "inner" %}', 'page lib page'];
+    }
+
+    #[Test]
+    #[DataProvider('partialsWithMacros')]
+    public function theMacrosOfAPartialStayInIt(string $partial, string $output): void
+    {
+        $templates = [
+            'page'  => '{% macro m() %}page{% endmacro %}{{ m() }} {% include "part" %} {{ m() }}',
+            'part'  => $partial,
+            'inner' => '{% block b %}{% import "lib" as l %}{{ l.m() }}{% endblock %}',
+            'lib'   => '{% macro m() %}lib{% endmacro %}',
+        ];
+
+        foreach ([true, false] as $optimize) {
+            self::assertSame($output, $this->engine($templates, options: new EngineOptions(optimize: $optimize))->render('page')->output);
+        }
     }
 
     #[Test]
