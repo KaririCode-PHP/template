@@ -123,27 +123,53 @@ final class HtmlTokenizer
     /** Whether $end, which may be the start of a mark, starts a tag: the next text goes on with its name, so it needs no second reading. */
     public function goesOnFrom(string $end): bool
     {
-        return $this->state === 'text' && $this->textElement === '' && preg_match('/<\/?[a-zA-Z][a-zA-Z0-9]*+\z/', $end) === 1;
+        return $this->isInText() && preg_match('/<\/?[a-zA-Z][a-zA-Z0-9]*+\z/', $end) === 1;
     }
 
-    /** An output was written here. It may print nothing, so it does not end the start of a value. */
+    /** Whether a tag may start here. */
+    public function isInText(): bool
+    {
+        return $this->state === 'text' && $this->textElement === '';
+    }
+
+    /**
+     * An output was written here. It may print nothing, so it does not end the start of a value. In a tag it
+     * writes a name, or a part of one, which is then none that this class knows.
+     */
     public function valueEmitted(): void
     {
+        if ($this->state === 'tagName') {
+            $this->tag = rtrim($this->tag, '?') . '?'; // the rest of the name says nothing more
+        } elseif ($this->state === 'tag') {
+            $this->attribute = '?';
+        }
+
         $this->state = match ($this->state) {
             'beforeValue'             => 'optionalValue',
             'commentStart', 'comment' => 'commentValue',
+            'tag'                     => 'afterName',
             default                   => $this->state,
         };
-
-        if ($this->state === 'tagName') {
-            $this->tag .= '?'; // a name that an output is a part of is none that this class knows
-        }
 
         if ($this->readsScriptType()) {
             $this->scriptType = null;
         }
 
         $this->javaScript->valueEmitted();
+    }
+
+    /** An output was written right after `<`, or after `</` when $closing: a tag has started, with a name that nobody knows. */
+    public function nameEmitted(bool $closing): void
+    {
+        $this->openTag($closing);
+        $this->tag = '?';
+    }
+
+    /** Whether this is a tag, or a value in it, whose name an output began. */
+    public function isTagOfOutput(): bool
+    {
+        return str_starts_with($this->tag, '?')
+            && ($this->isInTag() || in_array($this->state, ['beforeValue', 'optionalValue', 'value', 'unquoted'], true));
     }
 
     public function context(): HtmlContext
@@ -232,7 +258,7 @@ final class HtmlTokenizer
         // The type may hold a space, so it comes last.
         $type = $this->scriptType === null ? 'unknown' : "={$this->scriptType}";
 
-        return "{$this->state} {$this->textElement} " . match ($this->state) {
+        return "{$this->state} {$this->textElement} " . ($this->isTagOfOutput() ? '? ' : '') . match ($this->state) {
             'text', 'style'                 => '',
             'tagName'                       => ($this->closing ? '/' : '') . $this->tag,
             'tag'                           => "{$this->element()} {$type}",
@@ -332,8 +358,11 @@ final class HtmlTokenizer
 
     private function inTagName(string $text, int $i): int
     {
-        $length     = strcspn($text, self::SPACE . '/>', $i);
-        $this->tag .= strtolower(substr($text, $i, $length));
+        $length = strcspn($text, self::SPACE . '/>', $i);
+
+        if (!str_ends_with($this->tag, '?')) {
+            $this->tag .= strtolower(substr($text, $i, $length));
+        }
 
         if ($i + $length < strlen($text)) {
             $this->state = 'tag';

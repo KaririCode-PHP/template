@@ -31,6 +31,13 @@ All notable changes to this package are documented here. Format based on
   `--!>`, declarations, an HTML comment around a `<script>` tag inside a script, and an open comment or
   quote in the text of a `<textarea>`, a `<title>` or an `<iframe>`. After such markup an output inside a
   JavaScript string, and an include, a component or a slot outside text, now fail to compile (7070, 7071).
+- **A value is escaped for its place also where an output writes the name of the element or of the
+  attribute.** In `<{{ tag }} …>` and after `{{ name }}=`, 5.2.0 escaped every value as text: a URL was not
+  checked, and in a value without quotes each word counted as an attribute. **Update soon if a template prints
+  such names.** The attributes of a tag with a printed name are now read as in any other, so the refusals above
+  hold there too. The value of an attribute with a printed name is that of a plain attribute. In a text, write
+  `&lt;` for a less-than sign right before an output: an output in a `<script>` that follows before the next `>`
+  fails to compile (7070).
 - **An output after a condition is safe whichever branch was written.** Where the branches end at different
   places of the markup, 5.2.0 escaped the output for one of them. **Update soon if a condition writes a part of
   a tag, such as the start of an attribute's name, or only one end of a comment, before an output.** The output

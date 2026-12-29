@@ -141,7 +141,7 @@ class CompilationException extends ConfigurationException implements TemplateExc
 
     public static function markupInTooManyPlaces(int $line): static
     {
-        $exception = new static(code: TmCode::UnsafeOutputPosition, message: self::at(message: 'Conditions that leave the markup at too many places (end the branches of a condition at the same place)', line: $line));
+        $exception = new static(code: TmCode::UnsafeOutputPosition, message: self::at(message: 'Conditions or outputs that leave the markup at too many places (end the branches of a condition at the same place)', line: $line));
         $exception->position = self::position($line);
 
         return $exception;

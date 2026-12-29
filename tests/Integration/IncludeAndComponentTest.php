@@ -119,6 +119,7 @@ final class IncludeAndComponentTest extends EngineTestCase
         yield 'runtime include in a script'  => [['page' => '<script>let x = {% include name %};</script>', 'part' => '{{ v }}'], 'Runtime include'];
         yield 'runtime include in an attribute' => [['page' => '<p title="{% include name %}">', 'part' => '{{ v }}'], 'Runtime include'];
         yield 'runtime include where a branch leaves an attribute open' => [['page' => '{% if v %}{% else %}<p title="{% endif %}{% include name %}', 'part' => '{{ v }}'], 'Runtime include'];
+        yield 'runtime include in an attribute that an output names' => [['page' => '<p {{ v }}="{% include name %}">', 'part' => '{{ v }}'], 'Runtime include'];
         yield 'component in a script'        => [['page' => '<script><x-card/></script>', 'ui/card' => '<b>x</b>'], 'Component'];
         yield 'component with a slot in a script' => [['page' => '<script><x-card>body</x-card></script>', 'ui/card' => '<b>{{ slot("default") }}</b>'], 'Component'];
         yield 'slot in a script'             => [['page' => '<x-card/>', 'ui/card' => '<script>let s = {% slot footer %}x{% endslot %};</script>'], 'Slot'];

@@ -4,7 +4,7 @@
 **Date:** 2026-03-07  
 **Revised:** 2026-09-29 (Deep Review R2 — URL rules, SafeString, UTF-8, tokenizer states)  
 **Amended:** 2026-12-07 (event handlers, JavaScript literals, srcdoc, URL start, markup compiled elsewhere)  
-**Amended:** 2026-12-28 (a value that starts with `:`; three limits of the URL check; comments, scripts and cut marks read by the HTML standard; values without a JSON form; arrays; every way through the conditions; values without quotes that print nothing)  
+**Amended:** 2026-12-28 (a value that starts with `:`; three limits of the URL check; comments, scripts and cut marks read by the HTML standard; values without a JSON form; arrays; every way through the conditions; values without quotes that print nothing; names that an output writes)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Component:** KaririCode\Template V4.0
 
@@ -63,6 +63,12 @@ Rules:
   between the two ends the mark: what stands before it stays text. In an HTML comment the
   dashes before a `>` may come from the output, so both ways are followed from there: the
   comment ended, and it goes on.
+- **An output may write a name.** Right after `<` it writes the name of an element, or the
+  start of one: a tag begins there, and its attributes are read as in any other. When the
+  output prints a number instead, as in `a <{{ b }}`, no tag begins. The escaping of each
+  place in a tag is safe in text too, so that matters only from the next `<` on, which may
+  open an element there; from it on both ways are followed. Between two attributes an output
+  writes the name of one, so a `=` after it starts a value.
 - **An array has no text.** It prints nothing, except in a script or an event handler, where it
   is a literal; `escapeForContext()` always did so. PHP prints the word `Array` and reports a
   warning. Joining the items instead could show fields that no template asked for.
@@ -86,7 +92,7 @@ Rules:
   without quotes where one has none. Of two that are safe, it takes the one for the place
   that the template shows when it is read from top to bottom, as 5.2.0 did. Where none is
   safe, as between a script and an attribute, compilation fails with `TM_7070`; so it does
-  when conditions leave more than 64 places, which bounds the time to compile. An include, a
+  when there are more than 64 places, which bounds the time to compile. An include, a
   component or a slot needs text or a comment on every way (`TM_7071`). `EscaperServiceTest`
   compares the table behind this, `EscaperService::isSafeAt()`, with the HTML parser of PHP.
 - **A condition that is written twice is one condition.** What `{% if a %}` opens, a later
@@ -147,10 +153,10 @@ Rules:
 **Limits (by design, documented)**
 - The detector sees only literal template text; markup emitted by `{!! !!}` is not
   analysed. An output that stands in a tag but in no value gets the escaping of text, so
-  each word of it counts as an attribute. Where it writes the start of a tag's name
-  (`<{{ tag }}>`), or the name of an attribute or its end (`<div {{ attr }}="…">`), the
-  values in that tag, or of that attribute, get the escaping of text or of a plain
-  attribute, which is enough for a plain value between quotes, and no scheme check.
+  each word of it counts as an attribute. Where it writes the name of an attribute, or its
+  end, as in `<div {{ attr }}="…">`, the value is escaped as that of a plain attribute: the
+  detector cannot know that the name is `href` or `onclick`. The content of an element that
+  an output names is escaped as text, which protects nothing in a `<script>` or a `<style>`.
 - A CDATA section ends at the first `>`, as HTML reads it. In `<svg>` and `<math>` a browser
   reads one up to `]]>`: write no tags in it there.
 - The body of a loop is read once, from the place where the loop starts. When it ends at

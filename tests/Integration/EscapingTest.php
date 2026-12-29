@@ -184,6 +184,15 @@ final class EscapingTest extends EngineTestCase
         yield 'name of the element in a condition' => ['<{% if v %}a href="{{ v }}"{% else %}b{% endif %}>', $url, '<a href="">'];
         yield 'element chosen by a condition'      => ['<{% if v %}a{% else %}area{% endif %} href="{{ v }}">', $url, '<a href="">'];
         yield 'dash before the end of a comment'   => ['<!-- a -{{ w }}-> <a href="{{ v }}">', $url, '<!-- a --> <a href="">'];
+        yield 'element that an output names'       => ['<{{ e }} href="{{ v }}">', $url, '<a href="">'];
+        yield 'element that a raw output names'    => ['<{!! e !!} title={{ v }}>', $more, '<a title=a&#x20;onmouseover&#x3d;alert&#x28;1&#x29;>'];
+        yield 'start of a name in an output'       => ['<{{ e }}rea title={{ w }} alt={{ v }}>', $more, '<area title="" alt=a&#x20;onmouseover&#x3d;alert&#x28;1&#x29;>'];
+        yield 'handler of such an element'         => ['<{{ e }} onclick="f({{ v }})">', ')', '<a onclick="f(&quot;)&quot;)">'];
+        yield 'style of such an element'           => ['</{{ e }}><{{ e }} style="{{ v }}">', 'a;b', '</a><a style="a\\00003Bb">'];
+        yield 'attribute that an output names'     => ['<p {{ e }}="1 > 2" {{ e }}={{ v }}>', $more, '<p a="1 > 2" a=a&#x20;onmouseover&#x3d;alert&#x28;1&#x29;>'];
+        yield 'URL after such an attribute'        => ['<b {{ e }} = "1 > 2" href="{{ v }}">', $url, '<b a = "1 > 2" href="">'];
+        yield 'output right before a name'         => ['<b {{ w }}href="{{ v }}">', $url, '<b href="">'];
+        yield 'output after a less-than sign'      => ['1 <{{ n }} <a title="{{ v }}">, <{{ n }}> {{ v }}', '"', '1 <2 <a title="&quot;">, <2> &quot;'];
     }
 
     #[Test]
@@ -191,7 +200,7 @@ final class EscapingTest extends EngineTestCase
     #[DataProvider('markupThatABrowserReadsInItsOwnWay')]
     public function markupIsReadAsABrowserReadsIt(string $template, string $value, string $expected): void
     {
-        self::assertSame($expected, $this->render($template, ['v' => $value, 'w' => '']));
+        self::assertSame($expected, $this->render($template, ['v' => $value, 'w' => '', 'e' => 'a', 'n' => 2]));
     }
 
     #[Test]
@@ -381,6 +390,9 @@ final class EscapingTest extends EngineTestCase
         yield 'key of t:foreach'                => ['{% if x %}<style>{% endif %}<p t:foreach="[1] as x => i">{% if x %}</style>{% endif %}{{ v }}</p>'];
         yield 'loop of t:foreach'               => ['{% for i in [1] %}{% if loop.first %}<style>{% endif %}<p t:foreach="[1] as j">{% if loop.first %}</style>{% endif %}{{ v }}</p>{% endfor %}'];
         yield 'value of t:foreach, after it'    => ['<p t:foreach="[1] as x">{% if x %}<style>{% endif %}</p>{% if x %}</{% endif %}{% if x %}style>{% endif %}{{ v }}'];
+        yield 'script or a tag that an output names' => ['1 <{{ v }}<script>{{ v }}'];
+        yield 'script or a value in such a tag' => ['1 <{{ v }} b="<script>{{ v }}'];
+        yield 'script or such a tag of one branch' => ['{% if x %}<p {% else %}<{{ v }} {% endif %}<script>{{ v }}'];
     }
 
     #[Test]
@@ -413,13 +425,28 @@ final class EscapingTest extends EngineTestCase
         )) . ' href="{{ v }}">';
 
         self::assertSame("<p>\n<a href=\"\">", $this->render($template(6), ['v' => 'javascript:alert(1)']));
+        $this->assertThatThePlacesAreTooMany($template(7));
+    }
 
+    /** Each output may name an element, and each of these would be in another part of the handler. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function outputsThatLeaveTooManyPlacesFailCompilation(): void
+    {
+        $template = static fn(int $outputs): string => "<p>\n" . str_repeat('<{{ v }}/onclick=`${', $outputs);
+
+        self::assertSame("<p>\n<a" . str_repeat('/onclick=`${<&#x22;a&#x22;', 63) . '/onclick=`${', $this->render($template(64), ['v' => 'a']));
+        $this->assertThatThePlacesAreTooMany($template(65));
+    }
+
+    private function assertThatThePlacesAreTooMany(string $template): void
+    {
         try {
-            $this->render($template(7), ['v' => 'a']);
+            $this->render($template, ['v' => 'a']);
             self::fail('Compiled.');
         } catch (CompilationException $exception) {
             self::assertSame(TmCode::UnsafeOutputPosition, $exception->errorCode);
-            self::assertStringContainsString('Conditions that leave the markup at too many places', $exception->getMessage());
+            self::assertStringContainsString('Conditions or outputs that leave the markup at too many places', $exception->getMessage());
             self::assertSame(2, $exception->position?->line);
         }
     }
@@ -577,6 +604,7 @@ final class EscapingTest extends EngineTestCase
         yield 'after an odd comment'  => ['<!--><script>let s = "{{ v }}";</script>', 'string'];
         yield 'in an escaped script'  => ["<script><!-- <script></script>\n'{{ v }}'</script>", 'string'];
         yield 'mark over a comment'   => ['<script>/* it\'s *{# c #}/ let s = "{{ v }}";</script>', 'string'];
+        yield 'element of an output'  => ["<{{ v }} onclick=\"go('{{ v }}')\">", 'string'];
         yield 'closed in one branch'  => ['<script>let s = "{% if u %}"{% endif %}; let n = {{ v }};</script>', 'string'];
         yield 'closed in the last one' => ['<script>let s = "{% if u %}{% else %}"{% endif %}; let n = {{ v }};</script>', 'string'];
         yield 'opened in the first'   => ['<script>let s = {% if u %}"{% else %}1{% endif %}; let n = {{ v }};</script>', 'string'];
@@ -624,10 +652,9 @@ final class EscapingTest extends EngineTestCase
     #[Test]
     public function safeStringsAreStillEscapedInsideAttributes(): void
     {
-        self::assertSame(
-            '<p title="&lt;i&gt;">',
-            $this->render('<p title="{{ h|raw }}">', ['h' => '<i>']),
-        );
+        foreach (['title', '{{ name }}'] as $name) {
+            self::assertSame('<p title="&lt;i&gt;">', $this->render("<p {$name}=\"{{ h|raw }}\">", ['h' => '<i>', 'name' => 'title']));
+        }
     }
 
     #[Test]

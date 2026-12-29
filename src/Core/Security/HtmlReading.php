@@ -105,10 +105,15 @@ final class HtmlReading
         $this->markup->read($end);
     }
 
-    /** An output was written here. */
+    /** An output was written here. Right after `<` or `</` it writes the name of an element, or the start of one. */
     public function valueEmitted(): void
     {
-        $this->markup->valueEmitted();
+        if ($this->markup->isInText() && preg_match('/<(\/?)\z/', $this->unfinished, $m) === 1) {
+            $this->markup->nameEmitted(closing: $m[1] !== '');
+        } else {
+            $this->markup->valueEmitted();
+        }
+
         $this->finish();
     }
 

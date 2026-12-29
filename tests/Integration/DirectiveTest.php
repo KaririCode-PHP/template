@@ -165,6 +165,8 @@ final class DirectiveTest extends TestCase
         yield 'unknown name in upper case'          => ['<p T:ELSE>s</p>', SyntaxException::class, 7012, $unknown];
         yield 'prefix alone'                        => ['<p t: if="no">s</p>', SyntaxException::class, 7012, $unknown];
         yield 'unknown name after an output'        => ['<p {{ name }}t:foo="no">s</p>', SyntaxException::class, 7012, $unknown];
+        yield 'unknown name, dynamic element name'  => ["<{{ name }} a=\"b\"\n t:foo=\"no\">s</{{ name }}>", SyntaxException::class, 7012, $unknown, 2];
+        yield 'unknown name, dynamic attribute'     => ['<p {{ name }}="1 > 2" t:foo="no">s</p>', SyntaxException::class, 7012, $unknown];
         yield 'unknown name after a slash'          => ["<p /{# c #}a\n t:foo=\"no\">s</p>", SyntaxException::class, 7012, $unknown, 2];
         yield 'unknown name around a comment'       => ['<p t{# c #}:foo="no">s</p>', SyntaxException::class, 7012, $unknown];
         yield 'known name around a comment'         => ['<p t:{# c #}if="no">s</p>', SyntaxException::class, 7012, $unknown];

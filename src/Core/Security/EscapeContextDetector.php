@@ -31,6 +31,9 @@ use KaririCode\Template\Enum\HtmlContext;
  * same place are one again. A value without quotes that an output may have left empty
  * makes two ways as well, unless the compiled code writes `""` for it (completeValue()).
  *
+ * An output may also write a name. Right after `<` that is the name of an element, and
+ * between two attributes the name of one: what follows is read as in any other tag.
+ *
  * Preconditions: literal text is fed in the order it is written, and markValueEmitted() is
  * called after each output.
  *
@@ -133,6 +136,12 @@ final class EscapeContextDetector
     public function isOnePlace(): bool
     {
         return count($this->ways) === 1;
+    }
+
+    /** Whether the ways have come to more places than a page has a reason for. */
+    public function hasTooManyPlaces(): bool
+    {
+        return count($this->ways) > self::MOST_WAYS;
     }
 
     /** Whether an output here is at the start of a URL value: null when only the render can tell, false outside URLs. */
@@ -290,7 +299,7 @@ final class EscapeContextDetector
 
         $next->ways = self::distinct($next->ways);
 
-        return count($next->ways) > self::MOST_WAYS ? null : $next;
+        return $next->hasTooManyPlaces() ? null : $next;
     }
 
     /**
@@ -340,6 +349,10 @@ final class EscapeContextDetector
             $this->followOpenComments($text);
         }
 
+        if (str_contains($text, '<')) {
+            $this->followMissingNames();
+        }
+
         $starts          = count($this->ways) > 1 ? $this->urlStarts() : [];
         $this->directive = null;
 
@@ -382,6 +395,21 @@ final class EscapeContextDetector
                 $open = clone $way;
                 $open->goOnInComment();
                 $this->ways[] = $open;
+            }
+        }
+    }
+
+    /**
+     * Where an output after `<` wrote no name but a number, as in `a <{{ b }}`, no tag was opened. What an output gets in a
+     * tag is safe in text too, but the next `<` opens another one there: from it on there are two ways.
+     */
+    private function followMissingNames(): void
+    {
+        foreach ($this->ways as $way) {
+            if ($way->markup->isTagOfOutput()) {
+                $text             = new HtmlReading($this->isXml);
+                $text->conditions = $way->conditions;
+                $this->ways[]     = $text;
             }
         }
     }

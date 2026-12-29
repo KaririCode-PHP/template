@@ -296,6 +296,11 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     public function visitText(TextNode $node): ?Node
     {
         $this->emitText($node->content);
+
+        if ($this->place?->here->hasTooManyPlaces() === true) {
+            throw CompilationException::markupInTooManyPlaces($node->line);
+        }
+
         $colon = $node->verbatim ? null : $this->place?->here->directiveAt();
 
         if ($colon !== null) {
