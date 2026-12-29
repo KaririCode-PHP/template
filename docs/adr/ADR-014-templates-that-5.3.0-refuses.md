@@ -69,6 +69,11 @@ which of two readings the author meant; it can only go on, or stop.
 - The element ends at its own closing tag. A tag counts only where a browser
   reads one, so a tag with the same name in a comment, a script or a quoted
   value neither ends the element nor opens another.
+- A tag that ends in `/>` has no content, also right after an output in a value
+  without quotes, as in `cx={{ x }}/>`. There a browser takes the `/` for a part
+  of the value. The lexer does so too when more closing tags with the name of
+  the element follow than the elements around it need, because then it has
+  content: `<a t:if="user" href=/u/{{ id }}/>name</a>`.
 - What the lexer does not read as a directive, the code generator refuses when
   it stands where an attribute name starts. It follows the page through
   blocks, inlined partials, parents and every way through the conditions, so it

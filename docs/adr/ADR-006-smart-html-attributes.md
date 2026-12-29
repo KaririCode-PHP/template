@@ -73,6 +73,7 @@ the right tag. A tag counts only where a browser reads one: not in a comment, a 
 quoted value, nor in the text of a `<script>`, a `<style>` or an element like `<textarea>`. A
 comment, a value or an element that never ends hides no tag. An element that is void in HTML, such as
 `<link>` or `<source>`, has content when its closing tag is the next tag with its name, as in RSS.
+A tag that ends in `/>` has none, unless the `/` is a part of a value without quotes (ADR-014).
 
 The names are read in any letter case, on every element. Each directive stands once in a tag, with
 its value in quotes. An attribute whose name starts with `t:` and that cannot be applied stops the

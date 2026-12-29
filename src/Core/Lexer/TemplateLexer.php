@@ -90,6 +90,9 @@ final class TemplateLexer
     /** The TagOutline of the source, drawn for the first element with a directive. */
     private ?string $outline = null;
 
+    /** @var array<string, array<int, true>> by element and markup, what ElementTags::withContent() found */
+    private array $withContent = [];
+
     public function __construct()
     {
         $this->text       = new SourceText('');
@@ -118,6 +121,7 @@ final class TemplateLexer
         $this->directives     = new DirectiveReader($source);
         $this->component      = -1;
         $this->outline        = null;
+        $this->withContent    = [];
 
         while ($this->cursor < $this->length) {
             [$kind, $offset, $lexeme] = $this->nextSpecial();
@@ -217,22 +221,12 @@ final class TemplateLexer
         }
 
         if ($top['next'][1] < $this->cursor) {
-            $top['next'] = self::tagAfter(offset: $this->cursor, element: $top['tag'], markup: $top['markup']);
+            $top['next'] = ElementTags::after(offset: $this->cursor, element: $top['tag'], markup: $top['markup']);
         }
 
         $this->openDirectives[] = $top;
 
         return $top['next'];
-    }
-
-    /** @return array{0: ?string, 1: int, 2: string} the next opening or closing tag of an element */
-    private static function tagAfter(int $offset, string $element, string $markup): array
-    {
-        $tag = preg_quote($element, '/');
-
-        return preg_match("/<\\/{$tag}\\s*>|<{$tag}(?=[\\s>\\/])/i", $markup, $m, PREG_OFFSET_CAPTURE, $offset) === 1
-            ? [$m[0][0][1] === '/' ? 'nestedClose' : 'nestedOpen', $m[0][1], $m[0][0]]
-            : [null, PHP_INT_MAX, ''];
     }
 
     // ── Delimiters ───────────────────────────────────────────────────────
@@ -373,11 +367,18 @@ final class TemplateLexer
         ['tag' => $tag, 'directives' => $directives, 'markup' => $markup] = $this->directives->read($this->cursor, $this->line);
 
         $element = strtolower($tag->name);
-        $content = $this->contentOf($tag, $element);
-        $meta    = [
+        $isEmpty = $this->isEmpty($tag);
+        $content = $isEmpty ? null : $this->contentOf($tag, $element);
+
+        if ($isEmpty && !$tag->selfClosing) {
+            $length = strlen($markup->text);
+            $markup = $markup->without($length - 1, $length); // the `/` that is no part of the value
+        }
+
+        $meta = [
             'directives'  => $directives,
             'markup'      => $markup->text,
-            'selfClosing' => $tag->selfClosing,
+            'selfClosing' => $isEmpty,
             'void'        => $content === null && in_array($element, self::VOID_ELEMENTS, true),
         ];
 
@@ -405,17 +406,35 @@ final class TemplateLexer
      */
     private function contentOf(Tag $tag, string $element): ?array
     {
-        if ($tag->selfClosing) {
-            return null;
-        }
-
-        $this->outline ??= TagOutline::of($this->source);
-        // An element that stands in a comment or a script itself has its tags there.
-        $markup = $this->outline[$tag->start] === '<' ? $this->outline : $this->source;
-        $next   = self::tagAfter(offset: $tag->end, element: $element, markup: $markup);
+        $markup = $this->markupAround($tag);
+        $next   = ElementTags::after(offset: $tag->end, element: $element, markup: $markup);
         $isVoid = in_array($element, self::VOID_ELEMENTS, true) && $next[0] !== 'nestedClose';
 
         return $isVoid ? null : ['tag' => $element, 'depth' => 0, 'line' => $this->line, 'markup' => $markup, 'next' => $next];
+    }
+
+    /** Whether a tag ends in a `/>` that says that its element has no content. */
+    private function isEmpty(Tag $tag): bool
+    {
+        if (!$tag->mayCloseItself()) {
+            return $tag->selfClosing;
+        }
+
+        $element = strtolower($tag->name);
+        $markup  = $this->markupAround($tag);
+        $key     = $element . ($markup === $this->source ? ' in text' : '');
+
+        $this->withContent[$key] ??= ElementTags::withContent(element: $element, markup: $markup, source: $this->source);
+
+        return !isset($this->withContent[$key][$tag->start]);
+    }
+
+    /** Where the other tags of an element stand: in the outline, or in the source for a tag that itself is in a comment or a script. */
+    private function markupAround(Tag $tag): string
+    {
+        $this->outline ??= TagOutline::of($this->source);
+
+        return $this->outline[$tag->start] === '<' ? $this->outline : $this->source;
     }
 
     /**
@@ -425,7 +444,7 @@ final class TemplateLexer
     private function lexNestedOpen(string $lexeme): void
     {
         $tag    = (new TagReader($this->source))->tagAt($this->cursor);
-        $isOpen = !$tag->selfClosing && $tag->endedBy !== '<';
+        $isOpen = $tag->endedBy !== '<' && !$this->isEmpty($tag);
         $top    = array_pop($this->openDirectives);
 
         if ($top !== null) {

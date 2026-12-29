@@ -80,7 +80,9 @@ it, with every template delimiter as a unit. An attribute whose name starts with
 refused (7011, 7012), never printed; `verbatim` prints it (ADR-014). An element ends at its own
 closing tag: one in a comment, a CDATA section, a quoted value or the text of an element such as
 `<script>` does not count, and without another the element is unclosed (7013). An element that is
-void in HTML, such as `<link>`, has content when its closing tag is the next tag with its name.
+void in HTML, such as `<link>`, has content when its closing tag is the next tag with its name. A
+tag that ends in `/>` has none; right after an output in a value without quotes the `/` belongs to
+the value when more closing tags with the name follow than the elements around need.
 
 ### 4.2 Expression precedence (low → high)
 
@@ -295,7 +297,7 @@ The tools come from `devkit.php` through KaririCode Devkit (ADR-010).
 | `Core/Context/` | 3 | ContextSchema, DpoContextAdapter, TemplateContext |
 | `Core/Expression/` | 3 | ExpressionCompiler, ExpressionLexer, NestingLimit |
 | `Core/Extension/` | 2 | CoreExtension, ExtensionRegistry |
-| `Core/Lexer/` | 10 | Delimiter, DirectiveReader, SourceText, Tag, TagAttribute, TagOutline, TagReader, TemplateLexer, Token, TokenType |
+| `Core/Lexer/` | 11 | Delimiter, DirectiveReader, ElementTags, SourceText, Tag, TagAttribute, TagOutline, TagReader, TemplateLexer, Token, TokenType |
 | `Core/Loader/` | 4 | ArrayLoader, CachedLoader, ChainLoader, FileLoader |
 | `Core/Parser/` | 1 | TemplateParser |
 | `Core/Renderer/` | 8 | CompiledDirectory, CompiledFiles, MemberAccess, SandboxRenderer, StreamRenderer, SyncRenderer, TemplateRuntime, TraversedItems |
@@ -307,7 +309,7 @@ The tools come from `devkit.php` through KaririCode Devkit (ADR-010).
 | `Provider/` | 1 | TemplateServiceProvider |
 | `ValueObject/` | 6 | CompilationResult, RenderResult, SafeString, SourcePosition, TemplateName, TemplateSource |
 
-Total: **119 source files**. Generated from the source tree on 2026-12-28.
+Total: **120 source files**. Generated from the source tree on 2026-12-28.
 
 ## 14. Metrics
 

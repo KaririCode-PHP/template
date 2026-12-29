@@ -23,7 +23,9 @@ All notable changes to this package are documented here. Format based on
   style sheet, a `<textarea>` or a quoted value ended it, so the rest of the element was shown although
   `t:if` was false. **Update soon if such an element holds a comment with a closing tag**, as the conditional
   comments of an e-mail often do. An element that has no other closing tag fails to compile now (7013), and
-  one with an opening tag in such a place compiles.
+  one with an opening tag in such a place compiles. The content was shown too when the tag ends in `/>` right
+  after an output in a value without quotes, as in `<a t:if="user" href=/u/{{ id }}/>name</a>`: the element
+  counted as empty. The `/` now belongs to the value there.
 - **The place of an output is found as a browser finds it.** Where 5.2.0 misread the markup, it escaped
   the outputs after it for another place or left a URL unchecked. **Update soon if a condition writes the
   name of an element whose tag prints a URL or a value in an event handler.** The other cases are a

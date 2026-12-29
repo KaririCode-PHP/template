@@ -53,4 +53,16 @@ final readonly class Tag
     {
         return $this->endedBy === '>' && !$this->malformed;
     }
+
+    /**
+     * Whether it ends as `x={{ a }}/>` does. For a browser the `/` is a part of the value without quotes; its author may
+     * have meant that the element has no content. The `/` of `x=a/>` and of `x={{a}}/>` always belongs to the value.
+     */
+    public function mayCloseItself(): bool
+    {
+        $last = $this->attributes === [] ? null : $this->attributes[count($this->attributes) - 1];
+
+        return $this->endedBy === '>' && $last !== null && !$last->quoted && $last->end === $this->end - 1
+            && preg_match('/\s[^\s=]*\/\z/', (string) $last->value) === 1;
+    }
 }

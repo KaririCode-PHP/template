@@ -122,6 +122,43 @@ final class DirectiveElementTest extends EngineTestCase
         }
     }
 
+    /** @return iterable<string, array{0: string, 1: string, 2: string}> template, what it prints when `on` is false, and when it is true */
+    public static function slashesAfterAValueWithoutQuotes(): iterable
+    {
+        yield 'output'                              => ['<circle t:if="on" cx={{ n }}/>.', '.', '<circle cx=1 />.'];
+        yield 'output without spaces'               => ['<input t:if="on" value={{n}}/>.', '.', '<input value=1/>.'];
+        yield 'address that goes on after it'       => ['<link t:if="on" href=/a?b={{ n }}&c=d/>.', '.', '<link href=/a?b=1&c=d/>.'];
+        yield 'raw output'                          => ['<circle t:if="on" cx={!! n !!}/>.', '.', '<circle cx=1 />.'];
+        yield 'output that prints nothing'          => ['<circle t:if="on" cx={{ none }}/>.', '.', '<circle cx="" />.'];
+        yield 'text after an output'                => ['<img t:if="on" src=/{{ n }}.png/>.', '.', '<img src=/1.png />.'];
+        yield 'condition'                           => ['<circle t:if="on" cx={% if on %}1{% endif %}/>.', '.', '<circle cx=1 />.'];
+        yield 'template comment'                    => ["<circle t:if=\"on\"\n cx=1{# c #}/>.", '.', "<circle\n cx=1 />."];
+        yield 'class that t:class extends'          => ['<circle t:class="{a: on}" class={{ n }}/>.', '<circle class="1" />.', '<circle class="1 a" />.'];
+        yield 'before an element with content'      => ['<rect t:if="on" x={{ n }}/><rect><b/></rect>.', '<rect><b/></rect>.', '<rect x=1 /><rect><b/></rect>.'];
+        yield 'before a link of a feed'             => ['<link t:if="on" href={{ n }}/><link>a</link>.', '<link>a</link>.', '<link href=1 /><link>a</link>.'];
+        yield 'inside an element with its name'     => ['<g><g t:if="on" id={{ n }}/><b/></g>.', '<g><b/></g>.', '<g><g id=1 /><b/></g>.'];
+        yield 'after a closing tag too many'        => ['</g><g t:if="on" id={{ n }}/>.', '</g>.', '</g><g id=1 />.'];
+        yield 'element with content'                => ['<a t:if="on" href=/{{ n }}/>b</a>.', '.', '<a href=/1/>b</a>.'];
+        yield 'link of a feed'                      => ['<link t:if="on" href=/{{ n }}/>a</link>.', '.', '<link href=/1/>a</link>.'];
+        yield 'content with its name'               => ['<div t:if="on" id=/{{ n }}/>a<div>b</div>c</div>.', '.', '<div id=/1/>a<div>b</div>c</div>.'];
+        yield 'content, inside one with its name'   => ['<div><div t:if="on" id=/{{ n }}/>a</div>b</div>.', '<div>b</div>.', '<div><div id=/1/>a</div>b</div>.'];
+        yield 'content, before another'             => ['<a t:if="on" href=/{{ n }}/>b</a><a href=/{{ n }}/>c</a>.', '<a href=/1/>c</a>.', '<a href=/1/>b</a><a href=/1/>c</a>.'];
+        yield 'content, before one without an end'  => ['<p t:if="on" id=/{{ n }}/>a</p><p>b', '<p>b', '<p id=/1/>a</p><p>b'];
+        yield 'content, in a comment'               => ['<!--<a t:if="on" href=/{{ n }}/>b</a>-->', '<!---->', '<!--<a href=/1/>b</a>-->'];
+        yield 'tag inside the element'              => ['<g t:if="on"><g id={{ n }}/><b/></g>.', '.', '<g><g id=1/><b/></g>.'];
+        yield 'tag inside the element, content'     => ['<g t:if="on"><g id={{ n }}/>a</g>b</g>.', '.', '<g><g id=1/>a</g>b</g>.'];
+        yield 'tag inside one that ends like it'    => ['<g t:if="on" id=/{{ n }}/><g id={{ n }}/></g>.', '.', '<g id=/1/><g id=1/></g>.'];
+    }
+
+    /** `x={{ a }}/>` closes an empty element, unless the closing tags show that it has content: then the slash is a part of the value. */
+    #[Test]
+    #[DataProvider('slashesAfterAValueWithoutQuotes')]
+    public function aSlashAfterAValueWithoutQuotesClosesAnElementWithoutContent(string $template, string $hidden, string $shown): void
+    {
+        self::assertSame($hidden, $this->render($template, ['on' => false, 'n' => 1]));
+        self::assertSame($shown, $this->render($template, ['on' => true, 'n' => 1]));
+    }
+
     /** @return iterable<string, array{0: string, 1: string}> element, what it prints */
     public static function namesInMixedCase(): iterable
     {
