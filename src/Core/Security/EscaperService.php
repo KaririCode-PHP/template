@@ -18,7 +18,8 @@ use KaririCode\Template\ValueObject\SafeString;
  *   Text, HtmlComment → htmlspecialchars; SafeString passes through
  *   Attribute         → htmlspecialchars(ENT_HTML5)
  *   AttrUnquoted      → &#x..; for every non [A-Za-z0-9,.-_] code point
- *   Script            → json_encode with JSON_HEX_* (produces a JS literal)
+ *   Script            → json_encode with JSON_HEX_* (produces a JS literal);
+ *                       a part without a JSON form, such as NAN, is null
  *   EventHandler      → the JS literal, then attribute escaping: the HTML
  *                       parser decodes the value before the script engine
  *                       reads it, so quotes and spaces must stay encoded
@@ -118,8 +119,8 @@ final class EscaperService
     /**
      * Self-contained PHP expression escaping $valueExpr for $context.
      *
-     * Only `$__v` (a scratch variable) is referenced besides the expression
-     * itself, so the result can be inlined anywhere in compiled code.
+     * Only `$__v` and `$__j` (scratch variables) are referenced besides the
+     * expression itself, so the result can be inlined anywhere in compiled code.
      */
     public function phpEscapeExpression(string $valueExpr, HtmlContext $context): string
     {
@@ -157,8 +158,7 @@ final class EscaperService
 
     private static function jsonExpression(string $valueExpr): string
     {
-        return "(string) json_encode((\$__v = {$valueExpr}) instanceof \\Stringable ? (string) \$__v : \$__v, "
-            . self::JSON_FLAGS . ')';
+        return JsonLiteral::expression(value: $valueExpr, flags: self::JSON_FLAGS);
     }
 
     private function text(mixed $value): string
@@ -168,7 +168,7 @@ final class EscaperService
 
     private static function json(mixed $value): string
     {
-        return (string) json_encode($value instanceof \Stringable ? (string) $value : $value, self::JSON);
+        return JsonLiteral::of($value, self::JSON);
     }
 
     /** The scheme allow-list of SAFE_URL, then $strategy. */

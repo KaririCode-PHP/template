@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Core\Compiler\CodeGenerator;
 
+use KaririCode\Template\Core\Security\JsonLiteral;
 use KaririCode\Template\Enum\EscapeStrategy;
 
 /**
@@ -59,8 +60,9 @@ final class JsonCodeGenerator extends AbstractCodeGenerator
     {
         $this->line($escape === EscapeStrategy::None
             ? "echo {$value};"
-            : "echo json_encode((\$__v = {$value}) instanceof \\Stringable ? (string) \$__v : \$__v,"
-                . ' JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE'
-                . ' | JSON_PRESERVE_ZERO_FRACTION);');
+            : 'echo ' . JsonLiteral::expression(
+                value: $value,
+                flags: 'JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PRESERVE_ZERO_FRACTION',
+            ) . ';');
     }
 }

@@ -3,6 +3,7 @@
 **Status:** Accepted  
 **Date:** 2026-03-07  
 **Revised:** 2026-09-29 (Deep Review R2 — shared generator base, FormatType, XML)  
+**Amended:** 2026-12-28 (a value without a JSON form is `null`)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Component:** KaririCode\Template V4.0
 
@@ -52,6 +53,10 @@ Markdown, RSS and Atom. Round 2 found the original design broken at runtime:
 **Negative / limits**
 - In JSON templates `{{ }}` always produces a JSON value; structural output such as
   separators needs raw output: `{!! loop.last ? "" : "," !!}`.
+- What JSON has no form for is `null`, as `JSON.stringify()` writes it: `NAN`, `INF`, a
+  resource and an enum without values, also inside an array or an object. `json_encode()`
+  gives nothing for the whole value, which leaves a document that cannot be read. A value
+  that contains itself, or has more than 512 levels, is `null` as a whole.
 - `email` is plain HTML output: CSS inlining and MJML compilation are out of scope.
 - `markdown` output is text; the `markdown` *filter* (CommonMark, HTML input escaped)
   is what renders Markdown to HTML.

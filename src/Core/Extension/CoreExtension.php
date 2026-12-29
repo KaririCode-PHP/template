@@ -7,6 +7,7 @@ namespace KaririCode\Template\Core\Extension;
 use KaririCode\Template\Contract\Extension;
 use KaririCode\Template\Core\Renderer\TraversedItems;
 use KaririCode\Template\Core\Security\EscaperService;
+use KaririCode\Template\Core\Security\JsonLiteral;
 use KaririCode\Template\Enum\EscapeStrategy;
 use KaririCode\Template\ValueObject\SafeString;
 use League\CommonMark\CommonMarkConverter;
@@ -228,8 +229,8 @@ final class CoreExtension implements Extension
     {
         return [
             'default' => static fn(mixed $v, mixed $default = ''): mixed => $v === null || $v === '' || $v === [] ? $default : $v,
-            'json'    => static fn(mixed $v, bool $pretty = false): string => (string) json_encode(
-                $v instanceof \Stringable ? (string) $v : $v,
+            'json'    => static fn(mixed $v, bool $pretty = false): string => JsonLiteral::of(
+                $v,
                 JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | ($pretty ? JSON_PRETTY_PRINT : 0),
             ),
             'markdown'  => static fn(mixed $v): SafeString => new SafeString(self::markdown(self::str($v))),

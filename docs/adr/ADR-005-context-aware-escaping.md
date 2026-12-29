@@ -4,7 +4,7 @@
 **Date:** 2026-03-07  
 **Revised:** 2026-09-29 (Deep Review R2 — URL rules, SafeString, UTF-8, tokenizer states)  
 **Amended:** 2026-12-07 (event handlers, JavaScript literals, srcdoc, URL start, markup compiled elsewhere)  
-**Amended:** 2026-12-28 (a value that starts with `:`; three limits of the URL check; comments, scripts and cut marks read by the HTML standard)  
+**Amended:** 2026-12-28 (a value that starts with `:`; three limits of the URL check; comments, scripts and cut marks read by the HTML standard; values without a JSON form)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Component:** KaririCode\Template V4.0
 
@@ -39,7 +39,7 @@ text ─"<name"─► tag ─name─► attr-name ─"="─► before-value ─"
 | Text, comment | `htmlspecialchars(ENT_QUOTES)`; `SafeString` passes through |
 | Quoted attribute | `htmlspecialchars(ENT_QUOTES \| ENT_HTML5)` |
 | Unquoted attribute | `&#x..;` for every code point outside `[A-Za-z0-9,.-_]` |
-| `<script>` | `json_encode` with `JSON_HEX_*` flags (a JavaScript literal) |
+| `<script>` | `json_encode` with `JSON_HEX_*` flags (a JavaScript literal); a part without a JSON form, such as `NAN`, is `null` (ADR-004) |
 | `on*=` | the JavaScript literal, then quoted- or unquoted-attribute escaping |
 | `<style>`, `style=` | CSS `\XXXXXX` escape per code point |
 | URL at value start (`href`, `src`, `action`, …) | scheme allow-list (`http`, `https`, `mailto`, `tel`, `ftp`, `sms`, relative), then attribute escaping; quoted and unquoted variants |

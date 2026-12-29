@@ -30,7 +30,8 @@ AST/             Node + 17 node types · AbstractAstVisitor · AbstractAstTransf
 Compiler/        TemplateCompiler · 4 optimizers · 4 code generators
 Renderer/        TemplateRuntime · CompiledFiles · CompiledDirectory · Sync · Stream · Sandbox · MemberAccess
                  TraversedItems
-Security/        EscapeContextDetector · HtmlTokenizer · JavaScriptScanner · EscaperService · DefaultSecurityPolicy
+Security/        EscapeContextDetector · HtmlTokenizer · JavaScriptScanner · EscaperService · JsonLiteral
+                 DefaultSecurityPolicy
 Integration/     LifecycleEvents (PSR-14) · RenderLog (PSR-3)
 Event/           TemplateCompilationStarted · TemplateCompiled · TemplateRenderStarted · TemplateRendered
 Component/ Context/ Extension/ ValueObject/ Enum/ Exception/ Attribute/ Console/ Provider/
@@ -286,7 +287,7 @@ The tools come from `devkit.php` through KaririCode Devkit (ADR-010).
 | `Core/Loader/` | 4 | ArrayLoader, CachedLoader, ChainLoader, FileLoader |
 | `Core/Parser/` | 1 | TemplateParser |
 | `Core/Renderer/` | 8 | CompiledDirectory, CompiledFiles, MemberAccess, SandboxRenderer, StreamRenderer, SyncRenderer, TemplateRuntime, TraversedItems |
-| `Core/Security/` | 5 | DefaultSecurityPolicy, EscapeContextDetector, EscaperService, HtmlTokenizer, JavaScriptScanner |
+| `Core/Security/` | 6 | DefaultSecurityPolicy, EscapeContextDetector, EscaperService, HtmlTokenizer, JavaScriptScanner, JsonLiteral |
 | `Enum/` | 6 | CacheStrategy, EscapeStrategy, FormatType, HtmlContext, NodeKind, RenderMode |
 | `Event/` | 4 | TemplateCompilationStarted, TemplateCompiled, TemplateRenderStarted, TemplateRendered |
 | `Exception/` | 14 | CacheException, CompilationException, CompiledFileException, ComponentException, ExtensionException, InvalidTemplateNameException, RenderException, SecurityException, SyntaxException, TemplateException, TemplateNotFoundException, TmCode, TokenizationException, UnsupportedFormatException |
@@ -294,7 +295,7 @@ The tools come from `devkit.php` through KaririCode Devkit (ADR-010).
 | `Provider/` | 1 | TemplateServiceProvider |
 | `ValueObject/` | 6 | CompilationResult, RenderResult, SafeString, SourcePosition, TemplateName, TemplateSource |
 
-Total: **113 source files**. Generated from the source tree on 2026-12-28.
+Total: **114 source files**. Generated from the source tree on 2026-12-28.
 
 ## 14. Metrics
 

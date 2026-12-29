@@ -176,6 +176,11 @@ final class EscaperServiceTest extends TestCase
         yield 'colon after a path'        => ['/a?b=c:d', HtmlContext::Url, '/a?b=c:d'];
         yield 'allowed scheme later'      => ["javascript:alert('https:')", HtmlContext::Url, ''];
         yield 'list in script'            => [[1, 'a'], HtmlContext::Script, '[1,"a"]'];
+        yield 'zero in script'            => [0, HtmlContext::Script, '0'];
+        yield 'infinity in script'        => [INF, HtmlContext::Script, 'null'];
+        yield 'no number in a list'       => [[1, NAN, '<'], HtmlContext::Script, '[1,null,"\u003C"]'];
+        yield 'no number in a handler'    => [['a' => NAN], HtmlContext::EventHandler, '{&quot;a&quot;:null}'];
+        yield 'resource in a handler'     => [STDERR, HtmlContext::EventHandlerUnquoted, 'null'];
         yield 'handler breakout'          => ['" onmouseover="x', HtmlContext::EventHandler, '&quot;\u0022 onmouseover=\u0022x&quot;'];
         yield 'unquoted handler breakout' => [' onmouseover=x', HtmlContext::EventHandlerUnquoted, '&#x22;&#x20;onmouseover&#x3d;x&#x22;'];
     }

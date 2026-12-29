@@ -102,6 +102,9 @@ All notable changes to this package are documented here. Format based on
   defines them inside a block. With `optimize`, which is on by default, it failed to compile (7018,
   7019), or a macro of the partial replaced the one of the page with the same name. Such a partial is
   now compiled by itself, like one whose name is known only at run time.
+- In a JSON template, in a script or an event handler, and in the `json` filter, a value that JSON has no
+  form for is `null`: `NAN`, `INF`, a resource, an enum without values. Inside an array or an object only
+  that part is `null`. The output was empty, so the document or the script had a syntax error.
 
 ### Added
 

@@ -468,6 +468,9 @@ In JSON templates, structural output such as separators uses raw output:
 
 → `{"user": "Ana", "tags": ["php","ai"]}`
 
+Every value gives valid JSON, here and in a `<script>`: what JSON has no form for, such as
+`NAN` or a resource, is `null`, also inside an array or an object.
+
 The format belongs to the loader, and `render()` can replace it for one call:
 `$engine->render('feed', $data, FormatType::Rss)`. The replacement covers the template and
 what is merged into it. A partial of another format and the template of a component keep the

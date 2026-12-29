@@ -126,6 +126,7 @@ final class CoreFiltersTest extends TestCase
         yield 'json pretty'              => ['json', [['a' => 1], true], "{\n    \"a\": 1\n}"];
         yield 'json unescaped slashes'   => ['json', ['a/b'], '"a/b"'];
         yield 'json list'                => ['json', [[1, 2]], '[1,2]'];
+        yield 'json without a number'    => ['json', [['a' => NAN, 'b' => 'c/d']], '{"a":null,"b":"c/d"}'];
     }
 
     /** @param list<mixed> $args */

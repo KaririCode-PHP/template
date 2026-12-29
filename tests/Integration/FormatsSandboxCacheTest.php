@@ -43,6 +43,19 @@ final class FormatsSandboxCacheTest extends EngineTestCase
     }
 
     #[Test]
+    public function aValueWithoutAJsonFormIsNullInAJsonTemplate(): void
+    {
+        $output = $this->render(
+            '{"ratio": {{ ratio }}, "row": {{ row }}, "stream": {{ stream }}, "zero": {{ zero }}}',
+            ['ratio' => INF, 'row' => ['a/b', NAN, 1.0], 'stream' => STDERR, 'zero' => 0],
+            [],
+            FormatType::Json,
+        );
+
+        self::assertSame('{"ratio": null, "row": ["a/b",null,1.0], "stream": null, "zero": 0}', $output);
+    }
+
+    #[Test]
     public function textTemplatesAreNotEscaped(): void
     {
         self::assertSame('Hi <Ana> & co', $this->render('Hi {{ n }} & co', ['n' => '<Ana>'], [], FormatType::Text));
