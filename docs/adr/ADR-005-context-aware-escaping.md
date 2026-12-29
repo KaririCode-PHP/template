@@ -147,6 +147,8 @@ Rules:
 - The detector sees only literal template text. Dynamic tag or attribute *names*
   (`<{{ tag }}>`, `<div {{ attr }}="…">`) and markup emitted by `{!! !!}` are not
   analysed; such output is treated with the context of the surrounding literal text.
+  The values in such a tag, or of such an attribute, get the escaping of text, which is
+  enough for a plain value between quotes, and no scheme check.
 - The body of a loop is read once, from the place where the loop starts. When it ends at
   another place, the outputs in it and after it are escaped as if the loop had one round at
   most. Close in the body of a loop what it opens.
