@@ -92,6 +92,8 @@ All notable changes to this package are documented here. Format based on
 - A loop, and a filter such as `join`, gets every item of a generator that gives a key twice, as
   `yield from` often does; the earlier items with that key were lost. In a loop a key may also be an
   object. `first` and `last` work on a generator; they failed the render (7020).
+- `DpoContextAdapter::merge()` exports an object that contains itself, as a child that knows its parent
+  does; it ran until the memory was used up. Where the object comes back, the template sees `null`.
 
 ### Added
 

@@ -68,6 +68,42 @@ final class DpoContextAdapterTest extends TestCase
     }
 
     #[Test]
+    public function anObjectInsideItselfIsNull(): void
+    {
+        $manager = new class ('Ana') {
+            public ?object $assistant = null;
+            public ?object $deputy = null;
+
+            public function __construct(public string $name, public ?object $manager = null) {}
+        };
+        $manager->assistant = new $manager('Rui', $manager);
+        $manager->deputy    = $manager;
+
+        self::assertSame([
+            'assistant' => ['assistant' => null, 'deputy' => null, 'name' => 'Rui', 'manager' => null],
+            'deputy'    => null,
+            'name'      => 'Ana',
+            'manager'   => null,
+        ], DpoContextAdapter::merge($manager, TemplateContext::empty())->variables);
+    }
+
+    #[Test]
+    public function anObjectReachedTwiceIsExportedTwice(): void
+    {
+        $address = new class {
+            public string $city = 'Recife';
+        };
+        $order = new class ($address, $address) {
+            public function __construct(public object $billing, public object $delivery) {}
+        };
+
+        self::assertSame(
+            ['billing' => ['city' => 'Recife'], 'delivery' => ['city' => 'Recife']],
+            DpoContextAdapter::merge($order, TemplateContext::empty())->variables,
+        );
+    }
+
+    #[Test]
     public function onlyTextIsMarkedAsRaw(): void
     {
         $stringable = new class implements \Stringable {

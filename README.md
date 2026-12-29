@@ -443,9 +443,11 @@ $engine = new TemplateEngine(new ArrayLoader([
 assert($engine->render('profile', $context->variables)->output === 'Ana, <em>dev</em>, [], page 1');
 ```
 
-When no property is marked, every public one is exported. A schema also takes
-`required: ['user']`. A context that breaks its schema fails with `TM_7021`, and the ones
-derived from it with `with()`, `merge()` or `without()` are checked again.
+When no property is marked, every public one is exported. Objects inside become arrays, and
+an object that contains itself, as a child that knows its parent does, is `null` where it
+comes back. A schema also takes `required: ['user']`. A context that breaks its schema fails
+with `TM_7021`, and the ones derived from it with `with()`, `merge()` or `without()` are
+checked again.
 
 ## Multi-format output (ADR-004)
 

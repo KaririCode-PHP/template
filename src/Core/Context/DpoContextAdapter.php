@@ -14,7 +14,8 @@ use KaririCode\Template\ValueObject\SafeString;
  * properties when no annotation is present) and merges them into the context.
  * Nested objects become NESTED arrays, so dot-notation in templates resolves
  * naturally: a property graph user → address → city is reachable as
- * {{ user.address.city }}.
+ * {{ user.address.city }}. An object that contains itself, as a child that knows
+ * its parent does, is null where it comes back.
  *
  * #[TemplateVar(alias: 'x')] overrides the context key for a property.
  *
@@ -83,9 +84,15 @@ final class DpoContextAdapter
         return $context->merge($variables);
     }
 
-    /** @return array<string, mixed> */
-    private static function extractVariables(object $object): array
+    /**
+     * @param array<int, true> $around ids of the objects that contain $object, on the way down to it
+     *
+     * @return array<string, mixed>
+     */
+    private static function extractVariables(object $object, array $around = []): array
     {
+        $around[spl_object_id($object)] = true;
+
         $reflection    = new \ReflectionClass($object);
         $properties    = $reflection->getProperties(\ReflectionProperty::IS_PUBLIC);
         $hasAnnotation = self::hasAnyTemplateVar($properties);
@@ -110,7 +117,7 @@ final class DpoContextAdapter
             $raw   = $attributes !== [] && $attributes[0]->newInstance()->raw;
 
             /** @psalm-suppress MixedAssignment exported DPO values are arbitrary by design, and Psalm reports any mixed assignment (E-077) */
-            $variables[$key] = self::exportValue($value, $raw);
+            $variables[$key] = self::exportValue(value: $value, raw: $raw, around: $around);
         }
 
         return $variables;
@@ -120,13 +127,15 @@ final class DpoContextAdapter
      * A property value as the template sees it: raw text marked safe, nested
      * objects as nested arrays (NOT flattened dot-keys, so that
      * {{ user.address.city }} resolves through $__access), the rest as is.
+     *
+     * @param array<int, true> $around ids of the objects that contain $value
      */
-    private static function exportValue(mixed $value, bool $raw): mixed
+    private static function exportValue(mixed $value, bool $raw, array $around): mixed
     {
         return match (true) {
             $raw && (is_string($value) || $value instanceof \Stringable) => new SafeString((string) $value),
             is_object($value) && !$value instanceof \DateTimeInterface && !$value instanceof \Stringable
-                => self::extractVariables($value),
+                => isset($around[spl_object_id($value)]) ? null : self::extractVariables($value, $around),
             default => $value,
         };
     }
