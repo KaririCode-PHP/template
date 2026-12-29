@@ -3,6 +3,7 @@
 **Status:** Accepted  
 **Date:** 2026-03-07  
 **Revised:** 2026-09-29 (Deep Review R2)  
+**Amended:** 2026-12-28 (ADR-014: a directive is applied or refused, never printed)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Component:** KaririCode\Template V4.0
 
@@ -68,6 +69,11 @@ echo '<span class="' . htmlspecialchars(implode(' ', $__cls), ...) . '">';
 
 Order of application: `foreach` → `if` → element. Nested elements with the same tag name are
 counted by the lexer, so `<div t:if="a"><div>…</div></div>` closes at the right tag.
+
+The names are read in any letter case, on every element. Each directive stands once in a tag, with
+its value in quotes. An attribute whose name starts with `t:` and that cannot be applied stops the
+compilation (7011, 7012): on the page it would be an unknown attribute beside the content that it
+should hide. ADR-014 lists the cases.
 
 ### Level 2 — Context-aware attribute escaping (from ADR-005)
 

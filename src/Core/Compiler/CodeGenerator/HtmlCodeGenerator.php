@@ -185,6 +185,12 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
     }
 
     #[\Override]
+    protected function directiveAt(): ?int
+    {
+        return $this->detector->directiveAt();
+    }
+
+    #[\Override]
     protected function emitText(string $text): void
     {
         $before = $this->detector->urlStart();

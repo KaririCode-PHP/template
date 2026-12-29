@@ -1,0 +1,113 @@
+# ADR-014: Templates That 5.3.0 Refuses
+
+**Status:** Accepted  
+**Date:** 2026-12-28  
+**Authors:** Walmir Silva <walmir.silva@kariricode.org>  
+**Component:** KaririCode\Template V5  
+**Amends:** ADR-006 (which `t:*` attributes are directives, and how one is written)
+
+---
+
+## Context
+
+A template says who sees what. `t:if` hides a part of the page, and the place
+of an output decides how its value is escaped. When the engine misreads a
+template, the page still looks right to its author, and a visitor receives
+what the author wanted to hide, or a value that was escaped for another place.
+
+5.2.0 had such misreadings. An element whose tag it could not read lost its
+directives: the attribute went to the page as text, together with the content
+that it should hide. Other templates could end the PHP process.
+
+§32.3 of the KaririCode Specification says that within a major version a
+release does not narrow what a method accepts. It has no exception for
+security. The engine cannot repair these templates, because it cannot know
+which of two readings the author meant; it can only go on, or stop.
+
+## Decision
+
+1. **5.3.0 refuses the templates of the table below, although 5.2.0 rendered
+   them.** This is an exception that this library makes for itself. The
+   Specification does not grant it. The changelog and the README (section
+   *Compatibility*) name it too.
+2. **Nothing else is narrowed.** Syntax that is accepted although it is
+   malformed, but hides nothing and escapes nothing wrongly, stays accepted
+   until 6.0.0.
+3. **A refusal comes at compile time**, with a code, the template and the
+   line. `CompileCommand` finds all of them before a deployment; only 7061
+   depends on the machine.
+
+| Refused | Code | What 5.2.0 did | What to write |
+|---|---|---|---|
+| `t:if`, `t:foreach` or `t:class` without a value in quotes | 7011 | printed the attribute and showed the element | `t:if="expr"` |
+| A directive in a tag that cannot be read: a stray quote or equals sign, a value that never closes, no space before the directive, another tag inside it, an element name with an output | 7011 | the same | correct the tag, or put the element inside `{% if %}` |
+| A directive given twice in one tag | 7012 | used the last one | one directive with both conditions |
+| A directive on a closing tag, on a component or on a slot; in a tag whose name stands in another template or block | 7012 | printed the attribute, or gave it to the component as a prop | `{% if %}` around it |
+| Any other attribute whose name starts with `t:`, in HTML, e-mail, RSS and Atom | 7012 | printed it, so `t:fi` hid nothing | the right name; `{% verbatim %}` around an attribute that belongs to another tool or to an XML namespace |
+| An element with a directive that is never closed, where a tag of the same name inside it has a quote inside an output, or a stray one | 7013 | did not count the inner tag and took its closing tag for that of the element | the missing closing tag |
+| Nesting above 256 levels, in an expression or in blocks | 7014 | could end the PHP process | a macro, a partial, or a value prepared in PHP |
+| An output that a branch leaves inside a JavaScript string, or one between quotes in a script whose `type` depends on a condition | 7070 | escaped the value for another place | the output in code position (ADR-005) |
+| In the sandbox, `import` and `from` inside a block, a loop or another tag, when the policy does not allow them | 7033 | ran the macros of the imported template | allow the tag, or leave it out |
+| Any template, on a machine without a directory that only the user of the process can write | 7061 | needed no directory | configure one (ADR-013) |
+
+### How a directive is read
+
+- The prefix and the three names are read in any letter case, on any element,
+  also on one with a prefix, a dash or a dot in its name.
+- The tag is read as an HTML parser reads it. A template delimiter counts as a
+  whole, so a quote or `>` inside it ends nothing. No length of a tag is too
+  long.
+- A tag inside a comment, a script or the value of an attribute is read too,
+  as before: the engine often writes markup there.
+- The text of a directive outside a tag stays text, and so does the one in a
+  quoted value, such as `title="use t:if='a'"`.
+- What the lexer does not read as a directive, the code generator refuses when
+  it stands where an attribute name starts. It follows the page through
+  blocks, inlined partials and parents, so it finds what no single template
+  shows.
+
+## Alternatives Considered
+
+| Alternative | Why not |
+|---|---|
+| Wait for 6.0.0 | 5.x would go on showing what a template hides, and its authors would not know |
+| Print the page and write a warning to the log | a log entry does not take back what a visitor has seen, and the logger is optional |
+| Leave out the attribute that cannot be applied | the content that it should hide is still shown |
+| Hide the element instead | a page loses a part without an error; the author looks for the reason in the data |
+| Accept `t:if=user`, without quotes | the value would end at the first space, so `t:if=a and b` would mean `a` |
+| Refuse the text `t:if="…"` everywhere | pages that explain templates show it as text |
+
+## Consequences
+
+### Positive
+
+- What an author writes as a directive in a tag works or stops the
+  compilation. A typing error in its name is found the first time that the
+  template is compiled.
+- `T:IF`, elements of SVG and XML with a prefix, custom elements, unquoted
+  values with `=` and tags with outputs between quotes, which 5.2.0 did not
+  read, now take directives.
+
+### Negative
+
+- An update within 5.x can stop a page. Compile the templates with 5.3.0
+  before it goes to production.
+- An attribute `t:…` of another tool or XML namespace needs `{% verbatim %}`.
+- A macro, a `{% set %}` block or a partial that is included at runtime is
+  compiled without the tag that it is printed into. When it writes only
+  attributes, the engine does not see that a directive among them stands in a
+  tag, and prints it.
+
+## ARFA 1.3
+
+P1: the lexer turns the source into tokens and changes neither. P5: each
+refusal has a code and a position, and `$subject` names the directive.
+
+## References
+
+- KaririCode Specification §32.3 (compatibility promise), §28 #13 (Fail Fast).
+- HTML Standard, tag and attribute tokenization:
+  https://html.spec.whatwg.org/multipage/parsing.html#tag-open-state
+- Semantic Versioning 2.0.0: https://semver.org/spec/v2.0.0.html
+- ADR-005 (context-aware escaping), ADR-006 (directives), ADR-013 (compiled
+  files); SPEC-001 §4.1 and §6.

@@ -24,6 +24,7 @@ use KaririCode\Template\Core\AST\Node\TextNode;
 use KaririCode\Template\Core\AST\Node\VariableNode;
 use KaririCode\Template\Core\Expression\ExpressionLexer;
 use KaririCode\Template\Core\Expression\NestingLimit;
+use KaririCode\Template\Core\Lexer\TagReader;
 use KaririCode\Template\Core\Lexer\TemplateLexer;
 use KaririCode\Template\Core\Lexer\Token;
 use KaririCode\Template\Core\Lexer\TokenType;
@@ -154,7 +155,7 @@ final class TemplateParser
             case TokenType::Text:
                 ++$this->pos;
 
-                return new TextNode($token->value, $token->line);
+                return new TextNode(content: $token->value, line: $token->line, verbatim: ($token->meta['verbatim'] ?? false) === true);
 
             case TokenType::Output:
             case TokenType::RawOutput:
@@ -653,27 +654,25 @@ final class TemplateParser
     }
 
     /**
-     * Removes the first static class="…" attribute from the markup and parses
-     * its value, which t:class merges with.
+     * Takes the first static class attribute out of the markup and parses its
+     * value, which t:class merges with.
      *
      * @return array{0: string, 1: list<Node>} markup without it, parsed value
      */
     private function extractClassAttribute(string $markup): array
     {
-        $class  = [];
-        $markup = (string) preg_replace_callback(
-            '/\s+class\s*=\s*(?:"([^"]*)"|\'([^\']*)\')/i',
-            function (array $m) use (&$class): string {
-                $class = $this->parseFragment($m[1] ?? $m[2] ?? '');
+        foreach ((new TagReader($markup))->attributes() as $attribute) {
+            // Right after a statement, as in {% if a %}class="b", it belongs to that statement.
+            $separators = strspn($markup, TagReader::SPACE . '/', $attribute->start);
 
-                return '';
-            },
-            $markup,
-            1,
-            flags: PREG_UNMATCHED_AS_NULL,
-        );
+            if (strcasecmp($attribute->name, 'class') === 0 && $attribute->start + $separators === $attribute->at) {
+                $without = substr_replace($markup, '', $attribute->start, $attribute->end - $attribute->start);
 
-        return [$markup, $class];
+                return [$without, $this->parseFragment($attribute->value ?? '')];
+            }
+        }
+
+        return [$markup, []];
     }
 
     /** @return list<Node> the statements up to the element's closing tag, which is consumed */

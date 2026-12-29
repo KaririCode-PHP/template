@@ -131,24 +131,15 @@ final class TemplateLexerTest extends TestCase
 
     #[Test]
     #[Group('fail-closed')]
-    public function aTagTooLongToSearchForDirectivesFailsWithCode7011(): void
+    public function noTagIsTooLongToSearchForDirectives(): void
     {
-        $this->expectException(TokenizationException::class);
-        $this->expectExceptionCode(7011);
-        $this->expectExceptionMessage('Tag too long');
+        $tokens = (new TemplateLexer())->tokenize('<p ' . str_repeat('b ', 200_000) . 't:if="a">x</p>');
 
-        (new TemplateLexer())->tokenize('<a ' . str_repeat('b=1 ', 500_000) . '>q</a><p t:if="false">secret</p>');
-    }
-
-    #[Test]
-    #[Group('fail-closed')]
-    public function aDirectiveInATagTooLongToReadFailsWithItsLine(): void
-    {
-        $this->expectException(TokenizationException::class);
-        $this->expectExceptionCode(7011);
-        $this->expectExceptionMessage('Tag too long to read its attributes at line 2');
-
-        (new TemplateLexer())->tokenize("\n<p t:if=\"false\" " . str_repeat('b=1 ', 500_000) . '>secret</p>');
+        self::assertSame(
+            ['DirectiveOpen', 'Text', 'DirectiveClose', 'Eof'],
+            array_map(static fn(Token $t): string => $t->type->name, $tokens),
+        );
+        self::assertSame(['if' => 'a'], $tokens[0]->meta['directives'] ?? null);
     }
 
     #[Test]

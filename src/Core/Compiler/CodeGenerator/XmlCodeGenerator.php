@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Core\Compiler\CodeGenerator;
 
+use KaririCode\Template\Core\Extension\ExtensionRegistry;
+use KaririCode\Template\Core\Security\EscapeContextDetector;
 use KaririCode\Template\Enum\EscapeStrategy;
 use KaririCode\Template\ValueObject\SafeString;
 
@@ -46,15 +48,39 @@ use KaririCode\Template\ValueObject\SafeString;
  */
 final class XmlCodeGenerator extends AbstractCodeGenerator
 {
+    /** Follows the tags, only to find a directive that would be written as an attribute. */
+    private readonly EscapeContextDetector $detector;
+
+    public function __construct(?ExtensionRegistry $extensions = null)
+    {
+        parent::__construct($extensions);
+        $this->detector = new EscapeContextDetector();
+    }
+
+    #[\Override]
+    protected function beginDocument(): void
+    {
+        $this->detector->reset();
+    }
+
+    #[\Override]
+    protected function directiveAt(): ?int
+    {
+        return $this->detector->directiveAt();
+    }
+
     #[\Override]
     protected function emitText(string $text): void
     {
+        $this->detector->process($text);
         $this->line('echo ' . var_export($text, true) . ';');
     }
 
     #[\Override]
     protected function emitOutput(string $value, EscapeStrategy $escape, int $line): void
     {
+        $this->detector->markValueEmitted();
+
         if ($escape === EscapeStrategy::None) {
             $this->line("echo {$value};");
 

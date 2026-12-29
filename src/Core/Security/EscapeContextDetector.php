@@ -89,6 +89,9 @@ final class EscapeContextDetector
 
     private readonly JavaScriptScanner $javaScript;
 
+    /** Where the last text completed the prefix `t:` at the start of an attribute name. */
+    private ?int $directive = null;
+
     public function __construct()
     {
         $this->javaScript = new JavaScriptScanner();
@@ -112,6 +115,15 @@ final class EscapeContextDetector
     public function urlStart(): ?bool
     {
         return in_array($this->context, [HtmlContext::Url, HtmlContext::UrlUnquoted], true) ? $this->valueStart : false;
+    }
+
+    /**
+     * The offset, in the last text read, of the colon of an attribute whose name starts with `t:` in any
+     * letter case; null when there is none. HTML has no such attribute: it is a directive that nobody applied.
+     */
+    public function directiveAt(): ?int
+    {
+        return $this->directive;
     }
 
     /** From here on $start holds: true, or null when only the render can tell. */
@@ -226,8 +238,9 @@ final class EscapeContextDetector
 
     public function process(string $text): void
     {
-        $length = strlen($text);
-        $i      = 0;
+        $length          = strlen($text);
+        $i               = 0;
+        $this->directive = null;
 
         while ($i < $length) {
             $i = match ($this->state) {
@@ -303,6 +316,10 @@ final class EscapeContextDetector
             $char === '/'      => $this->state = 'tag',
             default            => $this->attribute .= $char,
         };
+
+        if ($char === ':' && strcasecmp($this->attribute, 't:') === 0) {
+            $this->directive ??= $i;
+        }
 
         return $i + 1;
     }

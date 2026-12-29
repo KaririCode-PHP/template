@@ -218,6 +218,15 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
      */
     protected function placeMarkup(string $construct, int $line): void {}
 
+    /**
+     * Called after literal text of the template: the offset in it of the colon of an attribute whose name
+     * starts with `t:`, null when there is none or the format has no attributes.
+     */
+    protected function directiveAt(): ?int
+    {
+        return null;
+    }
+
     protected function line(string $php): void
     {
         $this->code .= $php . "\n";
@@ -237,6 +246,11 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     public function visitText(TextNode $node): ?Node
     {
         $this->emitText($node->content);
+        $colon = $node->verbatim ? null : $this->directiveAt();
+
+        if ($colon !== null) {
+            self::refuseDirective($node, $colon);
+        }
 
         return $node;
     }
@@ -666,6 +680,20 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
             "if ({$joined} !== '') { echo {$separator} . htmlspecialchars({$joined}, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8'); }",
         );
         $this->emitText('"');
+    }
+
+    /**
+     * A directive that the lexer did not read: its name is unknown, or its tag is not in the same
+     * template, as when a block or a partial writes the attributes of a tag.
+     */
+    private static function refuseDirective(TextNode $node, int $colon): never
+    {
+        $line = $node->line + substr_count($node->content, "\n", 0, $colon);
+        $name = 't' . substr($node->content, $colon, strcspn($node->content, " \t\n\r\f/>=", $colon));
+
+        throw in_array(strtolower($name), ['t:if', 't:foreach', 't:class'], true)
+            ? SyntaxException::directiveMisplaced($name, $line)
+            : SyntaxException::directiveUnknown($name, $line);
     }
 
     private static function safeClass(): string

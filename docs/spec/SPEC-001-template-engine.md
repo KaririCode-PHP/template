@@ -1,7 +1,7 @@
 # SPEC-001: KaririCode\Template V4.0 Technical Specification
 
 **Status:** Accepted  
-**Version:** 4.0 (revised 2026-11-27: kariricode/exception bases, gates through KaririCode Devkit; 2026-12-07: escaping review, codes 7070–7071; 2026-12-17: one named constructor per rule, Specification 4.8.1, ADR-012; 2026-12-28: compiled templates run from files, ADR-013, nesting limit, cache key over the format, a URL value after a branch that wrote nothing, Specification 4.11.0)  
+**Version:** 4.0 (revised 2026-11-27: kariricode/exception bases, gates through KaririCode Devkit; 2026-12-07: escaping review, codes 7070–7071; 2026-12-17: one named constructor per rule, Specification 4.8.1, ADR-012; 2026-12-28: compiled templates run from files, ADR-013, nesting limit, cache key over the format, a URL value after a branch that wrote nothing, directives applied or refused, ADR-014, Specification 4.11.0)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Conformance:** ARFA 1.3 Level 1 (structural) · KaririCode Specification 4.11.0 · OWASP ASVS 5.0 target level 2
 
@@ -39,7 +39,7 @@ Component/ Context/ Extension/ ValueObject/ Enum/ Exception/ Attribute/ Console/
 
 | # | Stage | Input → Output | Failure codes |
 |---|---|---|---|
-| 1 | `TemplateLexer` | source → template tokens | 7010, 7011, 7013 |
+| 1 | `TemplateLexer` | source → template tokens | 7010, 7011, 7012, 7013 |
 | 2 | `TemplateParser` | tokens → `TemplateNode` | 7012, 7013, 7014 |
 | 3 | Inheritance merge | child + parents → one tree | 7001, 7014, 7015, 7016 |
 | 4 | Import resolution | imports → namespaced `MacroNode`s | 7014, 7016, 7019 |
@@ -48,7 +48,7 @@ Component/ Context/ Extension/ ValueObject/ Enum/ Exception/ Attribute/ Console/
 | 7 | `DeadCodeOptimizer` | comments, constant branches removed | — |
 | 8 | `WhitespaceOptimizer` (html, email) | inter-line indentation → `\n` (never inside `<pre>`/`<textarea>`) | — |
 | 9 | optional `Contract\Processor\Processor` | user AST pass; must return a `TemplateNode` | 7043 |
-| 10 | Code generator | AST → PHP source + metadata | 7003, 7014, 7017, 7018 |
+| 10 | Code generator | AST → PHP source + metadata | 7003, 7012, 7014, 7017, 7018, 7070, 7071 |
 
 `CompilationResult` carries `compiledCode`, `sourceHash`, `format` (`FormatType`),
 `dependencies`, `dependencyHashes`, `usedTags`, `usedFilters`, `usedFunctions`,
@@ -70,7 +70,10 @@ Tags: `extends` (first, literal), `block` (long and shorthand), `if/elseif/else`
 `for k, v in x … else`, `set` (assignment and capture), `include … [ignore missing] [with h] [only]`,
 `macro name(p, q = default)`, `import "t" as a`, `from "t" import m [as n]`, `spaceless`,
 `slot name`. Components: `<x-name attr="s" :prop="expr">…<x-slot name="n">…</x-slot></x-name>`.
-Directives on any element: `t:if`, `t:foreach` (`items as v`, `items as k => v`), `t:class`.
+Directives on any element: `t:if`, `t:foreach` (`items as v`, `items as k => v`), `t:class`, in any
+letter case, each at most once and with its value in quotes. The tag is read as an HTML parser reads
+it, with every template delimiter as a unit. An attribute whose name starts with `t:` is applied or
+refused (7011, 7012), never printed; `verbatim` prints it (ADR-014).
 
 ### 4.2 Expression precedence (low → high)
 
@@ -143,8 +146,8 @@ from CODE-BLOCKS.md of kariricode/exception.
 | 7002 | `InvalidTemplateNameException::forName()` | Validation |
 | 7003 | `UnsupportedFormatException::forFormat()` | Validation |
 | 7010 | `TokenizationException::unclosedDelimiter()` | Configuration |
-| 7011 | `TokenizationException::malformedTag()`, `tagTooLong()` | Configuration |
-| 7012 | `SyntaxException::tagUnexpected()`, `extendsNotFirst()`, `tagUnknown()` | Configuration |
+| 7011 | `TokenizationException::malformedTag()`, `directiveTagMalformed()`, `directiveWithoutQuotes()` | Configuration |
+| 7012 | `SyntaxException::tagUnexpected()`, `extendsNotFirst()`, `tagUnknown()`, `directiveUnknown()`, `directiveRepeated()`, `directiveMisplaced()` | Configuration |
 | 7013 | `SyntaxException::unclosedBlock()` | Configuration |
 | 7014 | `SyntaxException::expressionInvalid()`, `tokenUnexpected()`, `openingParenthesisMissing()`, `closingParenthesisMissing()`, `closingBracketMissing()`, `closingBraceMissing()`, `colonMissing()` and one for each rule of the grammar, from `expressionEmpty()` to `parenthesesUnbalanced()`; `expressionTooDeep()` and `nestingTooDeep()` for the nesting limit | Configuration |
 | 7015 | `CompilationException::inheritanceRequiresLoader()` | Configuration |
@@ -275,7 +278,7 @@ The tools come from `devkit.php` through KaririCode Devkit (ADR-010).
 | `Core/Context/` | 3 | ContextSchema, DpoContextAdapter, TemplateContext |
 | `Core/Expression/` | 3 | ExpressionCompiler, ExpressionLexer, NestingLimit |
 | `Core/Extension/` | 2 | CoreExtension, ExtensionRegistry |
-| `Core/Lexer/` | 3 | TemplateLexer, Token, TokenType |
+| `Core/Lexer/` | 8 | Delimiter, DirectiveReader, Tag, TagAttribute, TagReader, TemplateLexer, Token, TokenType |
 | `Core/Loader/` | 4 | ArrayLoader, CachedLoader, ChainLoader, FileLoader |
 | `Core/Parser/` | 1 | TemplateParser |
 | `Core/Renderer/` | 7 | CompiledDirectory, CompiledFiles, MemberAccess, SandboxRenderer, StreamRenderer, SyncRenderer, TemplateRuntime |
@@ -287,7 +290,7 @@ The tools come from `devkit.php` through KaririCode Devkit (ADR-010).
 | `Provider/` | 1 | TemplateServiceProvider |
 | `ValueObject/` | 6 | CompilationResult, RenderResult, SafeString, SourcePosition, TemplateName, TemplateSource |
 
-Total: **106 source files**. Generated from the source tree on 2026-12-28.
+Total: **111 source files**. Generated from the source tree on 2026-12-28.
 
 ## 14. Metrics
 

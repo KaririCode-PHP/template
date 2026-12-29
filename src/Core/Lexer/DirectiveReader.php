@@ -1,0 +1,273 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\Template\Core\Lexer;
+
+use KaririCode\Template\Exception\SyntaxException;
+use KaririCode\Template\Exception\TokenizationException;
+
+/**
+ * Finds the tags of a template source that carry a `t:*` directive, and reads
+ * the directives of each.
+ *
+ * A directive that nobody applies would be written to the page as an
+ * attribute, together with the content that it should hide. So every place
+ * where one stands in a tag is either read or refused: an attribute with a
+ * quoted value is read; one without a value or without quotes, given twice, on
+ * a closing tag, or in a tag whose quotes do not add up is an error, and so is
+ * the text of a directive in a name or an unquoted value.
+ *
+ * Preconditions: next() gets offsets that grow, each outside a delimiter, and
+ * read() an offset that next() gave.
+ *
+ * Thread-safety: mutable while searching; one instance per source.
+ *
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     $reader = new DirectiveReader('<b>a</b><p id="c" t:if="d">');
+ *     $reader->next(0);          // 8
+ *     $reader->read(8, line: 1); // [Tag p, directives: ['if' => 'd'], markup: ' id="c"']
+ *
+ * ARFA 1.3 P1: Immutable State Transformation — the source never changes.
+ *
+ * Spec V4.3.3 §28 #13 (Fail Fast): a directive that cannot be applied stops the compilation.
+ *
+ * @see https://latte.nette.org/en/syntax#toc-n-attributes
+ *
+ * @internal
+ */
+final class DirectiveReader
+{
+    /** The text of a directive; after a character that belongs to a name, as in `data-t:if`, it is another attribute. */
+    private const string DIRECTIVE = '(?<![\w.:@#-])t:(?:if|foreach|class)';
+
+    private const string TAG = '<\/?(?:[a-zA-Z]|' . Delimiter::OPENER . ')';
+
+    /** A tag that TemplateLexer reads itself, attributes included. */
+    private const string COMPONENT = '<\/?x-[a-zA-Z0-9]';
+
+    private const string ELEMENT = '/\A[a-zA-Z][\w:.\x80-\xff-]*\z/';
+
+    private readonly TagReader $tags;
+
+    /** The tag that the last search found, and how far it went. */
+    private ?int $next = null;
+    private int $searched = -1;
+
+    /** The next text of a directive, wherever it stands: past the end of the source when there is none. */
+    private int $directive = -1;
+
+    public function __construct(private readonly string $source)
+    {
+        $this->tags = new TagReader($source);
+    }
+
+    /** The offset of the next tag at or after $from that carries a directive, null when none does. */
+    public function next(int $from): ?int
+    {
+        if ($from > $this->searched) {
+            $this->next = $this->search($from);
+        }
+
+        return $this->next;
+    }
+
+    /**
+     * The tag at $offset, its directives by name, and its markup without them.
+     *
+     * @param int $line the line of the tag
+     *
+     * @return array{tag: Tag, directives: array<string, string>, markup: string}
+     *
+     * @throws TokenizationException when the tag cannot be read, or a directive has no value in quotes
+     * @throws SyntaxException       when a directive is unknown, given twice or on a closing tag
+     */
+    public function read(int $offset, int $line): array
+    {
+        $tag = $this->tags->tagAt($offset);
+
+        if ($tag->closing) {
+            throw SyntaxException::directiveMisplaced($this->excerpt($tag), $line);
+        }
+
+        if (!$tag->isReadable() || preg_match(self::ELEMENT, $tag->name) !== 1) {
+            throw TokenizationException::directiveTagMalformed($this->excerpt($tag), $line);
+        }
+
+        $directives = [];
+        $markup     = '';
+        $from       = $tag->start + 1 + strlen($tag->name);
+        $end        = $from;
+
+        foreach ($tag->attributes as $attribute) {
+            $end = $attribute->end;
+
+            if (strncasecmp($attribute->name, 't:', 2) !== 0 && !self::hasDirectiveText($attribute)) {
+                continue;
+            }
+
+            $at   = $line + substr_count($this->source, "\n", $tag->start, $attribute->at - $tag->start);
+            $name = self::directiveName($attribute, $at);
+
+            if (isset($directives[$name])) {
+                throw SyntaxException::directiveRepeated($attribute->name, $at);
+            }
+
+            $directives[$name] = $attribute->value ?? '';
+            $markup           .= substr($this->source, $from, $this->cutBefore($attribute) - $from);
+            $from              = $end;
+        }
+
+        return ['tag' => $tag, 'directives' => $directives, 'markup' => $markup . substr($this->source, $from, $end - $from)];
+    }
+
+    // ── Search ───────────────────────────────────────────────────────────
+
+    private function search(int $from): ?int
+    {
+        while (($offset = $this->nextMark($from)) !== null) {
+            $this->searched = $offset;
+            $isDelimiter    = $this->source[$offset] === '{';
+            $isComponent    = $this->find('/\G' . self::COMPONENT . '/', $offset) !== null;
+            $tag            = $isDelimiter || $isComponent ? null : $this->tags->tagAt($offset);
+
+            if ($tag !== null && $tag->endedBy !== '{' && $this->carries($tag)) {
+                return $offset;
+            }
+
+            $next = match (true) {
+                $isDelimiter                         => Delimiter::endAt($this->source, $offset),
+                $isComponent, $tag?->endedBy === '{' => null,
+                default                              => $offset + 1,
+            };
+
+            // The lexer reads a component itself and reports a delimiter that never closes.
+            if ($next === null) {
+                return null;
+            }
+
+            $from = $next;
+        }
+
+        $this->searched = strlen($this->source);
+
+        return null;
+    }
+
+    /** The next tag or delimiter at or after $from, null when no directive stands after $from. */
+    private function nextMark(int $from): ?int
+    {
+        if ($this->directive < $from) {
+            $this->directive = $this->find('/' . self::DIRECTIVE . '/i', $from) ?? PHP_INT_MAX;
+        }
+
+        return $this->directive === PHP_INT_MAX
+            ? null
+            : $this->find('/' . self::TAG . '|' . Delimiter::OPENER . '/', $from);
+    }
+
+    private function carries(Tag $tag): bool
+    {
+        if ($this->directive >= $tag->end) {
+            return false;
+        }
+
+        // The text at the start of the name is the name of an element, as in `<t:if>`.
+        return array_any($tag->attributes, self::hasDirectiveText(...))
+            || preg_match('/.' . self::DIRECTIVE . '(?:\s*=|\z)/is', $tag->name) === 1
+            || (!$tag->isReadable() && $this->hides($tag));
+    }
+
+    /**
+     * Whether an attribute is a directive, or has the text of one where a browser would not see it as an attribute.
+     */
+    private static function hasDirectiveText(TagAttribute $attribute): bool
+    {
+        return preg_match('/' . self::DIRECTIVE . '\z/i', $attribute->name) === 1
+            || (!$attribute->quoted && preg_match('/' . self::DIRECTIVE . '\s*=/i', (string) $attribute->value) === 1);
+    }
+
+    /**
+     * Whether a directive stands in the quoted values of a tag that cannot be read. The quotes may not be
+     * where the author thinks, so it counts, unless it belongs to another tag that starts in there.
+     */
+    private function hides(Tag $tag): bool
+    {
+        $from = $tag->start + 1;
+
+        while (($directive = $this->find('/' . self::DIRECTIVE . '\s*=/i', $from)) !== null && $directive < $tag->end) {
+            $inner = $this->tagAround($directive, $from);
+
+            if ($inner === null) {
+                return true;
+            }
+
+            $from = $inner->end;
+        }
+
+        return false;
+    }
+
+    /** The first tag from $from on that reaches over $offset, null when none does. */
+    private function tagAround(int $offset, int $from): ?Tag
+    {
+        while (($start = $this->find('/' . self::TAG . '/', $from)) !== null && $start < $offset) {
+            $tag = $this->tags->tagAt($start);
+
+            if ($tag->end > $offset) {
+                return $tag;
+            }
+
+            $from = $start + 1;
+        }
+
+        return null;
+    }
+
+    /**
+     * The offset of the first match at or after $from.
+     *
+     * @param non-empty-string $pattern
+     */
+    private function find(string $pattern, int $from): ?int
+    {
+        return preg_match($pattern, $this->source, $m, PREG_OFFSET_CAPTURE, $from) === 1 ? $m[0][1] : null;
+    }
+
+    // ── Reading ──────────────────────────────────────────────────────────
+
+    /** The directive in lower case, without its prefix. */
+    private static function directiveName(TagAttribute $attribute, int $line): string
+    {
+        $name = strtolower($attribute->name);
+
+        return match (true) {
+            !str_starts_with($name, 't:')                            => throw TokenizationException::directiveTagMalformed($attribute->name, $line),
+            !in_array($name, ['t:if', 't:foreach', 't:class'], true) => throw SyntaxException::directiveUnknown($attribute->name, $line),
+            !$attribute->quoted                                      => throw TokenizationException::directiveWithoutQuotes($attribute->name, $line),
+            default                                                  => substr($name, 2),
+        };
+    }
+
+    /**
+     * Where the markup before a directive ends: without the whitespace before it, unless what follows needs it.
+     */
+    private function cutBefore(TagAttribute $attribute): int
+    {
+        if (strspn($this->source, TagReader::SPACE . '/>', $attribute->end, 1) === 0) {
+            return $attribute->at;
+        }
+
+        $before = substr($this->source, $attribute->start, $attribute->at - $attribute->start);
+
+        return $attribute->start + strlen(rtrim($before, TagReader::SPACE));
+    }
+
+    private function excerpt(Tag $tag): string
+    {
+        return substr($this->source, $tag->start, min(40, $tag->end - $tag->start));
+    }
+}

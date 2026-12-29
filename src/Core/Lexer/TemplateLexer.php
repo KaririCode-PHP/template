@@ -68,10 +68,6 @@ final class TemplateLexer
     private const string ATTRIBUTE
         = '[^\s"\'<>\/=]++(?:\s*+=\s*+(?:"[^"]*+"|\'[^\']*+\'|[^\s"\'=<>`]++))?+';
 
-    private const string DIRECTIVE = 't:(?:if|foreach|class)\s*=';
-
-    private const array CLOSERS = ['{{' => '}}', '{!!' => '!!}', '{%' => '%}', '{#' => '#}'];
-
     private string $source = '';
     private int $length = 0;
     private int $cursor = 0;
@@ -81,27 +77,29 @@ final class TemplateLexer
     private bool $trimNextText = false;
     /** @var list<array{tag: string, depth: int, line: int}> */
     private array $openDirectives = [];
-    /** @var list<int> */
-    private array $directiveOffsets = [];
-    private int $directiveIndex = 0;
+    private DirectiveReader $directives;
+
+    public function __construct()
+    {
+        $this->directives = new DirectiveReader('');
+    }
 
     /**
      * @return list<Token>
      *
-     * @throws TokenizationException on unclosed delimiters, malformed tags or tags too long for PCRE
-     * @throws SyntaxException       on unclosed directive elements
+     * @throws TokenizationException on unclosed delimiters, and on malformed tags of components and directives
+     * @throws SyntaxException       on unclosed directive elements, and on directives that are unknown, repeated or misplaced
      */
     public function tokenize(string $source): array
     {
-        $this->source           = $source;
-        $this->length           = strlen($source);
-        $this->cursor           = 0;
-        $this->line             = 1;
-        $this->tokens           = [];
-        $this->trimNextText     = false;
-        $this->openDirectives   = [];
-        $this->directiveOffsets = $this->scanDirectiveOffsets();
-        $this->directiveIndex   = 0;
+        $this->source         = $source;
+        $this->length         = strlen($source);
+        $this->cursor         = 0;
+        $this->line           = 1;
+        $this->tokens         = [];
+        $this->trimNextText   = false;
+        $this->openDirectives = [];
+        $this->directives     = new DirectiveReader($source);
 
         while ($this->cursor < $this->length) {
             [$kind, $offset, $lexeme] = $this->nextSpecial();
@@ -159,7 +157,7 @@ final class TemplateLexer
     {
         $best = [null, PHP_INT_MAX, ''];
 
-        if (preg_match('/\{(?:\{|!!|%|#)/', $this->source, $m, PREG_OFFSET_CAPTURE, $this->cursor) === 1) {
+        if (preg_match('/' . Delimiter::OPENER . '/', $this->source, $m, PREG_OFFSET_CAPTURE, $this->cursor) === 1) {
             $best = ['delimiter', $m[0][1], $m[0][0]];
         }
 
@@ -169,7 +167,7 @@ final class TemplateLexer
             $best = ['component', $m[0][1], ''];
         }
 
-        $directive = $this->nextDirectiveOffset();
+        $directive = $this->directives->next($this->cursor);
 
         if ($directive !== null && $directive < $best[1]) {
             $best = ['directive', $directive, ''];
@@ -209,51 +207,14 @@ final class TemplateLexer
         return $best;
     }
 
-    /**
-     * @return list<int> offsets of opening tags that carry a t:* directive
-     *
-     * @throws TokenizationException when PCRE gives up on a tag
-     */
-    private function scanDirectiveOffsets(): array
-    {
-        if (!str_contains($this->source, 't:')) {
-            return [];
-        }
-
-        $pattern = '/<[a-zA-Z][a-zA-Z0-9-]*(?=(?:\s++(?!' . self::DIRECTIVE . ')' . self::ATTRIBUTE . ')*+\s++' . self::DIRECTIVE . ')/';
-
-        if (preg_match_all($pattern, $this->source, $m, PREG_OFFSET_CAPTURE) === false) {
-            throw TokenizationException::tagTooLong(0);
-        }
-
-        return array_map(static fn(array $hit): int => $hit[1], $m[0]);
-    }
-
-    private function nextDirectiveOffset(): ?int
-    {
-        while (isset($this->directiveOffsets[$this->directiveIndex])
-            && $this->directiveOffsets[$this->directiveIndex] < $this->cursor
-        ) {
-            ++$this->directiveIndex;
-        }
-
-        return $this->directiveOffsets[$this->directiveIndex] ?? null;
-    }
-
     // ── Delimiters ───────────────────────────────────────────────────────
 
     private function lexDelimiter(string $opener): void
     {
         $line       = $this->line;
-        $closer     = self::CLOSERS[$opener];
         $innerStart = $this->cursor + strlen($opener);
-        $end        = $opener === '{#'
-            ? strpos($this->source, '#}', $innerStart)
-            : $this->findCloser($innerStart, $closer);
-
-        if ($end === false) {
-            throw TokenizationException::unclosedDelimiter($opener, $line);
-        }
+        $end        = Delimiter::closerOf(opener: $opener, source: $this->source, from: $innerStart)
+            ?? throw TokenizationException::unclosedDelimiter($opener, $line);
 
         [$inner, $trimNext] = $this->stripTrimMarkers(substr($this->source, $innerStart, $end - $innerStart));
         $type               = match ($opener) {
@@ -263,7 +224,7 @@ final class TemplateLexer
             default => TokenType::Comment,
         };
 
-        $this->advanceTo($end + strlen($closer));
+        $this->advanceTo($end + strlen($opener)); // a closer is as long as its opener
 
         if ($type === TokenType::Tag && $inner === 'verbatim') {
             $this->lexVerbatim($line);
@@ -303,48 +264,6 @@ final class TemplateLexer
         return [trim($inner), $trimNext];
     }
 
-    /** Find the closing delimiter, skipping quoted strings and balanced braces. */
-    private function findCloser(int $from, string $closer): int|false
-    {
-        $depth = 0;
-
-        for ($i = $from; $i < $this->length; ++$i) {
-            $char = $this->source[$i];
-
-            if ($char === '"' || $char === "'") {
-                $i = $this->closingQuote($i + 1, $char);
-
-                continue;
-            }
-
-            if ($depth === 0 && substr_compare($this->source, $closer, $i, strlen($closer)) === 0) {
-                return $i;
-            }
-
-            $depth += match (true) {
-                $char === '{'                => 1,
-                $char === '}' && $depth > 0 => -1,
-                default                      => 0,
-            };
-        }
-
-        return false;
-    }
-
-    /** Offset of the quote that closes a string opened before $from, or the source length if none does. */
-    private function closingQuote(int $from, string $quote): int
-    {
-        for ($i = $from; $i < $this->length; ++$i) {
-            if ($this->source[$i] === '\\') {
-                ++$i;
-            } elseif ($this->source[$i] === $quote) {
-                return $i;
-            }
-        }
-
-        return $this->length;
-    }
-
     private function lexVerbatim(int $line): void
     {
         $found = preg_match(
@@ -362,7 +281,9 @@ final class TemplateLexer
         $content = substr($this->source, $this->cursor, $m[0][1] - $this->cursor);
 
         if ($content !== '') {
-            $this->tokens[] = new Token(type: TokenType::Text, value: $content, line: $this->line, offset: $this->cursor);
+            // Marked only where it matters, so that other text stays one token.
+            $meta           = preg_match('/(?<![\w.:@#-])t:/i', $content) === 1 ? ['verbatim' => true] : [];
+            $this->tokens[] = new Token(type: TokenType::Text, value: $content, line: $this->line, offset: $this->cursor, meta: $meta);
         }
 
         $this->advanceTo($m[0][1] + strlen($m[0][0]));
@@ -384,6 +305,7 @@ final class TemplateLexer
         $open = '/\G<x-([a-zA-Z0-9][a-zA-Z0-9.:_-]*)(' . self::ATTRIBUTES . ')\s*(\/?)>/';
 
         if (preg_match($open, $this->source, $m, 0, $this->cursor) === 1) {
+            $this->refuseDirectives($m[0]);
             $type = $m[1] === 'slot' ? TokenType::SlotOpen : TokenType::ComponentOpen;
             $this->tokens[] = new Token(type: $type, value: $m[1], line: $this->line, offset: $this->cursor, meta: [
                 'attributes'  => self::parseAttributes($m[2]),
@@ -397,70 +319,46 @@ final class TemplateLexer
         throw TokenizationException::malformedTag(substr($this->source, $this->cursor, 40), $this->line);
     }
 
+    /** A component is no element: a directive would reach it as a prop that hides nothing. */
+    private function refuseDirectives(string $tag): void
+    {
+        foreach (stripos($tag, 't:') === false ? [] : (new TagReader($tag))->tagAt(0)->attributes as $attribute) {
+            if (strncasecmp($attribute->name, 't:', 2) === 0) {
+                throw SyntaxException::directiveMisplaced($attribute->name, $this->line + substr_count($tag, "\n", 0, $attribute->at));
+            }
+        }
+    }
+
     private function lexDirectiveTag(): void
     {
-        $pattern = '/\G<([a-zA-Z][a-zA-Z0-9-]*)(' . self::ATTRIBUTES . ')\s*(\/?)>/';
-        $m       = $this->tagAtCursor($pattern);
+        ['tag' => $tag, 'directives' => $directives, 'markup' => $markup] = $this->directives->read($this->cursor, $this->line);
 
-        if ($m === null) {
-            $this->emitTextUntil($this->cursor + 1);
+        $element = strtolower($tag->name);
+        $void    = in_array($element, self::VOID_ELEMENTS, true);
+        $line    = $this->line;
 
-            return;
-        }
-
-        $tag        = strtolower($m[1]);
-        $directives = [];
-        $attributes = preg_replace_callback(
-            '/\s+t:(if|foreach|class)\s*=\s*(?:"([^"]*)"|\'([^\']*)\')/',
-            static function (array $d) use (&$directives): string {
-                $directives[$d[1]] = $d[2] ?? $d[3] ?? '';
-
-                return '';
-            },
-            $m[2],
-            flags: PREG_UNMATCHED_AS_NULL,
-        ) ?? throw TokenizationException::tagTooLong($this->line);
-
-        $selfClosing = $m[3] === '/';
-        $void        = in_array($tag, self::VOID_ELEMENTS, true);
-        $line        = $this->line;
-
-        $this->tokens[] = new Token(type: TokenType::DirectiveOpen, value: $tag, line: $line, offset: $this->cursor, meta: [
+        $this->tokens[] = new Token(type: TokenType::DirectiveOpen, value: $element, line: $line, offset: $this->cursor, meta: [
             'directives'  => $directives,
-            'markup'      => $attributes,
-            'selfClosing' => $selfClosing,
+            'markup'      => $markup,
+            'selfClosing' => $tag->selfClosing,
             'void'        => $void,
         ]);
-        $this->advanceTo($this->cursor + strlen($m[0]));
+        $this->advanceTo($tag->end);
 
-        if (!$selfClosing && !$void) {
-            $this->openDirectives[] = ['tag' => $tag, 'depth' => 0, 'line' => $line];
+        if (!$tag->selfClosing && !$void) {
+            $this->openDirectives[] = ['tag' => $element, 'depth' => 0, 'line' => $line];
         }
     }
 
     /**
-     * @param non-empty-string $pattern
-     *
-     * @return array<string>|null the match of $pattern at the cursor, null when there is none
-     *
-     * @throws TokenizationException when PCRE gives up, so that no directive is ever left as text
+     * A tag with the name of the innermost directive element. It counts as open even when its quotes do not
+     * add up; one that another tag cuts off does not, because that one counts.
      */
-    private function tagAtCursor(string $pattern): ?array
-    {
-        return match (preg_match($pattern, $this->source, $m, 0, $this->cursor)) {
-            1     => $m,
-            0     => null,
-            false => throw TokenizationException::tagTooLong($this->line),
-        };
-    }
-
     private function lexNestedOpen(string $lexeme): void
     {
-        $pattern = '/\G<[a-zA-Z][a-zA-Z0-9-]*' . self::ATTRIBUTES . '\s*(\/?)>/';
-        $tag     = $this->tagAtCursor($pattern);
-        $isOpen  = $tag !== null && $tag[1] !== '/';
-
-        $top = array_pop($this->openDirectives);
+        $tag    = (new TagReader($this->source))->tagAt($this->cursor);
+        $isOpen = !$tag->selfClosing && $tag->endedBy !== '<';
+        $top    = array_pop($this->openDirectives);
 
         if ($top !== null) {
             $this->openDirectives[] = ['tag' => $top['tag'], 'depth' => $top['depth'] + ($isOpen ? 1 : 0), 'line' => $top['line']];
@@ -538,7 +436,7 @@ final class TemplateLexer
             return;
         }
 
-        $this->tokens[$last] = new Token(type: TokenType::Text, value: $trimmed, line: $previous->line, offset: $previous->offset);
+        $this->tokens[$last] = new Token(type: TokenType::Text, value: $trimmed, line: $previous->line, offset: $previous->offset, meta: $previous->meta);
     }
 
     private function skipNewline(): void
@@ -569,12 +467,12 @@ final class TemplateLexer
         $merged = [];
 
         foreach ($tokens as $token) {
-            $last = count($merged) - 1;
+            $last     = count($merged) - 1;
+            $previous = $merged[$last] ?? null;
 
-            if ($last >= 0 && $token->type === TokenType::Text && $merged[$last]->type === TokenType::Text) {
-                $previous = $merged[$last];
+            if ($token->type === TokenType::Text && $previous?->type === TokenType::Text && $previous->meta === $token->meta) {
                 array_pop($merged);
-                $merged[] = new Token(type: TokenType::Text, value: $previous->value . $token->value, line: $previous->line, offset: $previous->offset);
+                $merged[] = new Token(type: TokenType::Text, value: $previous->value . $token->value, line: $previous->line, offset: $previous->offset, meta: $previous->meta);
 
                 continue;
             }

@@ -409,6 +409,8 @@ assert($engine->render('form', ['errors' => ['name', 'e-mail']])->output
 
 → `<ul><li class="row first">a</li><li class="row">b</li></ul>`
 
+The value stands in quotes, and each directive once in a tag. The names are read in any letter case, on every element except components and slots. An attribute that starts with `t:` and cannot be applied, such as `t:fi="user"` or `t:if=user`, stops the compilation (`TM_7011`, `TM_7012`), because on the page it would hide nothing. To print one, for another tool or an XML namespace, put it between `{% verbatim %}` and `{% endverbatim %}` ([ADR-014](docs/adr/ADR-014-templates-that-5.3.0-refuses.md)).
+
 ## DPO integration
 
 Objects can go into the context as they are: `{{ user.name }}` reads a public property
@@ -544,6 +546,7 @@ exit((new CompileCommand($engine->compiler, $engine->loader))->run(['--verbose' 
 - `CompileCommand` finds nothing in a loader that does not implement `TemplateCatalog`: it reports 0 templates and returns 0. Check the count when the loader is your own.
 - E-mail output is plain HTML: no CSS inlining ([ADR-004](docs/adr/ADR-004-multi-format.md)).
 - Nesting stops at 256 levels, or compilation fails with `TM_7014`. In one expression, each operator, bracket and filter counts, so a chain such as `a ~ b ~ c` holds at most 256 operators; items of a list and arguments of a call count separately. Around content, each block, element with a `t:*` directive and component counts; plain HTML elements do not.
+- A `t:*` directive must stand in the same template as the tag of its element. In a macro, a `{% set %}` block or a partial included at runtime that writes only attributes, the engine does not see the tag around them and prints the directive.
 - Context-aware escaping sees only literal template text: dynamic tag or attribute names and markup emitted by `{!! !!}` are not analysed, and take the context of the surrounding text. Keep the markup of each branch balanced: where branches end in different attributes, what follows is escaped for one of them ([ADR-005](docs/adr/ADR-005-context-aware-escaping.md)).
 - The scheme of a URL is checked in the value that writes it. Print the start of a URL as one value: in `href="{{ host }}{{ port }}"` a port such as `:8080` is left out, because a value that starts with `:` could complete a scheme; in `href="{{ scheme }}:{{ rest }}"` the literal colon completes a scheme that nobody checked ([ADR-005](docs/adr/ADR-005-context-aware-escaping.md)).
 - An output inside a literal `javascript:` URL, as in `href="javascript:go({{ id }})"`, is escaped for the attribute only, so a hostile value runs as code. Use an event handler or a script, where values are written as JSON literals ([ADR-005](docs/adr/ADR-005-context-aware-escaping.md)).
@@ -640,6 +643,16 @@ The records of earlier versions stay in [docs/quality](docs/quality). The ASVS 5
 
 The version number covers the types tagged `@api`: within 5.x, a release does not remove or rename one of them, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.11.0 §32.3). Types tagged `@internal` may change in any release; no type is experimental. Message texts, performance, cache formats, the generated PHP and the names and content of the compiled files are not part of the promise.
 
+**5.3.0 is an exception to this promise.** It refuses some templates that 5.2.0 rendered, because it cannot know what their author meant and the page showed what a template should hide, escaped a value for the wrong place, or could end the PHP process:
+
+- a `t:*` attribute that cannot be applied, and an element with a directive that is not closed (`TM_7011`, `TM_7012`, `TM_7013`);
+- nesting above 256 levels (`TM_7014`);
+- an output that a branch leaves inside a JavaScript string, or between quotes in a script whose `type` depends on a condition (`TM_7070`);
+- in the sandbox, an import inside a block that the policy does not allow (`TM_7033`);
+- every template, while no directory is safe for the compiled files (`TM_7061`).
+
+§32.3 has no exception for security, so this one is the library's own. [ADR-014](docs/adr/ADR-014-templates-that-5.3.0-refuses.md) lists each case and what to write instead; [the template check](#checking-templates-before-a-deployment) finds them in your templates.
+
 ## Development
 
 The tools come from
@@ -676,6 +689,7 @@ composer perf-cachegrind  # the render lane's instructions, where Valgrind is in
 | [ADR-011](docs/adr/ADR-011-exceptions-on-the-family-bases.md) | Exceptions on the kariricode/exception bases, codes in TmCode |
 | [ADR-012](docs/adr/ADR-012-specification-4.8.1-failures-and-a-render-lane.md) | Specification 4.8.1: one rule per named constructor, typed failure data, a render lane |
 | [ADR-013](docs/adr/ADR-013-compiled-templates-run-from-files.md) | Compiled templates run from verified files, never through `eval()` |
+| [ADR-014](docs/adr/ADR-014-templates-that-5.3.0-refuses.md) | Templates that 5.2.0 rendered and 5.3.0 refuses |
 | [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md) | Quality record of 5.3.0, measured |
 | [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md) | the gates of Specification 4.8.1, measured |
 | [QD-V460-COMPLIANCE](docs/quality/QD-V460-COMPLIANCE.md) | the gates of Specification 4.6.0, measured |

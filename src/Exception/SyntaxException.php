@@ -80,6 +80,32 @@ final class SyntaxException extends CompilationException
         return $exception;
     }
 
+    /** An attribute whose name starts with `t:` is none of the directives. */
+    public static function directiveUnknown(string $directive, int $line): self
+    {
+        $exception = new self(code: TmCode::UnexpectedTag, message: self::at(message: 'Unknown directive (expected t:if, t:foreach or t:class)', line: $line), subject: $directive);
+        $exception->position = self::position($line);
+
+        return $exception;
+    }
+
+    public static function directiveRepeated(string $directive, int $line): self
+    {
+        $exception = new self(code: TmCode::UnexpectedTag, message: self::at(message: 'Directive given twice in one tag', line: $line), subject: $directive);
+        $exception->position = self::position($line);
+
+        return $exception;
+    }
+
+    /** @param string $directive the directive, or the closing tag that holds it */
+    public static function directiveMisplaced(string $directive, int $line): self
+    {
+        $exception = new self(code: TmCode::UnexpectedTag, message: self::at(message: 'Misplaced directive (t:if, t:foreach and t:class belong in the opening tag of an element)', line: $line), subject: $directive);
+        $exception->position = self::position($line);
+
+        return $exception;
+    }
+
     public static function unclosedBlock(string $block, int $line): self
     {
         $exception = new self(code: TmCode::UnclosedBlock, message: self::at(message: 'Unclosed block or element', line: $line), subject: $block);

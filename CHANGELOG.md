@@ -9,6 +9,16 @@ All notable changes to this package are documented here. Format based on
 
 ### Security
 
+- **Some templates that 5.2.0 rendered no longer compile.** Specification §32.3 lets no minor
+  version do that, not even for security; this library makes an exception of its own.
+  [ADR-014](docs/adr/ADR-014-templates-that-5.3.0-refuses.md) lists every refusal, its reason and
+  what to write instead. Run `CompileCommand` over your templates before you update.
+- **A `t:*` directive is applied or stops the compilation; it is never printed.** 5.2.0 wrote one that
+  it did not read to the page as an attribute, and with it the element that `t:if` should hide.
+  `T:IF`, elements with a prefix or an unusual name, unquoted values with `=`, and outputs with quotes
+  in the same tag now work. Refused are: a directive without a value in quotes, or in a tag whose
+  quotes do not add up (7011); one given twice, one on a component, a slot or a closing tag, and any
+  other attribute that starts with `t:`, such as `t:fi` (7012). `{% verbatim %}` prints such an attribute.
 - Compiled templates run from PHP files that the engine writes, checks and
   includes, no longer through `eval()` (ADR-013). **Rendering now needs a
   directory that the user of the PHP process owns and can write**:
@@ -58,10 +68,7 @@ All notable changes to this package are documented here. Format based on
   `RenderException` (7020). It ended the PHP process with an error that no `catch`
   receives.
 - `t:*` directives work in a template that has a tag with thousands of attributes.
-  Every directive was ignored, so `t:if` showed what it should hide. When the
-  template uses directives, a tag that PCRE cannot read, from some 160,000
-  attributes, fails to compile with the new `TokenizationException::tagTooLong()`
-  (7011).
+  Every directive was ignored, so `t:if` showed what it should hide.
 - `composer.lock` moves to league/commonmark 2.12.0, which fixes
   GHSA-5gh6-chcf-gvwv. The `markdown` filter does not load the Embed extension
   that the advisory names; an application that does should update the package.

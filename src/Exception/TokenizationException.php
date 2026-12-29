@@ -62,10 +62,19 @@ final class TokenizationException extends CompilationException
         return $exception;
     }
 
-    /** PCRE reached one of its limits, so the directives of the tag are not known (from some 160,000 attributes). */
-    public static function tagTooLong(int $line): self
+    /** A `t:*` directive stands in a tag whose attributes cannot be read. */
+    public static function directiveTagMalformed(string $excerpt, int $line): self
     {
-        $exception = new self(code: TmCode::MalformedTag, message: self::at(message: 'Tag too long to read its attributes', line: $line));
+        $exception = new self(code: TmCode::MalformedTag, message: self::at(message: 'Malformed tag with a directive', line: $line), subject: $excerpt);
+        $exception->position = self::position($line);
+
+        return $exception;
+    }
+
+    /** A `t:*` directive has no value, or one without quotes. */
+    public static function directiveWithoutQuotes(string $directive, int $line): self
+    {
+        $exception = new self(code: TmCode::MalformedTag, message: self::at(message: 'Directive without an expression in quotes', line: $line), subject: $directive);
         $exception->position = self::position($line);
 
         return $exception;

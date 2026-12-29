@@ -10,6 +10,9 @@ use KaririCode\Template\Enum\NodeKind;
 /**
  * Static text fragment emitted verbatim (after format-specific handling).
  *
+ * `$verbatim` marks text of a `{% verbatim %}` block that holds a `t:*`
+ * attribute: the author wants it on the page, so no generator refuses it.
+ *
  * Preconditions: none beyond the constructor types; expressions are stored as source and
  * compiled later by ExpressionCompiler.
  *
@@ -45,6 +48,7 @@ final readonly class TextNode extends Node
     public function __construct(
         public readonly string $content,
         public readonly int $line = 0,
+        public readonly bool $verbatim = false,
     ) {
         parent::__construct(NodeKind::Text);
     }
