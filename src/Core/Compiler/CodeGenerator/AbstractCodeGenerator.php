@@ -863,8 +863,9 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
      */
     private static function refuseDirective(TextNode $node, int $colon): never
     {
-        $line = $node->line + substr_count($node->content, "\n", 0, $colon);
-        $name = 't' . substr($node->content, $colon, strcspn($node->content, " \t\n\r\f/>=", $colon));
+        $line   = $node->line + substr_count($node->content, "\n", 0, $colon);
+        $prefix = $colon === 0 ? 't' : $node->content[$colon - 1]; // the letter may stand in the text before this one
+        $name   = $prefix . substr($node->content, $colon, strcspn($node->content, " \t\n\r\f/>=", $colon));
 
         throw in_array(strtolower($name), ['t:if', 't:foreach', 't:class'], true)
             ? SyntaxException::directiveMisplaced($name, $line)

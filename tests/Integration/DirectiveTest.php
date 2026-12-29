@@ -87,6 +87,8 @@ final class DirectiveTest extends TestCase
         yield 'after a comparison'                     => ['<script>if (a <b && c == "d") e();</script><p t:if="no">s</p>', '<script>if (a <b && c == "d") e();</script>'];
         yield 'after a component'                      => ['<x-card title="{#"/><p t:if="no">s</p>.', '<i>{#</i>.'];
         yield 'inside a block'                         => ['<p {% block a %}t:if="no"{% endblock %}>s</p>.', '.'];
+        yield 'class on an element that ends a script' => ['<script><p t:class="{on: yes}"></script></p>{{ name }}', '<script><p class="on"></script></p>title'];
+        yield 'class after a slash'                    => ['<p id="a"/class="c" t:class="{on: yes}">x</p>', '<p class="c on" id="a">x</p>'];
     }
 
     #[Test]
@@ -162,6 +164,7 @@ final class DirectiveTest extends TestCase
         yield 'unknown name in upper case'          => ['<p T:ELSE>s</p>', SyntaxException::class, 7012, $unknown];
         yield 'prefix alone'                        => ['<p t: if="no">s</p>', SyntaxException::class, 7012, $unknown];
         yield 'unknown name after an output'        => ['<p {{ name }}t:foo="no">s</p>', SyntaxException::class, 7012, $unknown];
+        yield 'unknown name after a slash'          => ["<p /{# c #}a\n t:foo=\"no\">s</p>", SyntaxException::class, 7012, $unknown, 2];
         yield 'unknown name around a comment'       => ['<p t{# c #}:foo="no">s</p>', SyntaxException::class, 7012, $unknown];
         yield 'known name around a comment'         => ['<p t:{# c #}if="no">s</p>', SyntaxException::class, 7012, $unknown];
         yield 'on a closing tag'                    => ['<p>s</p t:if="no">', SyntaxException::class, 7012, $misplaced];
@@ -222,6 +225,8 @@ final class DirectiveTest extends TestCase
     public static function directivesInATagOfSomeRender(): iterable
     {
         yield 'in the other branch'       => ['<item {% if a %}>{% else %}t:if="no">{% endif %}s</item>'];
+        yield 'in the first branch'       => ['{% if a %}<item {% else %}<b>{% endif %}t:if="no">s</item>'];
+        yield 'in upper case'             => ['<item {% if a %}>{% else %}T:IF="no">{% endif %}s</item>'];
         yield 'in the else of a loop'     => ['<item {% for i in list %}>{% else %}t:if="no">{% endfor %}s</item>'];
         yield 'after the branches'        => ['{% if a %}<item>{% else %}<item {% if b %}>{% endif %}{% endif %}t:if="no">s</item>'];
         yield 'after a loop'              => ['<item {% for i in list %}>{% endfor %}t:if="no">s</item>'];
@@ -244,6 +249,16 @@ final class DirectiveTest extends TestCase
                 self::assertSame('[TM_7012] Misplaced directive (t:if, t:foreach and t:class belong in the opening tag of an element) at line 1 in "page"', $refusal->getMessage());
             }
         }
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function aMisplacedDirectiveIsNamedWithItsLine(): void
+    {
+        $refusal = $this->refusal("<item {% if no %}>{% else %}\n\nT:If=\"no\">{% endif %}s</item>");
+
+        self::assertSame('page:3:0', $refusal?->position?->toString());
+        self::assertSame('T:If', $refusal->subject);
     }
 
     /** @return iterable<string, array{0: string, 1: string}> */
