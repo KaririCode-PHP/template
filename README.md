@@ -658,7 +658,7 @@ The version number covers the types tagged `@api`: within 5.x, a release does no
 - a `t:*` attribute that cannot be applied, and an element with a directive that is not closed, or only inside a comment, a script or a quoted value (`TM_7011`, `TM_7012`, `TM_7013`);
 - nesting above 256 levels (`TM_7014`);
 - an output inside a JavaScript string, and an include outside text, where 5.2.0 misread the branches or the markup before it (`TM_7070`, `TM_7071`);
-- an output after branches that end at different places of the markup, such as inside a script and outside it, when no escaping is safe at each of them, and conditions that leave more than 64 such places (`TM_7070`);
+- an output after branches that end at different places of the markup, such as inside a script and outside it, or after a `<` in a text right before another output, when no escaping is safe at each of the places, and conditions or outputs that leave more than 64 of them (`TM_7070`);
 - in the sandbox, an import inside a block that the policy does not allow (`TM_7033`);
 - every template, while no directory is safe for the compiled files (`TM_7061`).
 
