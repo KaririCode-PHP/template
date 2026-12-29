@@ -93,7 +93,8 @@ final class InheritanceAndMacrosTest extends EngineTestCase
         yield 'import in a block'     => ['{% block b %}{% import "lib" as l %}{{ l.m() }}{% endblock %}', 'page lib page'];
         yield 'import in a condition' => ['{% if true %}{% from "lib" import m as n %}{% endif %}{{ n() }}', 'page lib page'];
         yield 'macro'                 => ['{% macro m() %}part{% endmacro %}{{ m() }}', 'page part page'];
-        yield 'macro in a block'      => ['{% block a %}{% block b %}{% macro m() %}part{% endmacro %}{% endblock %}{{ m() }}{% endblock %}', 'page part page'];
+        yield 'macro in a block'      => ['{% block a %}{% macro m() %}part{% endmacro %}{{ m() }}{% endblock %}', 'page part page'];
+        yield 'in a block of a block' => ['{% block a %}{% block b %}{% macro m() %}part{% endmacro %}{% endblock %}{{ m() }}{% endblock %}', 'page part page'];
         yield 'deeper partial'        => ['{% include "inner" %}', 'page lib page'];
     }
 

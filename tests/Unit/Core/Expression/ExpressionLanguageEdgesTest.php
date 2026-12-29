@@ -99,6 +99,7 @@ final class ExpressionLanguageEdgesTest extends TestCase
         yield 'numeric then name'      => ['items.1.name', 'n', ['items' => [[], ['name' => 'n']]]];
         yield 'numbers in a row'       => ['m.0.1', 'b', ['m' => [['a', 'b']]]];
         yield 'number with a zero'     => ['m.0.10', 'k', ['m' => [[1 => 'no', 10 => 'k']]]];
+        yield 'number that starts with a zero' => ['m.0.08', 'k', ['m' => [['08' => 'k', 8 => 'no']]]];
         yield 'numbers, then a name'   => ['m.0.1.name', 'n', ['m' => [[[], ['name' => 'n']]]]];
         yield 'name, then numbers'     => ['m.rows.1.0', 'c', ['m' => ['rows' => ['a', ['c']]]]];
         yield 'four numbers in a row'  => ['m.0.1.2.0', 'z', ['m' => [[1, [0, 1, ['z']]]]]];

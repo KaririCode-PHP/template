@@ -233,6 +233,7 @@ final class DirectiveTest extends TestCase
         yield 'after a capture'           => ['<item {% set b %}>{% endset %}t:if="no">s</item>'];
         yield 'under the same condition'  => ['{% if a %}<item {% else %}<b>{% endif %}{% if a %}t:if="no">{% endif %}s</item>'];
         yield 'under another condition'   => ['{% if a %}<item {% endif %}{% set a = 1 %}{% if a %}>{% endif %} t:if="no">s</item>'];
+        yield 'after a value alone'       => ['<item {% if a %}>{% else %}b={{ c }} t:if="no">{% endif %}s</item>'];
         yield 'in the content of a slot'  => ['<x-card><item {% if a %}>{% endif %}t:if="no">s</item></x-card>'];
     }
 

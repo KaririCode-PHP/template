@@ -114,6 +114,7 @@ final class EscapingTest extends EngineTestCase
         yield 'only a space written'   => ['<a href="{% if w %} {% endif %}{{ v }}">', ['w' => true], '<a href=" ">'];
         yield 'after a capture'        => ['<a href="{% set x %}/{% endset %}{{ v }}">', [], '<a href="">'];
         yield 'in a capture after a condition' => ['<a href="{% if u %}/x{% endif %}{% set s %}{{ v }}{% endset %}{{ s }}">', [], '<a href="">'];
+        yield 'in a capture, written raw' => ['<a href="{% if u %}/x{% endif %}{% set s %}{{ v }}{% endset %}{!! s !!}">', [], '<a href="">'];
         yield 'unquoted else'          => ['<a href={% if u %}/x{% else %}{{ v }}{% endif %}>', [], '<a href=>'];
         yield 'unquoted, after it'     => ['<a href={% if u %}/x{% endif %}{{ v }}>', [], '<a href=>'];
         yield 'value ends in branches' => ['<a href="{% if u %}/x"{% else %}{{ v }}"{% endif %}>', [], '<a href="">'];
@@ -122,6 +123,7 @@ final class EscapingTest extends EngineTestCase
         yield 'name chosen, last'      => ['<a {% if u %}data-href{% else %}href{% endif %}="{{ v }}">', [], '<a href="">'];
         yield 'next attribute'         => ['<a title="{% if u %}/a{% endif %}" href="{{ v }}">', [], '<a title="" href="">'];
         yield 'next URL, in a branch'  => ['<a ping="{% if w %}/x{# c #}" href="{% endif %}{{ v }}">', ['w' => true], '<a ping="/x" href="">'];
+        yield 'next URL, after an output' => ['<a ping="{% if w %}/x{{ u }}" href="{% else %}/y{% endif %}{{ v }}">', ['w' => true], '<a ping="/x" href="">'];
     }
 
     /** @param array<string, mixed> $context */
@@ -216,6 +218,7 @@ final class EscapingTest extends EngineTestCase
         yield 'text of a script or not'            => ['{% if x %}<script>{% endif %}f({{ v }}){% if x %}</script>{% endif %}', ')', '<script>f(")")</script>', 'f(")")'];
         yield 'text of a style or not'             => ['{% if x %}<style>{% endif %}{{ v }}{% if x %}</style>{% endif %}', 'a}b', '<style>a\\00007Db</style>', 'a\\00007Db'];
         yield 'capture inside the style'           => ['{% if x %}<style>{% endif %}{% set b %}{% if y %}<p title="{% endif %}</style>{{ v }}{% endset %}{{ v }}', 'a}b', '<style>a\\00007Db', 'a\\00007Db'];
+        yield 'capture that ends in a value'       => ['{% if x %}<style>{% endif %}{% set b %}</style>{% if y %}<p title="{% endif %}{{ v }}{% endset %}{{ v }}', 'a}b', '<style>a\\00007Db', 'a\\00007Db'];
         yield 'style after two branches'           => ['{% if x %}a{% else %}b{% endif %}{% if x %}<style>{% endif %}{{ v }}', 'c}d', 'a<style>c\\00007Dd', 'bc\\00007Dd'];
         yield 'style after them, without it'       => ['{% if x %}a{% else %}b{% endif %}{% if not x %}<style>{% endif %}{{ v }}', 'c}d', 'ac\\00007Dd', 'b<style>c\\00007Dd'];
         yield 'reference that the branch begins'   => ['<a href="{% if x %}&#x{% endif %}20;{{ v }}">', $url, '<a href="&#x20;">', '<a href="20;">'];
@@ -437,6 +440,8 @@ final class EscapingTest extends EngineTestCase
         yield 'text in one branch'          => ['{% if c %}<a id={% else %}<a class={{ d }}{% endif %} title="{{ t }}">', '<a class="" title="b d=e">', '<a id="" title="b d=e">'];
         yield 'filter for a value only'     => ['<a class={{ n?|upper }} title="{{ t }}">', '<a class="" title="b d=e">', '<a class="" title="b d=e">'];
         yield 'on one way only'             => ['<a {% if c %}lang="{% endif %} class={{ d }} title="{{ t }}">', '<a  class= title="b&#x20;d&#x3d;e">', '<a lang=" class= title="b&#x20;d&#x3d;e">'];
+        yield 'after a value, on one way'   => ['{% if c %}<a id={% endif %}y class={{ d }} title="{{ t }}">', 'y class= title="b&#x20;d&#x3d;e">', '<a id=y class= title="b&#x20;d&#x3d;e">'];
+        yield 'begun alone in one branch'   => ['{% if c %}<a id={% else %}{% if t %}<a{% endif %} id={% endif %}{{ d }} title="{{ t }}">', '<a id= title="b&#x20;d&#x3d;e">', '<a id="" title="b&#x20;d&#x3d;e">'];
         yield 'empty block'                 => ['<a class={% block k %}{% endblock %} title="{{ t }}">', '<a class="" title="b d=e">', '<a class="" title="b d=e">'];
         yield 'value in a block'            => ['<a class={% block k %}{{ c }} id={{ d }}{% endblock %} title="{{ t }}">', '<a class="" id="" title="b d=e">', '<a class=x id="" title="b d=e">'];
         yield 'capture after it'            => ['<a class={{ c }}{% set a %}<b id={{ d }} x>{% endset %} title="{{ t }}">', '<a class="" title="b d=e">', '<a class=x title="b d=e">'];

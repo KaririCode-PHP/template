@@ -78,6 +78,7 @@ final class EscapeContextDetectorTest extends TestCase
         yield 'two scripts in an escape'    => ['<script><!-- <script></script> <script></script>', HtmlContext::Script];
         yield 'next script starts fresh'    => ['<script><!--</script><script> <script></script><p title="', HtmlContext::Attribute];
         yield 'style has no escape'         => ['<style><!-- <style></style><p title="', HtmlContext::Attribute];
+        yield 'also with a script in it'    => ['<style><!-- <script></style><p title="', HtmlContext::Attribute];
         yield 'end tag with attributes'     => ['<script></script a="b"><p title="', HtmlContext::Attribute];
 
         // Elements whose text ends only at their end tag
