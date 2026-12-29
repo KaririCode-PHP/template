@@ -411,7 +411,7 @@ assert($engine->render('form', ['errors' => ['name', 'e-mail']])->output
 
 → `<ul><li class="row first">a</li><li class="row">b</li></ul>`
 
-The value stands in quotes, and each directive once in a tag. The names are read in any letter case, on every element except components and slots. A directive inside an `{% if %}` of its tag applies whatever the condition says, so write the condition into the directive, and a class that depends on one into `t:class`. A template comment around a directive turns it off. An attribute that starts with `t:` and cannot be applied, such as `t:fi="user"` or `t:if=user`, stops the compilation (`TM_7011`, `TM_7012`), because on the page it would hide nothing. To print one, for another tool or an XML namespace, put it between `{% verbatim %}` and `{% endverbatim %}` ([ADR-014](docs/adr/ADR-014-templates-that-5.3.0-refuses.md)).
+The value stands in quotes, and each directive once in a tag. The names are read in any letter case, on every element except components and slots. A directive inside an `{% if %}` of its tag applies whatever the condition says, so write the condition into the directive, and a class that depends on one into `t:class`. A template comment around a directive turns it off. An attribute that starts with `t:` and cannot be applied, such as `t:fi="user"` or `t:if=user`, stops the compilation (`TM_7011`, `TM_7012`), because on the page it would hide nothing. To print one, for another tool or an XML namespace, put it between `{% verbatim %}` and `{% endverbatim %}` ([ADR-014](docs/adr/ADR-014-templates-that-6.0.0-refuses.md)).
 
 ## DPO integration
 
@@ -559,7 +559,7 @@ exit((new CompileCommand($engine->compiler, $engine->loader))->run(['--verbose' 
 - E-mail output is plain HTML: no CSS inlining ([ADR-004](docs/adr/ADR-004-multi-format.md)).
 - Nesting stops at 256 levels, or compilation fails with `TM_7014`. In one expression, each operator, bracket and filter counts, and each pair of numbers in a path such as `rows.0.1`, so a chain such as `a ~ b ~ c` holds at most 256 operators; items of a list and arguments of a call count separately. Around content, each block, element with a `t:*` directive and component counts; plain HTML elements do not.
 - A `t:*` directive must stand in the same template as the tag of its element. In a macro, a `{% set %}` block or a partial included at runtime that writes only attributes, the engine does not see the tag around them and prints the directive.
-- Put quotes around a value that ends in an output right before `/>`. Without them only the closing tags tell whether the element is empty, as in `<circle t:if="on" cx={{ x }}/>`, or has content, as in `<a t:if="user" href=/u/{{ id }}/>name</a>`. When a template uses one element name in both ways, a directive can count the content of one as that of another ([ADR-014](docs/adr/ADR-014-templates-that-5.3.0-refuses.md)).
+- Put quotes around a value that ends in an output right before `/>`. Without them only the closing tags tell whether the element is empty, as in `<circle t:if="on" cx={{ x }}/>`, or has content, as in `<a t:if="user" href=/u/{{ id }}/>name</a>`. When a template uses one element name in both ways, a directive can count the content of one as that of another ([ADR-014](docs/adr/ADR-014-templates-that-6.0.0-refuses.md)).
 - Context-aware escaping sees only literal template text. An output that stands in a tag but in no value, as in `<h{{ level }}>` or `<p {{ name }}>`, is escaped as text, so each word of it counts as an attribute: print only names that you chose. An output right after the name of an element, as in `<a{!! attributes !!}>`, is read as attributes. Leave a space before an attribute that you write after it, because an empty output would join it to the name. Where an output writes the name of an attribute, or its end, the value is escaped as that of a plain attribute, not for a URL, a script or a style: check a URL before you print it there. That output has to print a name: after an empty one a browser takes the quote for a part of a name, and each word of the value for an attribute, so write `{% if name %}{{ name }}="{{ value }}"{% endif %}`. The content of an element that an output names, as in `<{{ tag }}>`, is escaped as text, so never let it name a `<script>` or a `<style>`. Markup that `{!! !!}` prints is not analysed either ([ADR-005](docs/adr/ADR-005-context-aware-escaping.md)).
 - Close in the body of a loop what it opens. It is read once, from the place where the loop starts, so when it ends inside a tag or a quote that it opened, the values in it and after it are escaped as if the loop had one round. The branches of a condition may end at different places: a value after them is escaped so that it is safe at each, or the template does not compile ([ADR-005](docs/adr/ADR-005-context-aware-escaping.md)).
 - Open and close markup in one `{% set %}` block. A block is read where it stands, not where you print it: when one block opens a tag, a quote or a script and another one closes it, the values between the two are escaped for the place where the blocks stand, and so is a value in a block that you print at another place with `{!! !!}` ([ADR-005](docs/adr/ADR-005-context-aware-escaping.md)).
@@ -656,9 +656,9 @@ The records of earlier versions stay in [docs/quality](docs/quality). The ASVS 5
 
 ## Compatibility
 
-The version number covers the types tagged `@api`: within 5.x, a release does not remove or rename one of them, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.11.0 §32.3). Types tagged `@internal` may change in any release; no type is experimental. Message texts, performance, cache formats, the generated PHP and the names and content of the compiled files are not part of the promise.
+The version number covers the types tagged `@api`: within 6.x, a release does not remove or rename one of them, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.11.0 §32.3). Types tagged `@internal` may change in any release; no type is experimental. Message texts, performance, cache formats, the generated PHP and the names and content of the compiled files are not part of the promise.
 
-**5.3.0 is an exception to this promise.** It refuses some templates that 5.2.0 rendered, because it cannot know what their author meant and the page showed what a template should hide, escaped a value for the wrong place, or could end the PHP process:
+**Upgrading from 5.x to 6.0.0 is intentionally breaking.** It refuses some templates that 5.2.0 rendered, because it cannot know what their author meant and the page showed what a template should hide, escaped a value for the wrong place, or could end the PHP process:
 
 - a `t:*` attribute that cannot be applied, and an element with a directive that is not closed, or only inside a comment, a script or a quoted value (`TM_7011`, `TM_7012`, `TM_7013`);
 - nesting above 256 levels, and a chain of more than 256 operators or filters in one expression (`TM_7014`);
@@ -668,7 +668,7 @@ The version number covers the types tagged `@api`: within 5.x, a release does no
 - in the sandbox, an import inside a block that the policy does not allow (`TM_7033`);
 - every template, while no directory is safe for the compiled files (`TM_7061`).
 
-§32.3 has no exception for security, so this one is the library's own. [ADR-014](docs/adr/ADR-014-templates-that-5.3.0-refuses.md) lists each case and what to write instead. [The template check](#checking-templates-before-a-deployment) of 5.3.0 finds them in your templates, except for the last two: they depend on the sandbox policy and on the machine.
+The major version follows Specification §32.3; no local compatibility exception is made. [ADR-014](docs/adr/ADR-014-templates-that-6.0.0-refuses.md) lists each case and what to write instead. [The template check](#checking-templates-before-a-deployment) of 6.0.0 finds them in your templates, except for the last two: they depend on the sandbox policy and on the machine.
 
 ## Development
 
@@ -706,12 +706,12 @@ composer perf-cachegrind  # the render lane's instructions, where Valgrind is in
 | [ADR-011](docs/adr/ADR-011-exceptions-on-the-family-bases.md) | Exceptions on the kariricode/exception bases, codes in TmCode |
 | [ADR-012](docs/adr/ADR-012-specification-4.8.1-failures-and-a-render-lane.md) | Specification 4.8.1: one rule per named constructor, typed failure data, a render lane |
 | [ADR-013](docs/adr/ADR-013-compiled-templates-run-from-files.md) | Compiled templates run from verified files, never through `eval()` |
-| [ADR-014](docs/adr/ADR-014-templates-that-5.3.0-refuses.md) | Templates that 5.2.0 rendered and 5.3.0 refuses |
-| [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md) | Quality record of 5.3.0, measured |
+| [ADR-014](docs/adr/ADR-014-templates-that-6.0.0-refuses.md) | Templates that 5.2.0 rendered and 6.0.0 refuses |
+| [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md) | Quality record for the 6.0.0 candidate |
 | [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md) | the gates of Specification 4.8.1, measured |
 | [QD-V460-COMPLIANCE](docs/quality/QD-V460-COMPLIANCE.md) | the gates of Specification 4.6.0, measured |
 | [QD-V433-COMPLIANCE](docs/quality/QD-V433-COMPLIANCE.md) | the gates of Specification 4.3.3, for 4.0.0 |
-| [QD-EXCEPTION-3-COMPATIBILITY](docs/quality/QD-EXCEPTION-3-COMPATIBILITY.md) | Historical: the checks with `kariricode/exception` 2.x and 3.x, before 5.3.0 required 3.x |
+| [QD-EXCEPTION-3-COMPATIBILITY](docs/quality/QD-EXCEPTION-3-COMPATIBILITY.md) | Historical: the checks with `kariricode/exception` 2.x and 3.x, before 6.0.0 required 3.x |
 | [Deep Review R2](docs/quality/DEEP-REVIEW-R2.md) | Findings, fixes and regression tests |
 | [SECURITY](SECURITY.md) · [CONTRIBUTING](CONTRIBUTING.md) · [CHANGELOG](CHANGELOG.md) | Threat model · rules, gates, error codes · release notes |
 

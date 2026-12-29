@@ -5,11 +5,11 @@ All notable changes to this package are documented here. Format based on
 
 ## [Unreleased]
 
-## [5.3.0] — 2026-12-28
+**Target: 6.0.0.**
 
 **Before you update**
 
-1. Run the `CompileCommand` of 5.3.0 over your templates in a test environment. It names each template that
+1. Run the `CompileCommand` of 6.0.0 over your templates in a test environment. It names each template that
    no longer compiles, with the code and the line of its first error; repeat it until it names none.
 2. Search for directives in template comments. They are off now, and no error says so. GNU grep lists the
    files: `grep -rlzP '(?s)\{#(?:(?!#\}).)*t:(if|foreach|class)' templates/`.
@@ -18,10 +18,10 @@ All notable changes to this package are documented here. Format based on
 
 ### Security
 
-- **Some templates that 5.2.0 rendered no longer compile.** Specification §32.3 lets no minor
-  version do that, not even for security; this library makes an exception of its own.
-  [ADR-014](docs/adr/ADR-014-templates-that-5.3.0-refuses.md) lists every refusal, its reason and
-  what to write instead. The `CompileCommand` of 5.3.0 finds them in your templates, except for two: a tag that
+- **Some templates that 5.2.0 rendered no longer compile.** This is a major release under Specification §32.3; no minor-release
+  exception is made.
+  [ADR-014](docs/adr/ADR-014-templates-that-6.0.0-refuses.md) lists every refusal, its reason and
+  what to write instead. The `CompileCommand` of 6.0.0 finds them in your templates, except for two: a tag that
   the sandbox policy forbids (7033), and a machine without a directory for the compiled files (7061).
 - **A `t:*` directive in a tag is applied or stops the compilation.** Only one that a macro, a `{% set %}`
   block or a partial writes into a tag of another template is still printed. 5.2.0 wrote every directive that

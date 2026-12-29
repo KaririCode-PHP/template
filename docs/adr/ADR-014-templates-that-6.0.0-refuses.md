@@ -1,9 +1,10 @@
-# ADR-014: Templates That 5.3.0 Refuses
+# ADR-014: Templates That 6.0.0 Refuses
 
 **Status:** Accepted  
 **Date:** 2026-12-28  
+**Revised:** 2026-12-29 (maintainer-approved major release)
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
-**Component:** KaririCode\Template V5  
+**Component:** KaririCode\Template V6
 **Amends:** ADR-006 (which `t:*` attributes are directives, and how one is written)
 
 ---
@@ -26,13 +27,13 @@ which of two readings the author meant; it can only go on, or stop.
 
 ## Decision
 
-1. **5.3.0 refuses the templates of the table below, although 5.2.0 rendered
-   them.** This is an exception that this library makes for itself. The
-   Specification does not grant it. The changelog and the README (section
-   *Compatibility*) name it too.
+1. **6.0.0 refuses the templates of the table below, although 5.2.0 rendered
+   them.** The maintainer approved 6.0.0 as the major release on 2026-12-29.
+   This preserves Specification §32.3 without a local exception. The
+   changelog and README identify the incompatible behavior.
 2. **Nothing else is narrowed.** Syntax that is accepted although it is
-   malformed, but hides nothing and escapes nothing wrongly, stays accepted
-   until 6.0.0.
+   malformed, but hides nothing and escapes nothing wrongly, stays accepted in this candidate; any additional restriction requires a
+   separate decision.
 3. **A refusal comes at compile time**, with a code, the template and the
    line, so `CompileCommand` finds it before a deployment. Two come when the
    template is rendered: 7033 depends on the sandbox policy, and 7061 on the
@@ -95,7 +96,7 @@ which of two readings the author meant; it can only go on, or stop.
 
 | Alternative | Why not |
 |---|---|
-| Wait for 6.0.0 | 5.x would go on showing what a template hides, and its authors would not know |
+| Publish as a 5.x minor | Incompatible with Specification §32.3; rejected |
 | Print the page and write a warning to the log | a log entry does not take back what a visitor has seen, and the logger is optional |
 | Leave out the attribute that cannot be applied | the content that it should hide is still shown |
 | Hide the element instead | a page loses a part without an error; the author looks for the reason in the data |
@@ -115,7 +116,7 @@ which of two readings the author meant; it can only go on, or stop.
 
 ### Negative
 
-- An update within 5.x can stop a page. Compile the templates with 5.3.0
+- An upgrade from 5.x to 6.0.0 can stop a page. Compile the templates with 6.0.0
   before it goes to production.
 - An attribute `t:…` of another tool or XML namespace needs `{% verbatim %}`.
 - A macro, a `{% set %}` block or a partial that is included at runtime is

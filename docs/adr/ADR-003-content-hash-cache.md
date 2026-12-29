@@ -2,7 +2,7 @@
 
 **Status:** Accepted  
 **Date:** 2026-03-07  
-**Revised:** 2026-09-29 (Deep Review R2 — dependency hashes, CachedLoader redesign); 2026-12-28 (5.3.0: the key covers the format)  
+**Revised:** 2026-09-29 (Deep Review R2 — dependency hashes, CachedLoader redesign); 2026-12-28 (6.0.0: the key covers the format)
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Component:** KaririCode\Template V4.0
 
@@ -38,7 +38,7 @@ editing `layouts/base` left every child cached with the old layout.
 4. **Source caching** (`CachedLoader`) stores one entry per template *name* in any PSR-16
    pool (`tpl_src_<xxh128(name)>`, PSR-16-safe keys). Entries are lists of strings
    (layout, content, format, path), rebuilt and validated on read, and served only while their
-   hash equals the inner loader's `cacheKey()`. The key covers the format too since 5.3.0:
+   hash equals the inner loader's `cacheKey()`. The key covers the format too since 6.0.0:
    before, whoever could write to the pool could turn `html` into `text` and lose the escaping.
    An entry of another layout, such as those of 5.2.0, is a miss. A failed write (`false` or an exception) raises
    `TM_7060`; `forget()` removes one entry. PSR-16 cannot enumerate keys, so there is no

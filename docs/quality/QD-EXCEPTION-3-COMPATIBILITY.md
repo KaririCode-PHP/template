@@ -1,6 +1,6 @@
 # Exception 3 compatibility evidence
 
-Historical record. From 5.3.0 on, the package requires `kariricode/exception` ^3.0 only.
+Historical record. From 6.0.0 on, the package requires `kariricode/exception` ^3.0 only.
 
 Candidate based on `ef8d0321e3e469f83fcf97605673281505ebb9b7` (PR #13).
 The runtime, tests, benchmark, tolerance and complexity allowances remain unchanged
