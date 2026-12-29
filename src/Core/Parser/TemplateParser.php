@@ -390,32 +390,32 @@ final class TemplateParser
 
     private function parseInclude(string $header, int $line): IncludeNode
     {
-        $tokens   = $this->expressionLexer->tokenize($header, $line);
-        $keywords = $this->topLevelKeywords($tokens, ['ignore', 'with', 'only']);
-        $first    = $keywords === [] ? null : min(array_keys($keywords));
-        $template = trim($first === null ? $header : substr($header, 0, $tokens[$first]->offset));
-        $with     = null;
-        $only     = false;
-        $ignore   = false;
+        $tokens = $this->expressionLexer->tokenize($header, $line);
+        $end    = strlen($header);
+        $with   = null;
+        $only   = false;
+        $ignore = false;
 
-        $this->requireExpression(expression: $template, tag: 'include', line: $line);
+        // From the last option to the first, so that each one ends where the one after it starts.
+        foreach (array_reverse($this->topLevelKeywords($tokens, ['ignore', 'with', 'only']), true) as $index => $keyword) {
+            $start = $tokens[$index]->offset;
 
-        foreach ($keywords as $index => $keyword) {
-            if ($keyword === 'ignore') {
-                if (!($tokens[$index + 1] ?? null)?->is(TokenType::Name, 'missing')) {
-                    throw SyntaxException::includeIgnoreMalformed(expression: $header, line: $line);
-                }
-
-                $ignore = true;
-            } elseif ($keyword === 'with') {
-                $end  = array_search('only', $keywords, true);
-                $stop = $end === false ? strlen($header) : $tokens[$end]->offset;
-                $with = trim(substr($header, $tokens[$index]->offset + 4, $stop - $tokens[$index]->offset - 4));
-                $this->requireExpression(expression: $with, tag: 'include … with', line: $line);
-            } else {
-                $only = true;
+            if ($keyword === 'ignore' && !($tokens[$index + 1] ?? null)?->is(TokenType::Name, 'missing')) {
+                throw SyntaxException::includeIgnoreMalformed(expression: $header, line: $line);
             }
+
+            if ($keyword === 'with' && $with === null) {
+                $with = trim(substr($header, $start + strlen('with'), $end - $start - strlen('with')));
+                $this->requireExpression(expression: $with, tag: 'include … with', line: $line);
+            }
+
+            $only   = $only || $keyword === 'only';
+            $ignore = $ignore || $keyword === 'ignore';
+            $end    = $start;
         }
+
+        $template = trim(substr($header, 0, $end));
+        $this->requireExpression(expression: $template, tag: 'include', line: $line);
 
         return new IncludeNode(template: $template, with: $with, only: $only, ignoreMissing: $ignore, inlined: null, line: $line);
     }

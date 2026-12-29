@@ -316,8 +316,8 @@ Inheritance is resolved at compile time and supports multiple levels, with cycle
 
 The other macro forms are `{% from "forms" import input as field %}` and `{% import _self as ui %}`.
 Includes are written `{% include "partials/nav" with {active: "docs"} %}`, and accept `only`
-and `ignore missing`. Literal includes are inlined at compile time; dynamic ones are resolved
-at runtime, guarded by an include-depth limit of 64 (`TM_7022`).
+and `ignore missing`, in any order. Literal includes are inlined at compile time; dynamic ones
+are resolved at runtime, guarded by an include-depth limit of 64 (`TM_7022`).
 
 ### Whitespace control and verbatim
 

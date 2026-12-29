@@ -96,6 +96,8 @@ All notable changes to this package are documented here. Format based on
   does; it ran until the memory was used up. Where the object comes back, the template sees `null`.
 - `cycle()` counts a negative position from the end, so `-1` is the last value. It printed nothing and
   raised a PHP warning.
+- `{% include %}` takes its options in any order. In `only with vars` and `with vars ignore missing` the
+  variables were cut off or the tag was refused.
 
 ### Added
 

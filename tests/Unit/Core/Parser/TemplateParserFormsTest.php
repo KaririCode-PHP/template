@@ -75,6 +75,11 @@ final class TemplateParserFormsTest extends TestCase
         $only = self::only("{% include 'a' only %}", IncludeNode::class);
         self::assertSame([null, true, false], [$only->with, $only->only, $only->ignoreMissing]);
 
+        foreach (['only with pageVariables ignore missing', 'ignore missing only with pageVariables', 'with pageVariables ignore missing only'] as $options) {
+            $any = self::only("{% include 'a' {$options} %}", IncludeNode::class);
+            self::assertSame(['pageVariables', true, true], [$any->with, $any->only, $any->ignoreMissing], $options);
+        }
+
         $dynamic = self::only('{% include name %}', IncludeNode::class);
         self::assertSame(['name', null, false, false], [$dynamic->template, $dynamic->with, $dynamic->only, $dynamic->ignoreMissing]);
     }
