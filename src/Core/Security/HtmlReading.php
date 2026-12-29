@@ -54,6 +54,9 @@ final class HtmlReading
     /** @var array<array-key, bool> the conditions that decided for this way, and what each of them was */
     public array $conditions = [];
 
+    /** Whether the compiled code has noted where the value without quotes starts that is expected here, or may be missing. */
+    public bool $isStartNoted = false;
+
     /** The reading before the unfinished end of the last text, and that end. */
     private HtmlTokenizer $known;
     private string $unfinished = '';
@@ -79,7 +82,8 @@ final class HtmlReading
         $markup = $this->unfinished . $text;
         $length = strlen($markup) - self::unfinishedLength($markup);
 
-        $this->markup = $this->known;
+        $this->isStartNoted = $this->isStartNoted && $text === '';
+        $this->markup       = $this->known;
         $this->markup->read(substr($markup, 0, $length));
         $colon = $this->markup->directiveAt();
         $this->finish();
@@ -107,6 +111,25 @@ final class HtmlReading
         $this->known->assumeUrlStart($start);
     }
 
+    /** What stands here may write nothing, also where a value without quotes is expected. */
+    public function allowNoValue(): void
+    {
+        if ($this->markup->isValueExpected()) {
+            $this->markup->allowNoValue();
+            $this->finish();
+        }
+    }
+
+    /** Where a value without quotes is expected, or may be missing, nothing was written but $value. */
+    public function completeValue(string $value): void
+    {
+        if ($this->markup->isValueExpected() || $this->markup->isValueOptional()) {
+            $this->markup->expectValue();
+            $this->finish();
+            $this->read($value);
+        }
+    }
+
     /**
      * What the reading of the text that follows depends on: equal for two readings that go on alike.
      *
@@ -114,7 +137,7 @@ final class HtmlReading
      */
     public function place(): array
     {
-        return [$this->unfinished, $this->known->place()];
+        return [$this->unfinished, $this->isStartNoted, $this->known->place()];
     }
 
     /** What was read so far stands: no later text changes it. */

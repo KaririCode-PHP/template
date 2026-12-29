@@ -1,7 +1,7 @@
 # SPEC-001: KaririCode\Template V4.0 Technical Specification
 
 **Status:** Accepted  
-**Version:** 4.0 (revised 2026-11-27: kariricode/exception bases, gates through KaririCode Devkit; 2026-12-07: escaping review, codes 7070–7071; 2026-12-17: one named constructor per rule, Specification 4.8.1, ADR-012; 2026-12-28: compiled templates run from files, ADR-013, nesting limit, cache key over the format, a URL value after a branch that wrote nothing, directives applied or refused, ADR-014, an element with a directive that ends at its own closing tag, markup read by the rules of the HTML standard and on every way through the conditions, Specification 4.11.0)  
+**Version:** 4.0 (revised 2026-11-27: kariricode/exception bases, gates through KaririCode Devkit; 2026-12-07: escaping review, codes 7070–7071; 2026-12-17: one named constructor per rule, Specification 4.8.1, ADR-012; 2026-12-28: compiled templates run from files, ADR-013, nesting limit, cache key over the format, a URL value after a branch that wrote nothing, directives applied or refused, ADR-014, an element with a directive that ends at its own closing tag, markup read by the rules of the HTML standard and on every way through the conditions, `""` for an empty value without quotes, Specification 4.11.0)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Conformance:** ARFA 1.3 Level 1 (structural) · KaririCode Specification 4.11.0 · OWASP ASVS 5.0 target level 2
 
@@ -216,7 +216,7 @@ context comes from application code, so the failure is a defect, not client inpu
 ## 8. Security Model
 
 1. **Closed language.** Generated PHP is built only from validated names, `var_export`ed literals and a fixed operator table (ADR-008).
-2. **Context-aware escaping** at compile time (ADR-005), for the place that the tokenizer of the HTML standard finds on every way through the conditions, including URL scheme allow-listing; outputs inside the JavaScript strings, template literals and regular expressions of scripts and event handlers, outputs at places that no one escaping fits (7070), and runtime markup outside HTML text (7071) fail compilation.
+2. **Context-aware escaping** at compile time (ADR-005), for the place that the tokenizer of the HTML standard finds on every way through the conditions, including URL scheme allow-listing; an attribute value without quotes that prints nothing before a space is written as `""`; outputs inside the JavaScript strings, template literals and regular expressions of scripts and event handlers, outputs at places that no one escaping fits (7070), and runtime markup outside HTML text (7071) fail compilation.
 3. **Sandbox.** `SecurityPolicy::enforce()` checks tags, filters, functions and method calls against compilation metadata before execution; `MemberAccess` restricts property and method access at runtime; no include resolver is wired.
 4. **Names.** `TemplateName` rejects traversal, absolute paths and illegal characters (7002).
 5. **Compiled files.** The engine runs only files that it wrote, in a directory that no other user can change (§4.3, 7061).

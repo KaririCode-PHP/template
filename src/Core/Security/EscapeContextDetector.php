@@ -28,7 +28,8 @@ use KaririCode\Template\Enum\HtmlContext;
  * of the detector reads each part from the same place, and afterOneOf() joins them. From
  * there on the detector follows every way that a render may take: an output gets the
  * escaping that is safe at the place where each of them comes. Ways that come to the
- * same place are one again.
+ * same place are one again. A value without quotes that an output may have left empty
+ * makes two ways as well, unless the compiled code writes `""` for it (completeValue()).
  *
  * Preconditions: literal text is fed in the order it is written, and markValueEmitted() is
  * called after each output.
@@ -146,6 +147,57 @@ final class EscapeContextDetector
         return $this->directive;
     }
 
+    /**
+     * Whether a value without quotes starts here on every way. Then the compiled code is to note how much was
+     * written so far: from that it sees later whether the value is missing.
+     */
+    public function noteValueStart(): bool
+    {
+        if (array_any($this->ways, static fn(HtmlReading $way): bool => !$way->markup->isValueExpected())) {
+            return false;
+        }
+
+        foreach ($this->ways as $way) {
+            $way->isStartNoted = true;
+        }
+
+        return true;
+    }
+
+    /** What the compiled code has noted is of no use from here on, as in a buffer of its own. */
+    public function forgetValueStart(): void
+    {
+        foreach ($this->ways as $way) {
+            $way->isStartNoted = false;
+        }
+    }
+
+    /** What stands here, such as a condition, may write nothing, also where a value is expected. */
+    public function allowNoValue(): void
+    {
+        foreach ($this->ways as $way) {
+            $way->allowNoValue();
+        }
+    }
+
+    /** Whether an output or a condition may have written nothing where a value is expected, and the compiled code can tell. */
+    public function mayLackValue(): bool
+    {
+        return array_any($this->ways, static fn(HtmlReading $way): bool => $way->isStartNoted && $way->markup->isValueOptional());
+    }
+
+    /** The compiled code writes `""` here if the value is missing. */
+    public function completeValue(): void
+    {
+        foreach ($this->ways as $way) {
+            if ($way->isStartNoted) {
+                $way->completeValue('""');
+            }
+        }
+
+        $this->ways = self::distinct($this->ways);
+    }
+
     /** From here on $start holds, where a URL is being written: null when only the render can tell. */
     public function assumeUrlStart(?bool $start): void
     {
@@ -254,6 +306,10 @@ final class EscapeContextDetector
 
     public function process(string $text): void
     {
+        if (strspn($text, " \t\n\r\f\"'") > 0) {
+            $this->followMissingValues();
+        }
+
         $starts          = count($this->ways) > 1 ? $this->urlStarts() : [];
         $this->directive = null;
 
@@ -268,6 +324,21 @@ final class EscapeContextDetector
         }
 
         $this->ways = self::distinct($this->ways);
+    }
+
+    /**
+     * Where a value may be missing and nobody can tell, there are two ways: with it, and without. They differ when a
+     * space or a quote follows: a browser takes what comes after the one for the value, and the other begins it.
+     */
+    private function followMissingValues(): void
+    {
+        foreach ($this->ways as $way) {
+            if ($way->markup->isValueOptional()) {
+                $without = clone $way;
+                $without->completeValue('');
+                $this->ways[] = $without;
+            }
+        }
     }
 
     /**

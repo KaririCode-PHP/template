@@ -124,7 +124,7 @@ final class HtmlTokenizer
     public function valueEmitted(): void
     {
         $this->state = match ($this->state) {
-            'beforeValue'             => 'unquoted',
+            'beforeValue'             => 'optionalValue',
             'commentStart', 'comment' => 'commentValue',
             default                   => $this->state,
         };
@@ -160,6 +160,30 @@ final class HtmlTokenizer
         $this->valueStart = $start;
     }
 
+    /** Whether a value without quotes would start here. */
+    public function isValueExpected(): bool
+    {
+        return $this->state === 'beforeValue';
+    }
+
+    /** Whether one was expected, and what was written since may have been nothing. */
+    public function isValueOptional(): bool
+    {
+        return $this->state === 'optionalValue';
+    }
+
+    /** From here on what is written may be nothing, where a value is expected. */
+    public function allowNoValue(): void
+    {
+        $this->state = $this->state === 'beforeValue' ? 'optionalValue' : $this->state;
+    }
+
+    /** Nothing was written where the value may have been: it is still expected. */
+    public function expectValue(): void
+    {
+        $this->state = 'beforeValue';
+    }
+
     /** The offset, in the last text, of the colon of an attribute whose name starts with `t:` in any letter case. */
     public function directiveAt(): ?int
     {
@@ -192,8 +216,9 @@ final class HtmlTokenizer
             'tagName'                          => [...$place, $this->closing, $this->tag],
             'tag'                              => [...$place, ...$tag],
             'name', 'afterName'                => [...$place, ...$tag, strtolower($this->attribute)],
-            'beforeValue', 'value', 'unquoted' => [...$place, ...$tag, $this->readsScriptType(), $this->quote, $this->urlStart()],
             'script'                           => [...$place, $this->escaped],
+            'beforeValue', 'optionalValue',
+            'value', 'unquoted'                => [...$place, ...$tag, $this->readsScriptType(), $this->quote, $this->urlStart()],
             default                            => $place,
         };
     }
@@ -220,7 +245,8 @@ final class HtmlTokenizer
             'afterName'       => $this->afterAttributeName($text, $i),
             'beforeValue'     => $this->beforeValue($text, $i),
             'value'           => $this->inValue($text, $i),
-            'unquoted'        => $this->inUnquoted($text, $i),
+            'unquoted',
+            'optionalValue'   => $this->inUnquoted($text, $i),
             'script', 'style' => $this->inRawText($text, $i),
             default           => $this->inComment($text, $i),
         };
@@ -375,7 +401,8 @@ final class HtmlTokenizer
 
     private function inUnquoted(string $text, int $i): int
     {
-        $length = strcspn($text, self::SPACE . '>', $i);
+        $length      = strcspn($text, self::SPACE . '>', $i);
+        $this->state = 'unquoted';
 
         $this->consumeValue(substr($text, $i, $length));
 
@@ -520,7 +547,7 @@ final class HtmlTokenizer
     private function readsScriptType(): bool
     {
         return !$this->closing && $this->tag === 'script' && strtolower($this->attribute) === 'type'
-            && in_array($this->state, ['beforeValue', 'value', 'unquoted'], true);
+            && in_array($this->state, ['beforeValue', 'optionalValue', 'value', 'unquoted'], true);
     }
 
     private function enter(string $state, HtmlContext $context): void

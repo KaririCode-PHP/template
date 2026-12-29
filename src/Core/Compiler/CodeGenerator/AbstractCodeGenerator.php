@@ -224,6 +224,15 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
         $this->place?->leaveCapture();
     }
 
+    /** Called where compiled code starts to buffer content that it writes here after all (`{% spaceless %}`). */
+    protected function enterBuffer(): void {}
+
+    /** Called before it writes that. */
+    protected function leaveBuffer(): void {}
+
+    /** Called before something that may write nothing: a block or a partial, and in openAlternatives(). */
+    protected function allowNothing(): void {}
+
     /** Called before parts of which the render writes at most one: the branches of a condition, or a loop and its `else`. */
     protected function openAlternatives(): void
     {
@@ -238,6 +247,12 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     protected function enterAlternative(bool $repeats, array $conditions): void
     {
         $this->place?->enterAlternative($conditions);
+    }
+
+    /** Called after each part. */
+    protected function leaveAlternative(bool $repeats): void
+    {
+        $this->place?->leaveAlternative();
     }
 
     /**
@@ -371,7 +386,9 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     {
         $this->markTag('spaceless');
         $this->line('ob_start();');
+        $this->enterBuffer();
         $this->visitAll($node->body);
+        $this->leaveBuffer();
         $this->line("echo trim((string) preg_replace('/>\\s+</', '><', (string) ob_get_clean()));");
 
         return $node;
@@ -381,6 +398,7 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     public function visitBlock(BlockNode $node): ?Node
     {
         $this->markTag('block');
+        $this->allowNothing();
         self::readFrom($node->origin, fn() => $this->visitAll($node->body));
 
         return $node;
@@ -439,6 +457,7 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
             $this->line("\$__ctx = {$variables};");
         }
 
+        $this->allowNothing();
         $scope = $variables === null ? $this->assign() : $this->assign(null);
         self::readFrom($this->expressions->literalString($include->template), fn() => $this->visitAll($body));
         $this->line("\$__ctx = {$saved};");
@@ -528,7 +547,7 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
 
         $this->enterAlternative(repeats: $loop !== null, conditions: []);
         $this->emitDirectiveElement($node);
-        $this->place?->leaveAlternative();
+        $this->leaveAlternative(repeats: $loop !== null);
 
         if ($isConditional) {
             $this->line('}');
@@ -649,7 +668,7 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     {
         $this->enterAlternative(repeats: $repeats, conditions: $conditions);
         $this->visitAll($nodes);
-        $this->place?->leaveAlternative();
+        $this->leaveAlternative(repeats: $repeats);
     }
 
     /**

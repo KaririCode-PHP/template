@@ -4,7 +4,7 @@
 **Date:** 2026-03-07  
 **Revised:** 2026-09-29 (Deep Review R2 — URL rules, SafeString, UTF-8, tokenizer states)  
 **Amended:** 2026-12-07 (event handlers, JavaScript literals, srcdoc, URL start, markup compiled elsewhere)  
-**Amended:** 2026-12-28 (a value that starts with `:`; three limits of the URL check; comments, scripts and cut marks read by the HTML standard; values without a JSON form; arrays; every way through the conditions)  
+**Amended:** 2026-12-28 (a value that starts with `:`; three limits of the URL check; comments, scripts and cut marks read by the HTML standard; values without a JSON form; arrays; every way through the conditions; values without quotes that print nothing)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Component:** KaririCode\Template V4.0
 
@@ -93,6 +93,13 @@ Rules:
   the same when they compile to the same PHP, no variable in them gets a value in between,
   and they call no function, macro or method, because such a call may answer differently the
   next time. A filter has to give the same result for the same value.
+- **A value without quotes is never left empty before a space.** After `class=` a browser skips
+  the space and takes what follows for the value: the next attribute, whose words then count as
+  attributes. An output, a condition, a loop, a block or a partial may write nothing there. So
+  the compiled code notes how much was written where such a value starts, and writes `""` when
+  nothing was added before the space. Where only some branches expect a value, it cannot tell;
+  an output after that gets an escaping that is safe with the value and without it. What the
+  author wrote, as in `class= title="x"`, stays as it is.
 - **An attribute value is decoded before it is read again.** The HTML parser decodes
   `on*` values before the script engine runs them and `srcdoc` values before they are
   parsed as a document, so a JavaScript literal or escaped text alone would come back
@@ -122,6 +129,7 @@ Rules:
 | Uniform `htmlspecialchars()` (Blade, Twig default strategy) | Unsafe in script, style, event-handler and unquoted contexts. |
 | Runtime HTML parsing of output | Costs a parse per render; context is knowable at compile time for literal markup. |
 | Refuse branches that end at different places (Go `html/template`) | Refuses templates that 5.2.0 rendered right, such as a quote or an element that the same condition opens and closes. |
+| Quotes around every value without them | Changes the output of every such page; `""` appears only where the page was broken. |
 | One branch wins, by a fixed order | Whatever the order, the value is escaped for one place and printed at another whenever a different branch was written. |
 | `rawurlencode()` for URLs | Breaks valid URLs (R2-11); scheme filtering is what prevents `javascript:`. |
 

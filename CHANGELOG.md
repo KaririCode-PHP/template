@@ -38,6 +38,10 @@ All notable changes to this package are documented here. Format based on
   more character references. Where none is safe, as inside a script on one way and in text on the other, and
   where conditions leave more than 64 places, the template fails to compile (7070). A condition that opens
   something and the same condition that closes it later count as one, so such pages keep their output.
+- **A value without quotes that prints nothing is written as `""`.** Where `class={{ c }}` printed nothing, a
+  browser took the next attribute for the value, and the words in it for attributes. **Update soon if a template
+  leaves out the quotes of a value that can be empty and another attribute follows.** The same holds for a
+  value that a condition, a loop, a block or a partial leaves out.
 - Compiled templates run from PHP files that the engine writes, checks and
   includes, no longer through `eval()` (ADR-013). **Rendering now needs a
   directory that the user of the PHP process owns and can write**:

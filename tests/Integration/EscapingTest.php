@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace KaririCode\Template\Tests\Integration;
 
 use KaririCode\Template\Core\EngineOptions;
+use KaririCode\Template\Enum\FormatType;
 use KaririCode\Template\Exception\CompilationException;
 use KaririCode\Template\Exception\TmCode;
 use KaririCode\Template\ValueObject\SafeString;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 
 final class EscapingTest extends EngineTestCase
 {
@@ -359,6 +361,79 @@ final class EscapingTest extends EngineTestCase
             self::assertStringContainsString('Conditions that leave the markup at too many places', $exception->getMessage());
             self::assertSame(2, $exception->position?->line);
         }
+    }
+
+    /** @return iterable<string, array{0: string, 1: string, 2?: string}> template, expected with an empty value, with a value */
+    public static function valuesWithoutQuotes(): iterable
+    {
+        yield 'before an attribute'         => ['<a class={{ c }} title="{{ t }}">', '<a class="" title="b d=e">', '<a class=x title="b d=e">'];
+        yield 'before a line end'           => ["<a class={{ c }}\n\ttitle=\"{{ t }}\">", "<a class=\"\"\n\ttitle=\"b d=e\">", "<a class=x\n\ttitle=\"b d=e\">"];
+        yield 'after a space'               => ['<a class= {{ c }} title="{{ t }}">', '<a class= "" title="b d=e">', '<a class= x title="b d=e">'];
+        yield 'raw'                         => ['<a class={!! c !!} title="{{ t }}">', '<a class="" title="b d=e">', '<a class=x title="b d=e">'];
+        yield 'two outputs'                 => ['<a class={{ c }}{{ c }} title="{{ t }}">', '<a class="" title="b d=e">', '<a class=xx title="b d=e">'];
+        yield 'two attributes'              => ['<a class={{ c }} id={{ c }} title="{{ t }}">', '<a class="" id="" title="b d=e">', '<a class=x id=x title="b d=e">'];
+        yield 'before a word'               => ['<a class={{ c }} hidden>', '<a class="" hidden>', '<a class=x hidden>'];
+        yield 'refused URL'                 => ['<a href={{ u }}{{ c }} title="{{ t }}">', '<a href="" title="b d=e">', '<a href=x title="b d=e">'];
+        yield 'style'                       => ['<a style={{ c }} title="{{ t }}">', '<a style="" title="b d=e">', '<a style=x title="b d=e">'];
+        yield 'document'                    => ['<iframe srcdoc={{ c }} title="{{ t }}">', '<iframe srcdoc="" title="b d=e">', '<iframe srcdoc=x title="b d=e">'];
+        yield 'handler after it'            => ['<a class={{ c }} onclick="f({{ t }})">', '<a class="" onclick="f(&quot;b d=e&quot;)">', '<a class=x onclick="f(&quot;b d=e&quot;)">'];
+        yield 'handler after a condition'   => ['<a class={% if c %}{{ c }}{% endif %} onclick="f({{ t }})">', '<a class="" onclick="f(&quot;b d=e&quot;)">', '<a class=x onclick="f(&quot;b d=e&quot;)">'];
+        yield 'condition with text'         => ['<a class={% if c %}y{% endif %} title="{{ t }}">', '<a class="" title="b d=e">', '<a class=y title="b d=e">'];
+        yield 'empty branch'                => ['<a class={% if c %}{% else %}y{% endif %} title="{{ t }}">', '<a class=y title="b d=e">', '<a class="" title="b d=e">'];
+        yield 'space in a branch'           => ['<a class={{ c }}{% if c %} title="{{ t }}"{% else %} id="{{ t }}"{% endif %} lang="{{ t }}">', '<a class="" id="b d=e" lang="b d=e">', '<a class=x title="b d=e" lang="b d=e">'];
+        yield 'value begins in a branch'    => ['<a{% if c %} id={{ c }}{% else %} class={{ c }}{% endif %} title="{{ t }}">', '<a class="" title="b d=e">', '<a id=x title="b d=e">'];
+        yield 'value inside another one'    => ['<a class={% if c %}y id={{ d }}{% endif %} title="{{ t }}">', '<a class="" title="b d=e">', '<a class=y id="" title="b d=e">'];
+        yield 'loop without rounds'         => ['<a class={% for i in [] %}{{ i }}{% endfor %} title="{{ t }}">', '<a class="" title="b d=e">', '<a class="" title="b d=e">'];
+        yield 'loop of values'              => ['<a class={% for i in [c, c] %}{{ i }}{% endfor %} title="{{ t }}">', '<a class="" title="b d=e">', '<a class=xx title="b d=e">'];
+        yield 'loop of words'               => ['<a class={% for i in [c, c] %}{{ i }} {% endfor %}title="{{ t }}">', '<a class=""  title="b&#x20;d&#x3d;e">', '<a class=x x title="b&#x20;d&#x3d;e">'];
+        yield 'loop of attributes'          => ['<a{% for i in ["", c] %} title="{{ t }}" id{{ loop.index }}={{ i }}{% endfor %} lang="{{ t }}">', '<a title="b d=e" id1="" title="b d=e" id2="" lang="b d=e">', '<a title="b d=e" id1="" title="b d=e" id2=x lang="b d=e">'];
+        yield 'value in one branch'         => ['<a{% if c %} id={{ d }}{% endif %} title="{{ t }}">', '<a title="b d=e">', '<a id="" title="b d=e">'];
+        yield 'text in one branch'          => ['{% if c %}<a id={% else %}<a class={{ d }}{% endif %} title="{{ t }}">', '<a class="" title="b d=e">', '<a id="" title="b d=e">'];
+        yield 'filter for a value only'     => ['<a class={{ n?|upper }} title="{{ t }}">', '<a class="" title="b d=e">', '<a class="" title="b d=e">'];
+        yield 'on one way only'             => ['<a {% if c %}lang="{% endif %} class={{ d }} title="{{ t }}">', '<a  class= title="b&#x20;d&#x3d;e">', '<a lang=" class= title="b&#x20;d&#x3d;e">'];
+        yield 'empty block'                 => ['<a class={% block k %}{% endblock %} title="{{ t }}">', '<a class="" title="b d=e">', '<a class="" title="b d=e">'];
+        yield 'value in a block'            => ['<a class={% block k %}{{ c }} id={{ d }}{% endblock %} title="{{ t }}">', '<a class="" id="" title="b d=e">', '<a class=x id="" title="b d=e">'];
+        yield 'capture after it'            => ['<a class={{ c }}{% set a %}<b id={{ d }} x>{% endset %} title="{{ t }}">', '<a class="" title="b d=e">', '<a class=x title="b d=e">'];
+        yield 'capture in a loop'           => ['{% for i in [0, 1] %}{% set a %}<a{% if i == 0 %} id={{ c }}{% else %} dir{% endif %} title="{{ t }}">{% endset %}{{ a }}{% endfor %}', '<a id="" title="b d=e"><a dir title="b d=e">', '<a id=x title="b d=e"><a dir title="b d=e">'];
+        yield 'in a capture'                => ['{% set a %}<a class={{ c }} title="{{ t }}">{% endset %}{{ a }}', '<a class="" title="b d=e">', '<a class=x title="b d=e">'];
+        yield 'in a macro'                  => ['{% macro m(c, t) %}<a class={{ c }} title="{{ t }}">{% endmacro %}{{ m(c, t) }}', '<a class="" title="b d=e">', '<a class=x title="b d=e">'];
+        yield 'without spaces'              => ['{% spaceless %}<a class={{ c }} title="{{ t }}">{% endspaceless %}', '<a class="" title="b d=e">', '<a class=x title="b d=e">'];
+        yield 'element with a directive'    => ['<a t:if="t" class={{ c }} title="{{ t }}">s</a>', '<a class="" title="b d=e">s</a>', '<a class=x title="b d=e">s</a>'];
+        yield 'at the end of the tag'       => ['<a class={{ c }}>{{ t }}', '<a class=>b d=e', '<a class=x>b d=e'];
+        yield 'before the end, with a slash' => ['<a class={{ c }}/>{{ t }}', '<a class=/>b d=e', '<a class=x/>b d=e'];
+        yield 'before more of the value'    => ['<a class={{ c }}-y title="{{ t }}">', '<a class=-y title="b d=e">', '<a class=x-y title="b d=e">'];
+        yield 'value after a comment'       => ['<a class={# c #} {{ t }}>', '<a class= b&#x20;d&#x3d;e>', '<a class= b&#x20;d&#x3d;e>'];
+        yield 'value after a statement'     => ['<a class={% set a = 1 %} {{ t }}>', '<a class= b&#x20;d&#x3d;e>', '<a class= b&#x20;d&#x3d;e>'];
+        yield 'quoted value'                => ['<a class="{{ c }}" title="{{ t }}">', '<a class="" title="b d=e">', '<a class="x" title="b d=e">'];
+        yield 'text'                        => ['a={{ c }} b="{{ t }}"', 'a= b="b d=e"', 'a=x b="b d=e"'];
+        yield 'quote after it'              => ['<a class={{ c }}"y title="{{ t }}">', '<a class="y title="b&#x20;d&#x3d;e">', '<a class=x"y title="b&#x20;d&#x3d;e">'];
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('valuesWithoutQuotes')]
+    public function anAttributeIsNotTheValueOfTheOneBeforeIt(string $template, string $empty, string $filled): void
+    {
+        foreach (['' => $empty, 'x' => $filled] as $value => $expected) {
+            $data = ['c' => $value, 'd' => '', 't' => 'b d=e', 'u' => 'javascript:f'];
+
+            self::assertSame($expected, $this->render($template, $data));
+            self::assertSame($expected, $this->render($template, $data, format: FormatType::Email));
+            self::assertSame($expected, $this->engine(['main' => $template], options: new EngineOptions(optimize: false))->render('main', $data)->output);
+        }
+    }
+
+    #[Test]
+    #[TestWith(['', '<a class="" title="b d=e">'])]
+    #[TestWith(['{# c #}', '<a class="" title="b d=e">'])]
+    #[TestWith(['{{ d }}', '<a class="" title="b d=e">'])]
+    #[TestWith(['x', '<a class=x title="b d=e">'])]
+    #[TestWith([' id={{ d }}', '<a class="" id="" title="b d=e">'])]
+    public function aPartialMayPrintNothingForAValueWithoutQuotes(string $partial, string $expected): void
+    {
+        $engine = $this->engine(['main' => '<a class={% include "p" %} title="{{ t }}">', 'p' => $partial]);
+
+        self::assertSame($expected, $engine->render('main', ['d' => '', 't' => 'b d=e'])->output);
     }
 
     /** @return iterable<string, array{string}> */

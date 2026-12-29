@@ -72,6 +72,12 @@ final class MarkupPlace
         return $this->alternatives !== [];
     }
 
+    /** The place where the construct stands whose part this is. */
+    public function start(): EscapeContextDetector
+    {
+        return $this->alternatives[array_key_last($this->alternatives) ?? 0]['before'] ?? $this->here;
+    }
+
     public function openAlternatives(): void
     {
         $this->alternatives[] = ['before' => clone $this->here, 'ends' => []];
@@ -80,7 +86,7 @@ final class MarkupPlace
     /** @param array<array-key, bool> $conditions what is known of the conditions when the render writes the part */
     public function enterAlternative(array $conditions): void
     {
-        $this->here = clone $this->alternatives[array_key_last($this->alternatives) ?? 0]['before'];
+        $this->here = clone $this->start();
         $this->here->assume($conditions);
     }
 

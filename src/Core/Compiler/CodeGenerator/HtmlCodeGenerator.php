@@ -31,6 +31,10 @@ use KaririCode\Template\Exception\CompilationException;
  * literal text of a part may or may not have written the start of a URL, the compiled code
  * keeps a flag and checks the scheme of a value only while the flag says so.
  *
+ * A browser takes the next attribute for a value without quotes that is missing. So where an
+ * output, a condition, a loop, a block or a partial may write nothing in its place, the compiled
+ * code compares how much was written, and writes `""` for the value when a space follows.
+ *
  * Preconditions: the body of a loop ends at the place of the markup where it starts; where
  * it does not, the outputs in it and after it are escaped as if it had one round (ADR-005).
  *
@@ -73,7 +77,13 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
     /** The variable of the compiled code that tells whether the URL value being written is still at its start; null while the compiler knows. */
     private ?string $startFlag = null;
 
-    /** @var list<array{HtmlReading, string|null}> those two around each capture being compiled */
+    /** The variable of the compiled code that holds how much was in the buffer when a value without quotes started; null before the first one. */
+    private ?string $written = null;
+
+    /** @var list<string|null> that variable of each buffer around this one */
+    private array $writtenAround = [];
+
+    /** @var list<array{HtmlReading, string|null}> the reading in order and the start flag around each capture being compiled */
     private array $suspended = [];
 
     public function __construct(?ExtensionRegistry $extensions = null)
@@ -88,9 +98,11 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
     protected function beginDocument(): void
     {
         parent::beginDocument();
-        $this->inOrder   = new HtmlReading();
-        $this->startFlag = null;
-        $this->suspended = [];
+        $this->inOrder       = new HtmlReading();
+        $this->startFlag     = null;
+        $this->written       = null;
+        $this->writtenAround = [];
+        $this->suspended     = [];
     }
 
     #[\Override]
@@ -106,6 +118,7 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
         parent::enterCapture();
         $this->suspended[] = [clone $this->inOrder, $this->startFlag];
         $this->startFlag   = null;
+        $this->enterBuffer();
 
         if ($this->place->here->urlStart() === null) {
             $this->place->here->assumeUrlStart(true);
@@ -115,8 +128,37 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
     #[\Override]
     protected function leaveCapture(): void
     {
+        $this->leaveBuffer();
         parent::leaveCapture();
         [$this->inOrder, $this->startFlag] = array_pop($this->suspended) ?? [$this->inOrder, null];
+    }
+
+    #[\Override]
+    protected function enterBuffer(): void
+    {
+        $this->writtenAround[] = $this->written;
+        $this->written         = null;
+        $this->place->here->forgetValueStart();
+    }
+
+    #[\Override]
+    protected function leaveBuffer(): void
+    {
+        $this->completeValue();
+        $this->place->here->forgetValueStart();
+
+        if ($this->written !== null) {
+            $this->line("{$this->written} = null;"); // the buffer of the next round starts empty again
+        }
+
+        $this->written = array_pop($this->writtenAround);
+    }
+
+    #[\Override]
+    protected function allowNothing(): void
+    {
+        $this->place->here->allowNoValue();
+        $this->inOrder->allowNoValue();
     }
 
     #[\Override]
@@ -127,6 +169,7 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
             $this->line("{$this->startFlag} = true;");
         }
 
+        $this->allowNothing();
         parent::openAlternatives();
     }
 
@@ -138,6 +181,16 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
         if ($repeats && $this->startFlag !== null && $this->place->here->urlStart() === true) {
             $this->place->here->assumeUrlStart(null);
         }
+    }
+
+    #[\Override]
+    protected function leaveAlternative(bool $repeats): void
+    {
+        if ($repeats && !$this->place->start()->mayLackValue()) {
+            $this->completeValue(); // the text that starts the next round is compiled already
+        }
+
+        parent::leaveAlternative($repeats);
     }
 
     #[\Override]
@@ -178,9 +231,15 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
     protected function emitText(string $text): void
     {
         $before = $this->place->here->urlStart();
+
+        if (strspn($text, " \t\n\r\f") > 0) {
+            $this->completeValue();
+        }
+
         $this->place->here->process($text);
         $this->inOrder->read($text);
         $this->line('echo ' . var_export($text, true) . ';');
+        $this->noteValueStart();
         $start = $this->place->here->urlStart();
 
         if ($this->startFlag === null || $start === null || ($start === false && $before === false)) {
@@ -210,6 +269,25 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
         $this->line('echo ' . ($escape === EscapeStrategy::None ? ValueText::expression($value) : $this->escaped($value, $line)) . ';');
         $this->place->here->markValueEmitted();
         $this->inOrder->valueEmitted();
+    }
+
+    /** Where a value without quotes starts, the compiled code notes how much was written so far. */
+    private function noteValueStart(): void
+    {
+        if ($this->place->here->noteValueStart()) {
+            $this->written ??= $this->tmp('written');
+            $this->line("{$this->written} = ob_get_length();");
+        }
+    }
+
+    /** Where the value may be missing, the compiled code writes `""` for it: a browser would take the next attribute for the value. */
+    private function completeValue(): void
+    {
+        if ($this->place->here->mayLackValue()) {
+            $this->line("if (ob_get_length() === ({$this->written} ?? null)) { echo '\"\"'; }");
+            $this->place->here->completeValue();
+            $this->inOrder->completeValue('""');
+        }
     }
 
     private function escaped(string $value, int $line): string

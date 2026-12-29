@@ -356,15 +356,126 @@ final class EscapeContextDetectorTest extends TestCase
         self::assertSame(HtmlContext::UrlUnquoted, $detector->currentContext());
     }
 
+    /** @return iterable<string, array{0: string, 1: string, 2: HtmlContext}> the text before an output and the one after it, and the context at the end */
+    public static function aroundAValueWithoutQuotes(): iterable
+    {
+        yield 'space'                    => ['<a class=', ' title="', HtmlContext::AttrUnquoted];
+        yield 'every space of HTML'      => ['<a class=', "\t\n\f\r title=\"", HtmlContext::AttrUnquoted];
+        yield 'vertical tab'             => ['<a class=', "\x0B title=\"", HtmlContext::Attribute];
+        yield 'quote'                    => ['<a class=', '"y title="', HtmlContext::AttrUnquoted];
+        yield 'apostrophe'               => ['<a class=', "'y title='", HtmlContext::AttrUnquoted];
+        yield 'more of the value'        => ['<a class=', '-y title="', HtmlContext::Attribute];
+        yield 'end of the tag'           => ['<a class=', '><a title="', HtmlContext::Attribute];
+        yield 'attribute after the next' => ['<a class=', ' title="y" id="', HtmlContext::Attribute];
+        yield 'quoted value'             => ['<a class="', '" title="', HtmlContext::Attribute];
+    }
+
     #[Test]
-    public function anEmittedUnquotedValueEndsAtTheNextSpace(): void
+    #[DataProvider('aroundAValueWithoutQuotes')]
+    public function aValueWithoutQuotesMayBeMissing(string $before, string $after, HtmlContext $expected): void
     {
         $detector = new EscapeContextDetector();
-        $detector->process('<a href=');
+        $detector->process($before);
         $detector->markValueEmitted();
+        $detector->process($after);
+
+        self::assertSame($expected, $detector->currentContext());
+    }
+
+    #[Test]
+    public function aValueThatTheCompiledCodeCompletesIsNotMissing(): void
+    {
+        $detector = new EscapeContextDetector();
+        $detector->process('<a class=');
+
+        self::assertTrue($detector->noteValueStart());
+        self::assertFalse($detector->mayLackValue());
+
+        $detector->markValueEmitted();
+
+        self::assertTrue($detector->mayLackValue());
+
+        $detector->completeValue();
+
+        self::assertFalse($detector->mayLackValue());
+
         $detector->process(' title="');
 
         self::assertSame(HtmlContext::Attribute, $detector->currentContext());
+        self::assertFalse($detector->noteValueStart());
+    }
+
+    /** @return iterable<string, array{0: list<string>, 1: bool}> what the branches write before `=`, and whether each of them expects a value after it */
+    public static function startsOfAValue(): iterable
+    {
+        yield 'names'             => [['<a class', '<b id'], true];
+        yield 'name and handler'  => [['<a class', '<b onclick'], true];
+        yield 'name and quote'    => [['<a class', '<b title="'], false];
+        yield 'quote and name'    => [['<b title="', '<a class'], false];
+        yield 'name and text'     => [['<a class', 'class'], false];
+        yield 'text only'         => [['class', '<b>id'], false];
+    }
+
+    /** @param non-empty-list<string> $parts */
+    #[Test]
+    #[DataProvider('startsOfAValue')]
+    public function theCompiledCodeSeesAMissingValueWhereEveryBranchExpectsOne(array $parts, bool $expected): void
+    {
+        $detector = self::afterOneOf(new EscapeContextDetector(), $parts) ?? self::fail('Too many places.');
+        $detector->process('=');
+
+        self::assertSame($expected, $detector->noteValueStart());
+
+        $detector->markValueEmitted();
+
+        self::assertSame($expected, $detector->mayLackValue());
+    }
+
+    #[Test]
+    public function whatWasNotedIsOfNoUseAfterMoreTextOrInAnotherBuffer(): void
+    {
+        $detector = new EscapeContextDetector();
+        $detector->process('<a class=');
+        $detector->noteValueStart();
+        $detector->allowNoValue();
+
+        $noText = clone $detector;
+        $noText->process('');
+        $text = clone $detector;
+        $text->process('-');
+        $buffer = clone $detector;
+        $buffer->forgetValueStart();
+
+        self::assertTrue($detector->mayLackValue());
+        self::assertTrue($noText->mayLackValue());
+        self::assertFalse($text->mayLackValue());
+        self::assertFalse($buffer->mayLackValue());
+    }
+
+    #[Test]
+    public function aValueIsCompletedAfterEachBranchThatExpectsOne(): void
+    {
+        $detector = new EscapeContextDetector();
+        $detector->process('<a');
+        $ends = [];
+
+        foreach ([' class=', ' id=', ' hidden'] as $index => $text) {
+            $end = clone $detector;
+            $end->process($text);
+            $end->noteValueStart();
+
+            if ($index === 1) {
+                $end->markValueEmitted();
+            }
+
+            $ends[] = $end;
+        }
+
+        $next = EscapeContextDetector::afterOneOf($ends) ?? self::fail('Too many places.');
+        $next->completeValue();
+        $next->process(' title="');
+
+        self::assertSame(HtmlContext::Attribute, $next->currentContext());
     }
 
     /**
@@ -528,6 +639,7 @@ final class EscapeContextDetectorTest extends TestCase
             '<b a=', '<b a= ', '<b a="', "<b a='", '<b a="x', '<b a=x', '<b c="', '<b type=a ', '<b type="', '<script a="', '<script type=', '<script type="', '<script type="text/', '<script type="§',
             '<b href=', '<b href="', "<b href='", '<b href="x', '<b href="/', '<b href="&', '<b href="&#x2', '<b href="&#x20;', '<b href=/', '<b href="§',
             '<b onclick=', '<b onclick="', "<b onclick='", '<b onclick="\'', '<b onclick="&#39;', '<b onclick="a', '<b onclick="a =', '<b style="', '<b style=', '<b srcdoc="', '<b srcdoc=',
+            '<b a=§', '<b a= §', '<b href=§', '<b type=§', '<b onclick=§', '<b style=§', '<b srcdoc=§', '<script type=§',
             // Elements with a text of their own
             '<style>', '<style></style', '<title>', '<textarea>', '<textarea></title>', '<textarea></textarea>', '<textarea></textarea', '<xmp>', '<plaintext>',
             '<script type="text/plain"', '<script type="text/plain">', '<script type="text/plain"><!--', '<script type=module>', '<script type=a', '<script type=a ',

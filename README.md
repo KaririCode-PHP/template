@@ -345,7 +345,7 @@ With `url = "javascript:alert(1)"` and `t = "\"><script>x</script>"`:
 | Context | Strategy |
 |---|---|
 | Text | `htmlspecialchars`; `SafeString` (from `raw`, `e`, `nl2br`, `markdown`, macros) passes through |
-| Attribute / unquoted attribute | HTML5 attribute escaping / `&#x..;` per code point |
+| Attribute / unquoted attribute | HTML5 attribute escaping / `&#x..;` per code point, and `""` for an empty value before a space |
 | URL at value start | scheme allow-list (`http(s)`, `mailto`, `tel`, `ftp`, `sms`, relative) + escaping |
 | `<script>` | JSON literal with `JSON_HEX_*` |
 | `on*=` | JSON literal, then attribute escaping |
