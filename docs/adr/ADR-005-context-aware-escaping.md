@@ -5,7 +5,7 @@
 **Revised:** 2026-09-29 (Deep Review R2 — URL rules, SafeString, UTF-8, tokenizer states)  
 **Amended:** 2026-12-07 (event handlers, JavaScript literals, srcdoc, URL start, markup compiled elsewhere)  
 **Amended:** 2026-12-28 (a value that starts with `:`; three limits of the URL check; comments, scripts and cut marks read by the HTML standard; values without a JSON form; arrays; every way through the conditions; values without quotes that print nothing; names that an output writes)  
-**Amended:** 2026-12-29 (conditions that a loop changes; where a later round of a loop starts a URL)  
+**Amended:** 2026-12-29 (what a `{% set %}` block leaves open; conditions that a loop changes; where a later round of a loop starts a URL)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Component:** KaririCode\Template V4.0
 
@@ -113,14 +113,18 @@ Rules:
   an open quote does, the outputs after the block get an escaping that is safe with the content
   written there and without it. Of two that are safe, they take the one without it. Where none is
   safe, compilation fails with `TM_7070`, and an include, a component or a slot fails with
-  `TM_7071`. A later block takes the place of an earlier one.
+  `TM_7071`. A place where the markup may be anyway, under the same conditions, adds nothing.
+  A later block is read with the content of an earlier one before it and without it; that an
+  output writes only the earlier one after both is not followed.
 - **A value without quotes is never left empty before a space.** After `class=` a browser skips
   the space and takes what follows for the value: the next attribute, whose words then count as
   attributes. An output, a condition, a loop, a block or a partial may write nothing there. So
   the compiled code notes how much was written where such a value starts, and writes `""` when
-  nothing was added before the space. Where only some branches expect a value, it cannot tell;
-  an output after that gets an escaping that is safe with the value and without it. What the
-  author wrote, as in `class= title="x"`, stays as it is.
+  nothing was added before the space, or before the end of a loop's body, of a block or of a
+  `{% spaceless %}`. Where only some branches expect a value, or a `{% set %}` block may have
+  left the markup open, it cannot tell. There, and right after such an end, an output gets an
+  escaping that is safe with the value and without it. What the author wrote, as in
+  `class= title="x"`, stays as it is.
 - **An attribute value is decoded before it is read again.** The HTML parser decodes
   `on*` values before the script engine runs them and `srcdoc` values before they are
   parsed as a document, so a JavaScript literal or escaped text alone would come back
@@ -179,6 +183,10 @@ Rules:
 - The body of a loop is read once, from the place where the loop starts. When it ends at
   another place, the outputs in it and after it are escaped as if the loop had one round at
   most. Close in the body of a loop what it opens.
+- A `{% set %}` block is read where it stands, and an output in it is escaped for that place,
+  also when the block is written elsewhere. Where one block opens a tag, a quote or a script
+  and another one closes it, the outputs between the two are escaped for the place where the
+  blocks stand. Open and close the markup in one block.
 - Where a condition chooses between a URL attribute and another one, as in
   `<img {% if lazy %}data-src{% else %}src{% endif %}="{{ url }}">`, both values get the
   scheme check, so a `data:` image is left out of `data-src` too.

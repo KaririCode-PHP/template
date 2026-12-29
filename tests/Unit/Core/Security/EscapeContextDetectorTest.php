@@ -280,6 +280,7 @@ final class EscapeContextDetectorTest extends TestCase
         yield 'name of an element'          => ['<', ' a href="', HtmlContext::Url];
         yield 'name of an attribute'        => ['<p ', '="', HtmlContext::Attribute];
         yield 'the same without quotes'     => ['<p ', ' = ', HtmlContext::AttrUnquoted];
+        yield 'name after another attribute' => ['<a href="/" ', '="', HtmlContext::Attribute];
         yield 'start of such a name'        => ['<p ', 'href="', HtmlContext::Url];
         yield 'space before it'             => ['a < ', 'p title="', HtmlContext::Text];
         yield 'less-than sign in a title'   => ['<title>a <', 'p title="', HtmlContext::Text];
@@ -425,6 +426,7 @@ final class EscapeContextDetectorTest extends TestCase
         $detector->completeValue();
 
         self::assertFalse($detector->mayLackValue());
+        self::assertSame(HtmlContext::AttrUnquoted, $detector->currentContext());
 
         $detector->process(' title="');
 
@@ -641,6 +643,61 @@ final class EscapeContextDetectorTest extends TestCase
         $other->assume(["\$a['y']" => false]);
 
         self::assertSame(HtmlContext::Style, EscapeContextDetector::afterOneOf([$detector, $other])?->commonContext());
+    }
+
+    #[Test]
+    public function whatACaptureLeavesOpenMayBeOpenAfterIt(): void
+    {
+        $detector = new EscapeContextDetector();
+        $script   = clone $detector;
+        $script->process('<script>');
+
+        self::assertTrue($detector->mayGoOnFrom($script));
+        self::assertSame(HtmlContext::Script, $detector->commonContext());
+
+        $style = new EscapeContextDetector();
+        $style->process('<style>');
+
+        self::assertTrue($detector->mayGoOnFrom($style));
+        self::assertSame(HtmlContext::Style, $detector->commonContext());
+
+        $detector->process('</style>');
+
+        self::assertSame(HtmlContext::Text, $detector->commonContext());
+    }
+
+    #[Test]
+    public function theEndOfACaptureIsKnownOnlyUnderConditionsThatLedToThatPlace(): void
+    {
+        $before = self::afterOneOf(new EscapeContextDetector(), ['<script>', '<p>']) ?? self::fail('Too many places.');
+        $script = new EscapeContextDetector();
+        $script->process('<script>');
+
+        $known = clone $script;
+        $known->assume(['c0' => true, 'c1' => true]);
+        $same = clone $before;
+        $same->mayGoOnFrom($known);
+        $same->assume(['c1' => true, 'c0' => false]);
+
+        self::assertSame(HtmlContext::Text, $same->commonContext());
+
+        $script->assume(['c0' => false, 'c1' => true]);
+        $other = clone $before;
+        $other->mayGoOnFrom($script);
+        $other->assume(['c1' => true, 'c0' => false]);
+
+        self::assertNull($other->commonContext());
+    }
+
+    #[Test]
+    public function theEndsOfACaptureCountAmongThePlaces(): void
+    {
+        $names = array_map(static fn(int $number): string => "<a{$number}", range(1, 64));
+        $most  = self::afterOneOf(new EscapeContextDetector(), array_slice($names, 1)) ?? self::fail('Too many places.');
+        $more  = self::afterOneOf(new EscapeContextDetector(), $names) ?? self::fail('Too many places.');
+
+        self::assertTrue((new EscapeContextDetector())->mayGoOnFrom($most));
+        self::assertFalse((new EscapeContextDetector())->mayGoOnFrom($more));
     }
 
     #[Test]
@@ -877,5 +934,13 @@ final class EscapeContextDetectorTest extends TestCase
         $detector->process('<p title="');
 
         self::assertSame(HtmlContext::Attribute, $detector->currentContext());
+
+        $detector->assume(['c0' => true]);
+        $detector->assume(['c0' => false]);
+        $detector->reset();
+        $script = new EscapeContextDetector();
+        $script->process('<script>');
+
+        self::assertNull(EscapeContextDetector::afterOneOf([$detector, $script])?->commonContext());
     }
 }

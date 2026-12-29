@@ -62,9 +62,9 @@ All notable changes to this package are documented here. Format based on
   more character references. Where none is safe, as inside a script on one way and in text on the other, and
   where conditions leave more than 64 places, the template fails to compile (7070). A condition that opens
   something and the same condition that closes it later count as one, so such pages keep their output. A
-  `{% set %}` block that closes the script, the quote or the tag around it is read like a condition: an output,
-  an include, a component or a slot after it can fail to compile (7070, 7071). Open and close the markup in one
-  block.
+  `{% set %}` block that leaves a script, a quote or a tag open, or closes the one around it, is read like a
+  condition: an output, an include, a component or a slot after it can fail to compile (7070, 7071). Open and
+  close the markup in one block.
 - **A value without quotes that prints nothing is written as `""`.** Where `class={{ c }}` printed nothing, a
   browser took the next attribute for the value, and the words in it for attributes. **Update soon if a template
   leaves out the quotes of a value that can be empty and another attribute follows.** The same holds for a

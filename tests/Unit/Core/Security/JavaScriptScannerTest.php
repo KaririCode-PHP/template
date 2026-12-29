@@ -242,4 +242,41 @@ final class JavaScriptScannerTest extends TestCase
 
         self::assertSame($other === null, $one->enclosure() === $two->enclosure());
     }
+
+    /** Two sources at the same place put an output inside the same thing, whatever part follows them and a `/` after it. */
+    #[Test]
+    public function sourcesAtTheSamePlaceGoOnAlike(): void
+    {
+        $parts   = ['', ' ', 'in', 'x', 'return', '1', '.', '+', '-', ')', '/', '"', "\n"];
+        $sources = $parts;
+
+        foreach (['second part', 'third part'] as $_) {
+            $sources = array_unique(array_merge(...array_map(
+                static fn(string $source): array => array_map(static fn(string $part): string => $source . $part, $parts),
+                $sources,
+            )));
+        }
+
+        $places = [];
+
+        foreach ($sources as $source) {
+            $scanner = new JavaScriptScanner();
+            $scanner->feed($source);
+            $places[serialize($scanner->place())][$source] = array_map(static fn(string $part): ?string => self::after($scanner, $part . '/"/ + "'), $parts);
+        }
+
+        self::assertGreaterThan(40, count($places));
+
+        foreach ($places as $alike) {
+            self::assertCount(1, array_unique($alike, SORT_REGULAR), implode(' | ', array_keys($alike)));
+        }
+    }
+
+    private static function after(JavaScriptScanner $scanner, string $source): ?string
+    {
+        $next = clone $scanner;
+        $next->feed($source);
+
+        return $next->enclosure();
+    }
 }

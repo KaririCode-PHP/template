@@ -228,6 +228,8 @@ final class DirectiveTest extends TestCase
     public function theRefusedDirectiveIsNamed(): void
     {
         self::assertSame('t:fi', $this->refusal('<p t:fi="no">s</p>')?->subject);
+        self::assertSame('t:fi', $this->refusal('<p t{# c #}:fi="no">s</p>')?->subject);
+        self::assertSame('t:fi', $this->refusal('<{# c #}p t:fi="no">s</p>')?->subject);
         self::assertSame('T:IF', $this->refusal('<p t:if="no" T:IF="yes">s</p>')?->subject);
         self::assertSame('t:if', $this->refusal('<x-a t:if="no"/>')?->subject);
         self::assertSame('t:foreach', $this->refusal('<p t:foreach>s</p>')?->subject);

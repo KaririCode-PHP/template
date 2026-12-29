@@ -146,6 +146,13 @@ final class HtmlReading
         }
     }
 
+    /** Where a value without quotes may be missing, something was written for it. */
+    public function goOnInValue(): void
+    {
+        $this->markup->goOnInValue();
+        $this->isStartNoted = false;
+    }
+
     /** Whether $text ends the comment that is open here, but only if the output before it wrote the dashes. */
     public function mayEndComment(string $text): bool
     {

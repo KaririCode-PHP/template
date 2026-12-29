@@ -53,6 +53,12 @@ final class TemplateCompilerTest extends TestCase
         yield 'import in a block' => [['main' => '{% block b %}{% import "lib" as l %}{% endblock %}{{ l.m() }}', 'lib' => '{% macro m() %}M{% endmacro %}'], ['lib'], ['lib'], ['macro', 'block', 'import']];
         yield 'library that imports' => [['main' => '{% if a %}{% from "lib" import m %}{% endif %}', 'lib' => '{% import "sub" as s %}{% macro m() %}M{% endmacro %}', 'sub' => ''], ['lib', 'sub'], ['lib', 'sub'], ['macro', 'if', 'import']];
         yield 'repeated tag'    => [['main' => '{% if a %}1{% endif %}{% if b %}2{% endif %}'], [], [], ['if']];
+        yield 'other tags'      => [
+            ['main' => '{% set a %}{% spaceless %}{% block b %}{% endblock %}{% endspaceless %}{% endset %}<x-c></x-c>{% slot s %}{% endslot %}<p t:foreach="l as i" t:if="a" t:class="{b: a}"></p>{% macro m() %}{% endmacro %}'],
+            [],
+            [],
+            ['macro', 'set', 'spaceless', 'block', 'component', 'slot', 't:foreach', 't:if', 't:class'],
+        ];
         yield 'inlined partial' => [['main' => '{% include "p" %}{% include "p" %}', 'p' => 'P'], ['p'], ['p'], ['include']];
         yield 'missing partial' => [['main' => 'a{% include "nope" %}'], ['nope'], [], ['include']];
         yield 'layout partial'  => [['main' => '{% include "p" %}', 'p' => '{% extends "base" %}', 'base' => 'B'], ['p'], [], ['include']];

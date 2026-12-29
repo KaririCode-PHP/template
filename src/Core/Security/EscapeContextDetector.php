@@ -232,10 +232,16 @@ final class EscapeContextDetector
         return array_any($this->ways, static fn(HtmlReading $way): bool => $way->markup->endsAtSpace());
     }
 
-    /** The compiled code writes `""` here if the value is missing. */
+    /** The compiled code writes `""` here if the value is missing. If it is not, what follows without a space belongs to it. */
     public function completeValue(): void
     {
         foreach ($this->ways as $way) {
+            if ($way->isStartNoted && $way->markup->isValueOptional()) {
+                $with = clone $way;
+                $with->goOnInValue();
+                $this->ways[] = $with;
+            }
+
             if ($way->isStartNoted) {
                 $way->completeValue('""');
             }
@@ -318,7 +324,7 @@ final class EscapeContextDetector
     /**
      * After a capture, whose content ends at $end. The content is not written here, but an output such as `{!! … !!}`
      * may write it next: what it leaves open, such as a script or a quote, may be open from here on. So the detector
-     * goes on from both places.
+     * goes on from both places. An end counts as known only where a way is there under the same conditions, or fewer.
      *
      * @return bool false when that makes more places than a page has a reason for
      */
@@ -326,13 +332,20 @@ final class EscapeContextDetector
     {
         $here = clone $this;
         $here->forgetValueStart();
-        $places = array_map(static fn(HtmlReading $way): string => $way->isCaptured ? '' : $way->place(), $here->ways);
-        $ways   = array_filter($this->ways, static fn(HtmlReading $way): bool => !$way->isCaptured);
-        $others = array_filter($end->ways, static fn(HtmlReading $way): bool => !in_array($way->place(), $places, true));
+        $known = [];
+        $ways  = array_filter($this->ways, static fn(HtmlReading $way): bool => !$way->isCaptured);
 
-        foreach ($others as $way) {
-            $way->isCaptured = true;
-            $ways[]          = $way;
+        foreach ($here->ways as $way) {
+            if (!$way->isCaptured) {
+                $known[$way->place()][] = $way->conditions;
+            }
+        }
+
+        foreach ($end->ways as $way) {
+            if (!array_any($known[$way->place()] ?? [], static fn(array $conditions): bool => array_diff_assoc($conditions, $way->conditions) === [])) {
+                $way->isCaptured = true;
+                $ways[]          = $way;
+            }
         }
 
         $this->ways = $ways === [] ? $this->ways : self::distinct(array_values($ways));
@@ -447,6 +460,7 @@ final class EscapeContextDetector
             if ($way->markup->isTagOfOutput()) {
                 $text             = new HtmlReading($this->isXml);
                 $text->conditions = $way->conditions;
+                $text->isCaptured = $way->isCaptured;
                 $this->ways[]     = $text;
             }
         }

@@ -383,6 +383,9 @@ final class EscapingTest extends EngineTestCase
         yield 'value without quotes'       => ['{% set s %}<p title={% endset %}{!! s !!}{{ v }}>', $more, '<p title=a&#x20;onmouseover&#x3d;alert&#x28;1&#x29;>'];
         yield 'text after a second capture' => ['{% set s %}<script>{% endset %}{% set e %}</script>{% endset %}{!! s !!}f(1);{!! e !!}{{ v }}', ')', '<script>f(1);</script>)'];
         yield 'script that is written later' => ['{% set e %}</script>{% endset %}<script>{% set s %}</script>{% endset %}f({{ v }});{!! s !!}', ')', '<script>f(")");</script>'];
+        yield 'script after a later capture' => ['<script>{% set s %}</script><{{ v }}{% endset %}f(1 < 2, "<b title=\'", {% set e %}/*\'>*/{% endset %}{{ v }});</script>', ')', '<script>f(1 < 2, "<b title=\'", ")");</script>'];
+        yield 'script, opened where no condition did it'  => ['{% if x %}<script>{% endif %}{% set s %}{% if not x %}<script>{% endif %}{% endset %}{% if not x %}{!! s !!}f({{ v }});{% endif %}', ')', '<script>f(")");'];
+        yield 'script, closed where a condition opened it' => ['{% if x %}<script>{% endif %}{% set s %}{% if x %}</script>{% else %}<script>{% endif %}{% endset %}{% if not x %}{!! s !!}f({{ v }});{% endif %}', ')', '<script>f(")");'];
         yield 'next URL, after one that a branch opened'  => ['{% set s %}{% if v %}<a href="{% else %}<a href={% endif %}{% endset %}{!! s !!}/x"><a href={{ v }}>', $url, '<a href="/x"><a href=>'];
         yield 'URL in the text of a branch'               => ['{% set s %}{% if v %}<a href="{% else %}<a href={% endif %}{% endset %}{!! s !!}/x <a href={{ v }}>', $url, '<a href="/x <a href=>'];
         yield 'next URL, after the text of a branch'      => ['<a href="{% if v %}/x{% endif %}{% set s %}"></a><a href="{% endset %}{!! s !!}{{ v }}">', $url, '<a href="/x"></a><a href="">'];
@@ -661,6 +664,10 @@ final class EscapingTest extends EngineTestCase
         yield 'loop of values'              => ['<a class={% for i in [c, c] %}{{ i }}{% endfor %} title="{{ t }}">', '<a class="" title="b d=e">', '<a class=xx title="b d=e">'];
         yield 'loop of words'               => ['<a class={% for i in [c, c] %}{{ i }} {% endfor %}title="{{ t }}">', '<a class=""  title="b&#x20;d&#x3d;e">', '<a class=x x title="b&#x20;d&#x3d;e">'];
         yield 'loop of attributes'          => ['<a{% for i in ["", c] %} title="{{ t }}" id{{ loop.index }}={{ i }}{% endfor %} lang="{{ t }}">', '<a title="b d=e" id1="" title="b d=e" id2="" lang="b d=e">', '<a title="b d=e" id1="" title="b d=e" id2=x lang="b d=e">'];
+        yield 'output after such a loop'    => ['<a{% for i in [c] %} class={{ i }}{% endfor %}{{ t }}>', '<a class=""b&#x20;d&#x3d;e>', '<a class=xb&#x20;d&#x3d;e>'];
+        yield 'output after a word after it' => ['<a{% for i in [c] %} class={{ i }}{% endfor %}/y{{ t }}>', '<a class=""/yb&#x20;d&#x3d;e>', '<a class=x/yb&#x20;d&#x3d;e>'];
+        yield 'URL after such a loop'       => ['<a{% for i in [c] %} href={{ i }}{% endfor %}{{ u }}>', '<a href="">', '<a href=x>'];
+        yield 'script type in such a loop'  => ['<script{% for i in [c] %} type={{ i }}{% endfor %}>f({{ t }})</script>', '<script type="">f("b d=e")</script>', '<script type=x>f("b d=e")</script>'];
         yield 'value in one branch'         => ['<a{% if c %} id={{ d }}{% endif %} title="{{ t }}">', '<a title="b d=e">', '<a id="" title="b d=e">'];
         yield 'text in one branch'          => ['{% if c %}<a id={% else %}<a class={{ d }}{% endif %} title="{{ t }}">', '<a class="" title="b d=e">', '<a id="" title="b d=e">'];
         yield 'filter for a value only'     => ['<a class={{ n?|upper }} title="{{ t }}">', '<a class="" title="b d=e">', '<a class="" title="b d=e">'];
@@ -672,10 +679,12 @@ final class EscapingTest extends EngineTestCase
         yield 'capture after it'            => ['<a class={{ c }}{% set a %}<b id={{ d }} x>{% endset %} title="{{ t }}">', '<a class="" title="b d=e">', '<a class=x title="b d=e">'];
         yield 'capture in a loop'           => ['{% for i in [0, 1] %}{% set a %}<a{% if i == 0 %} id={{ c }}{% else %} dir{% endif %} title="{{ t }}">{% endset %}{{ a }}{% endfor %}', '<a id="" title="b d=e"><a dir title="b d=e">', '<a id=x title="b d=e"><a dir title="b d=e">'];
         yield 'in a capture'                => ['{% set a %}<a class={{ c }} title="{{ t }}">{% endset %}{{ a }}', '<a class="" title="b d=e">', '<a class=x title="b d=e">'];
+        yield 'output after a capture'      => ['{% set a %}<a class={{ c }}{% endset %}{!! a !!}{{ t }}>', '<a class=""b&#x20;d&#x3d;e>', '<a class=xb&#x20;d&#x3d;e>'];
         yield 'in a macro'                  => ['{% macro m(c, t) %}<a class={{ c }} title="{{ t }}">{% endmacro %}{{ m(c, t) }}', '<a class="" title="b d=e">', '<a class=x title="b d=e">'];
         yield 'end of a macro'              => ['{% macro m(c) %}<a class={{ c }}{% endmacro %}{{ m(c) }} title="{{ t }}">', '<a class="" title="b d=e">', '<a class=x title="b d=e">'];
         yield 'without spaces'              => ['{% spaceless %}<a class={{ c }} title="{{ t }}">{% endspaceless %}', '<a class="" title="b d=e">', '<a class=x title="b d=e">'];
         yield 'end of a spaceless block'    => ['{% spaceless %}<a class={{ c }}{% endspaceless %} title="{{ t }}">', '<a class="" title="b d=e">', '<a class=x title="b d=e">'];
+        yield 'output after such a block'   => ['{% spaceless %}<a class={{ c }}{% endspaceless %}{{ t }}>', '<a class=""b&#x20;d&#x3d;e>', '<a class=xb&#x20;d&#x3d;e>'];
         yield 'value of a spaceless block'  => ['<a class={% spaceless %}{{ c }}{% if c %} id="{{ t }}"{% endif %}{% endspaceless %}>', '<a class=>', '<a class=x id="b&#x20;d&#x3d;e">'];
         yield 'value after such a block'    => ['{% spaceless %}<a class={% endspaceless %}{{ t }} id="{{ t }}">', '<a class=b&#x20;d&#x3d;e id="b&#x20;d&#x3d;e">', '<a class=b&#x20;d&#x3d;e id="b&#x20;d&#x3d;e">'];
         yield 'attribute in such a block'   => ['<a class={{ c }}{% spaceless %} title="{{ t }}"{% endspaceless %}>', '<a class= title="b&#x20;d&#x3d;e">', '<a class=x title="b&#x20;d&#x3d;e">'];

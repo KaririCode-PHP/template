@@ -215,6 +215,12 @@ final class HtmlTokenizer
         $this->state = 'beforeValue';
     }
 
+    /** Something was written where the value may have been missing: what follows without a space belongs to it. */
+    public function goOnInValue(): void
+    {
+        $this->state = 'unquoted';
+    }
+
     /** Whether an output is the last that was written in an open comment. It may have written the dashes before a `>`. */
     public function isAfterCommentValue(): bool
     {
