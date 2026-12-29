@@ -102,4 +102,33 @@ final class IteratorsTest extends EngineTestCase
 
         self::assertSame('5', $this->render('{{ numbers|first }}', ['numbers' => $numbers]));
     }
+
+    /** @return iterable<string, array{0: iterable<array-key, string>}> */
+    public static function collectionsThatStartWithTea(): iterable
+    {
+        $items = ['x' => 'tea', 'y' => 'milk'];
+        $used  = new \ArrayIterator($items);
+        $used->next();
+
+        yield 'array'                          => [$items];
+        yield 'collection'                     => [new \ArrayObject($items)];
+        yield 'collection around a collection' => [new class (new \ArrayObject($items)) implements \IteratorAggregate {
+            /** @param \ArrayObject<string, string> $items */
+            public function __construct(private readonly \ArrayObject $items) {}
+
+            public function getIterator(): \Traversable
+            {
+                return $this->items;
+            }
+        }];
+        yield 'iterator that is past its first item' => [$used];
+    }
+
+    /** @param iterable<array-key, string> $items */
+    #[Test]
+    #[DataProvider('collectionsThatStartWithTea')]
+    public function theFirstItemOfACollectionIsTheOneThatALoopStartsWith(iterable $items): void
+    {
+        self::assertSame('tea', $this->render('{{ items|first }}', ['items' => $items]));
+    }
 }

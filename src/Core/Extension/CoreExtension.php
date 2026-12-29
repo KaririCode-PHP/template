@@ -280,12 +280,19 @@ final class CoreExtension implements Extension
     /** The first item, or null. A generator is read no further, so a loop after it still gets every item. */
     private static function first(mixed $value): mixed
     {
-        /** @var mixed $item Psalm reports MixedAssignment for any mixed value, even one returned next (E-077) */
-        foreach (is_iterable($value) ? $value : self::arr($value) as $item) {
-            return $item;
+        while ($value instanceof \IteratorAggregate) {
+            $value = $value->getIterator();
         }
 
-        return null;
+        if (!$value instanceof \Iterator) {
+            $items = self::arr($value);
+
+            return $items === [] ? null : $items[array_key_first($items)];
+        }
+
+        $value->rewind();
+
+        return $value->valid() ? $value->current() : null;
     }
 
     /** @return array<array-key, mixed> */
