@@ -425,6 +425,16 @@ final class SyntaxException extends CompilationException
         return $exception;
     }
 
+    /** The same failure, named by the template it occurred in, with the kind of token found. */
+    #[\Override]
+    public function withTemplate(string $template): static
+    {
+        $named        = parent::withTemplate($template);
+        $named->found = $this->found;
+
+        return $named;
+    }
+
     /**
      * How a message names a token kind: the end of the expression, or the kind
      * of the token, never its text (E-047).

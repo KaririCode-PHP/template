@@ -8,7 +8,9 @@ use KaririCode\Contract\Processor\Processor;
 use KaririCode\Template\Core\AST\Node\TemplateNode;
 use KaririCode\Template\Core\AST\Visitor\AbstractAstTransformer;
 use KaririCode\Template\Core\EngineOptions;
+use KaririCode\Template\Core\Lexer\TokenType;
 use KaririCode\Template\Exception\CompilationException;
+use KaririCode\Template\Exception\SyntaxException;
 use KaririCode\Template\Exception\TmCode;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -92,6 +94,15 @@ final class ErrorPlaceTest extends EngineTestCase
 
         self::assertSame('layout:3:0', $error->position?->toString());
         self::assertSame('[TM_7014] Invalid expression (an expression is required) at line 3 in "layout" in "page"', $error->getMessage());
+    }
+
+    #[Test]
+    public function aSyntaxErrorTellsTheCallerWhichTokenWasFound(): void
+    {
+        $error = $this->refusal(['page' => '{{ (a }}']);
+
+        self::assertInstanceOf(SyntaxException::class, $error);
+        self::assertSame(TokenType::End, $error->found);
     }
 
     #[Test]

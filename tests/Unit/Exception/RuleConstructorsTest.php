@@ -134,6 +134,15 @@ final class RuleConstructorsTest extends TestCase
     }
 
     #[Test]
+    public function theKindOfTokenFoundStaysWhenTheTemplateIsNamed(): void
+    {
+        $exception = SyntaxException::closingParenthesisMissing(expression: '(a', line: 1, found: TokenType::End);
+
+        self::assertSame(TokenType::End, $exception->withTemplate('page')->found);
+        self::assertSame(TokenType::End, $exception->withTemplate('part')->withTemplate('page')->found);
+    }
+
+    #[Test]
     public function aComponentPropFailureCarriesThePropAndTheTypes(): void
     {
         $missing = ComponentException::requiredPropMissing(name: 'card', prop: 'title');

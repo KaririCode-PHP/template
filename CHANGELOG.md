@@ -111,6 +111,8 @@ All notable changes to this package are documented here. Format based on
 - An error in a parent, a partial or a macro library names that template and its line, in the message and in
   `$position`. Most such errors named the rendered template with the line of the other one. The nodes that
   the compiler merges have a new optional property for it, `$origin`.
+- `SyntaxException::$found` tells the caller of `render()` or `compile()` which kind of token was found. It
+  was always `null` there: only the previous exception had it.
 
 ### Added
 
