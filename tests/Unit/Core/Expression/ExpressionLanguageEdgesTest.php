@@ -128,6 +128,10 @@ final class ExpressionLanguageEdgesTest extends TestCase
         yield 'defined, a member'      => ['user.name is defined', true, ['user' => ['name' => 'n']]];
         yield 'not defined'            => ['x is not defined', true];
         yield 'defined, a literal'     => ['"x" is defined', true];
+        yield 'octal number'           => ['010 + 1', 9];
+        yield 'zeros before a decimal' => ['008.5', 8.5];
+        yield 'key with a zero first'  => ['{08: 1}', ['08' => 1]];
+        yield 'member with a zero first' => ['codes.08', 'a', ['codes' => ['08' => 'a']]];
     }
 
     /** @return iterable<string, array{0: string, 1: string}> source of a string literal, its value */
@@ -279,6 +283,8 @@ final class ExpressionLanguageEdgesTest extends TestCase
         yield 'same, another word'     => ['a is same like(b)', 'unknown test'];
         yield 'assignment'             => ['a = 1', 'unexpected operator token'];
         yield 'arrow'                  => ['a => 1', 'unexpected operator token'];
+        yield 'octal number with an 8' => ['1 + 08', 'a number that starts with 0 is octal and has no digit 8 or 9'];
+        yield 'octal number with a 9'  => ['[0129]', 'a number that starts with 0 is octal and has no digit 8 or 9'];
     }
 
     #[Test]

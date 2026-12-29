@@ -322,6 +322,14 @@ final class SyntaxException extends CompilationException
         return $exception;
     }
 
+    public static function numberNotOctal(string $expression, int $line): self
+    {
+        $exception = new self(code: TmCode::InvalidExpression, message: self::at(message: 'Invalid expression (a number that starts with 0 is octal and has no digit 8 or 9)', line: $line), subject: $expression);
+        $exception->position = self::position($line);
+
+        return $exception;
+    }
+
     public static function parenthesesUnbalanced(string $expression, int $line): self
     {
         $exception = new self(code: TmCode::InvalidExpression, message: self::at(message: 'Invalid expression (unbalanced parentheses)', line: $line), subject: $expression);

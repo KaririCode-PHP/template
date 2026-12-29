@@ -93,8 +93,9 @@ refused (7011, 7012), never printed; `verbatim` prints it (ADR-014).
 | unary | `not`/`!` (50), `-`/`+` (500) |
 | postfix | `.name`, `.method()`, `[expr]`, `\|filter(args)` |
 
-Literals: numbers, strings (`'` or `"`, with `\n \t \r \\ \" \'`), `true`, `false`, `null`/`none`,
-lists `[a, b]`, hashes `{k: v, "k": v, (expr): v, k}`. `$name` is an alias of `name`.
+Literals: numbers as in PHP, so `010` is octal and `08` a syntax error, strings (`'` or `"`, with
+`\n \t \r \\ \" \'`), `true`, `false`, `null`/`none`, lists `[a, b]`, hashes `{k: v, "k": v, (expr): v, k}`.
+`$name` is an alias of `name`.
 Tests: `defined`, `null`, `none`, `empty`, `even`, `odd`, `iterable`, `string`, `number`,
 `divisible by(n)`, `same as(x)`. Any other character is a syntax error (`TM_7014`).
 

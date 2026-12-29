@@ -324,7 +324,7 @@ final class ExpressionCompiler
             case TokenType::Number:
                 ++$this->pos;
 
-                return $token->value;
+                return $this->number($token->value);
 
             case TokenType::String:
                 ++$this->pos;
@@ -352,6 +352,16 @@ final class ExpressionCompiler
             default:
                 throw SyntaxException::tokenUnexpected(expression: $this->source, line: $this->line, found: $this->current()->type);
         }
+    }
+
+    /** The literal as PHP reads it. After a leading 0 that is octal, and PHP cannot parse a file that has `08` in it. */
+    private function number(string $literal): string
+    {
+        if ($literal[0] === '0' && ctype_digit($literal) && strpbrk($literal, '89') !== false) {
+            throw SyntaxException::numberNotOctal(expression: $this->source, line: $this->line);
+        }
+
+        return $literal;
     }
 
     private function parseName(): string

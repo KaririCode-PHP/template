@@ -87,6 +87,8 @@ All notable changes to this package are documented here. Format based on
   `CompileCommand` over a `ChainLoader` with such a template, and a method with such a name in the
   sandbox, which now refuses it (7034). `TemplateContext::of()` with a schema, `with()` and `merge()` keep
   a variable whose name is a number under its name; they gave it another number.
+- A number such as `08` or `0129` fails to compile (7014). It failed at the first render (7020), and
+  `CompileCommand` did not report it. A number that starts with 0 is octal, as in PHP: `010` prints `8`.
 
 ### Added
 
