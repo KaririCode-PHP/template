@@ -4,7 +4,7 @@
 **Date:** 2026-03-07  
 **Revised:** 2026-09-29 (Deep Review R2 — URL rules, SafeString, UTF-8, tokenizer states)  
 **Amended:** 2026-12-07 (event handlers, JavaScript literals, srcdoc, URL start, markup compiled elsewhere)  
-**Amended:** 2026-12-28 (a value that starts with `:`; three limits of the URL check)  
+**Amended:** 2026-12-28 (a value that starts with `:`; three limits of the URL check; comments, scripts and cut marks read by the HTML standard)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Component:** KaririCode\Template V4.0
 
@@ -31,7 +31,7 @@ reduced WHATWG tokenizer; each `{{ }}` is wrapped with the escaper for its posit
 ```
 text ─"<name"─► tag ─name─► attr-name ─"="─► before-value ─"/'─► value ─quote─► tag
   ▲                  └──">"── (script|style? raw-text : text)       └─other─► unquoted
-  └──────────── "-->" ◄─ comment ◄─ "<!--"
+  └──────────── "-->", "--!>" ◄─ comment ◄─ "<!--"
 ```
 
 | Context | Escaping |
@@ -48,6 +48,20 @@ text ─"<name"─► tag ─name─► attr-name ─"="─► before-value ─"
 `EscaperService::escapeForContext()` applies the same rules at run time.
 
 Rules:
+- **The markup is read as the HTML standard reads it**, because the browser does so too.
+  `HtmlTokenizer` follows its states where they decide the place of an output. `<!-->` and
+  `<!--->` are whole comments, and `--!>` ends one. `<!`, `<?` and an end tag without a name
+  start a comment up to the next `>`. In a script, `<!--` hides one level of `<script>` and
+  `</script>` up to `-->`. A vertical tab is no whitespace. The text of `<textarea>`,
+  `<title>`, `<iframe>`, `<noscript>` and the like ends at the end tag, whatever comment or
+  quote is open before it; until there an output is escaped as in markup, so a script in a
+  code sample still gets JavaScript literals. `EscapeContextDetectorTest` checks its table
+  against the HTML parser of PHP.
+- **A mark may be cut in two.** Template comments, conditions and other statements print
+  nothing themselves, so `<{# c #}p` is a tag. The end of a text that may start a mark
+  (`<`, `</scr`, `--`, `&#3`, `*`) is read again together with the next text. An output
+  between the two ends the mark: what stands before it stays text. In an HTML comment the
+  dashes before `>` may come from the output, so there the comment counts as ended.
 - **URL checks apply at the start of the value**, where a scheme can be injected; later
   segments (`/users/{{ id }}`) are plain attribute text (Latte's rule). Literal text the
   URL parser strips (spaces and C0 controls, written plainly or as references) does not
@@ -108,8 +122,9 @@ Rules:
 - The branches of a condition, and the body and the `else` of a loop, should end at the
   same place of the markup. Where they do not, what follows is escaped for one of the
   places: an event handler or a URL before a plain attribute, as in
-  `<img {% if lazy %}data-src{% else %}src{% endif %}="{{ url }}">`, and otherwise the
-  last branch that moved on. Keep each branch's markup balanced.
+  `<img {% if lazy %}data-src{% else %}src{% endif %}="{{ url }}">`, a script that runs
+  before a data block, and otherwise the last branch that moved on. Keep each branch's
+  markup balanced.
 - Literal text can complete a scheme that an output wrote: in
   `href="{{ scheme }}:{{ rest }}"` no value holds the colon, so `javascript` passes.
   Refusing the position would break templates that work today, `{{ scheme }}://{{ host }}`
@@ -142,5 +157,6 @@ Rules:
 - Go `html/template`, `nextJSCtx` (regular expression or division): https://go.googlesource.com/go/+/HEAD/src/html/template/js.go
 - WHATWG HTML — `srcdoc`: https://html.spec.whatwg.org/multipage/iframe-embed-object.html#attr-iframe-srcdoc
 - WHATWG HTML — tokenization: https://html.spec.whatwg.org/multipage/parsing.html#tokenization
+- WHATWG HTML — restrictions of script contents (the escaped states): https://html.spec.whatwg.org/multipage/scripting.html#restrictions-for-contents-of-script-elements
 - Latte — context-aware escaping: https://latte.nette.org/en/safety-first#toc-context-aware-escaping
 - Twig — escaping strategies: https://twig.symfony.com/doc/3.x/filters/escape.html

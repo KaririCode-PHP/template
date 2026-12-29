@@ -174,6 +174,8 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
     protected function placeMarkup(string $construct, int $line): void
     {
         if (in_array($this->detector->currentContext(), [HtmlContext::Text, HtmlContext::HtmlComment], true)) {
+            $this->detector->markValueEmitted();
+
             return;
         }
 

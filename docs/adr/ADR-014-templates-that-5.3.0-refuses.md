@@ -47,6 +47,7 @@ which of two readings the author meant; it can only go on, or stop.
 | An element with a directive that is never closed, where a tag of the same name inside it has a quote inside an output, or a stray one | 7013 | did not count the inner tag and took its closing tag for that of the element | the missing closing tag |
 | Nesting above 256 levels, in an expression or in blocks | 7014 | could end the PHP process | a macro, a partial, or a value prepared in PHP |
 | An output that a branch leaves inside a JavaScript string, or one between quotes in a script whose `type` depends on a condition | 7070 | escaped the value for another place | the output in code position (ADR-005) |
+| An output inside a JavaScript string, or an include, a component or a slot outside text, after markup that 5.2.0 misread: an unusual comment or declaration, an escaped script, a mark that a template comment or a condition cuts in two (ADR-005) | 7070, 7071 | escaped the value for another place | the output in code position; the include in text |
 | In the sandbox, `import` and `from` inside a block, a loop or another tag, when the policy does not allow them | 7033 | ran the macros of the imported template | allow the tag, or leave it out |
 | Any template, on a machine without a directory that only the user of the process can write | 7061 | needed no directory | configure one (ADR-013) |
 

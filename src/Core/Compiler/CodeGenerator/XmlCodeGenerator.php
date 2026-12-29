@@ -54,7 +54,7 @@ final class XmlCodeGenerator extends AbstractCodeGenerator
     public function __construct(?ExtensionRegistry $extensions = null)
     {
         parent::__construct($extensions);
-        $this->detector = new EscapeContextDetector();
+        $this->detector = EscapeContextDetector::forXml();
     }
 
     #[\Override]

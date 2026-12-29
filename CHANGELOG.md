@@ -19,6 +19,13 @@ All notable changes to this package are documented here. Format based on
   in the same tag now work. Refused are: a directive without a value in quotes, or in a tag whose
   quotes do not add up (7011); one given twice, one on a component, a slot or a closing tag, and any
   other attribute that starts with `t:`, such as `t:fi` (7012). `{% verbatim %}` prints such an attribute.
+- **The place of an output is found as a browser finds it.** Where 5.2.0 misread the markup, it escaped
+  the outputs after it for another place or left a URL unchecked. **Update soon if a condition writes the
+  name of an element whose tag prints a URL or a value in an event handler.** The other cases are a
+  template comment inside a mark of HTML, the comments `<!-->` and `<!--->`, comments that end with
+  `--!>`, declarations, an HTML comment around a `<script>` tag inside a script, and an open comment or
+  quote in the text of a `<textarea>`, a `<title>` or an `<iframe>`. After such markup an output inside a
+  JavaScript string, and an include, a component or a slot outside text, now fail to compile (7070, 7071).
 - Compiled templates run from PHP files that the engine writes, checks and
   includes, no longer through `eval()` (ADR-013). **Rendering now needs a
   directory that the user of the PHP process owns and can write**:

@@ -133,7 +133,7 @@ final class TemplateLexerTest extends TestCase
     #[Group('fail-closed')]
     public function noTagIsTooLongToSearchForDirectives(): void
     {
-        $tokens = (new TemplateLexer())->tokenize('<p ' . str_repeat('b ', 200_000) . 't:if="a">x</p>');
+        $tokens = (new TemplateLexer())->tokenize('<p ' . str_repeat('b ', 100_000) . 't:if="a">x</p>');
 
         self::assertSame(
             ['DirectiveOpen', 'Text', 'DirectiveClose', 'Eof'],

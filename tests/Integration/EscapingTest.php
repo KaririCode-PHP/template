@@ -155,6 +155,68 @@ final class EscapingTest extends EngineTestCase
         self::assertSame($expected, $this->engine(['main' => $template], options: new EngineOptions(optimize: false))->render('main', $data)->output);
     }
 
+    /** @return iterable<string, array{0: string, 1: string, 2: string}> template, value, expected */
+    public static function markupThatABrowserReadsInItsOwnWay(): iterable
+    {
+        $url  = 'javascript:alert(1)';
+        $more = 'a onmouseover=alert(1)';
+        $code = "\nalert(1)//";
+
+        yield 'comment that ends at once'          => ['<!--> <a href="{{ v }}">', $url, '<!--> <a href="">'];
+        yield 'comment that ends after a dash'     => ['<!---> <p title={{ v }}>', $more, '<!---> <p title=a&#x20;onmouseover&#x3d;alert&#x28;1&#x29;>'];
+        yield 'comment with another end'           => ['<!-- a --!> <a href="{{ v }}">', $url, '<!-- a --!> <a href="">'];
+        yield 'declaration'                        => ['<!x "> <a href="{{ v }}">', $url, '<!x "> <a href="">'];
+        yield 'instruction'                        => ["<?x '> <a href='{{ v }}'>", $url, "<?x '> <a href=''>"];
+        yield 'end tag without a name'             => ['</ "> <a href="{{ v }}">', $url, '</ "> <a href="">'];
+        yield 'script inside an escaped one'       => ['<script><!-- <script></script> {{ v }} </script>', $code, '<script><!-- <script></script> "\nalert(1)\/\/" </script>'];
+        yield 'text area with an open comment'     => ['<textarea><!-- </textarea><a href="{{ v }}">', $url, '<textarea><!-- </textarea><a href="">'];
+        yield 'title with an open value'           => ['<title>a <b c="</title><a href="{{ v }}">', $url, '<title>a <b c="</title><a href="">'];
+        yield 'vertical tab in a value'            => ["<p title=x\v{{ v }}>", $more, "<p title=x\va&#x20;onmouseover&#x3d;alert&#x28;1&#x29;>"];
+        yield 'control character before a URL'     => ['<a href="&#2;{{ v }}">', $url, '<a href="&#2;">'];
+        yield 'name of the element in a condition' => ['<{% if v %}a href="{{ v }}"{% else %}b{% endif %}>', $url, '<a href="">'];
+        yield 'element chosen by a condition'      => ['<{% if v %}a{% else %}area{% endif %} href="{{ v }}">', $url, '<a href="">'];
+        yield 'dash before the end of a comment'   => ['<!-- a -{{ w }}-> <a href="{{ v }}">', $url, '<!-- a --> <a href="">'];
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('markupThatABrowserReadsInItsOwnWay')]
+    public function markupIsReadAsABrowserReadsIt(string $template, string $value, string $expected): void
+    {
+        self::assertSame($expected, $this->render($template, ['v' => $value, 'w' => '']));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function templatesWithoutLineEnds(): iterable
+    {
+        yield 'url'             => ['<p>a</p><a href="{{ v }}">b</a>'];
+        yield 'references'      => ['<a href="&#32;&#1;{{ v }}" onclick="go(&#39;&quot;&#39;, {{ v }})">'];
+        yield 'comments'        => ['<!--> <a href="{{ v }}"> <!-- a --!><a href={{ v }}> <!-- b --><p title={{ v }}>'];
+        yield 'escaped script'  => ['<script><!-- <script></script> let v = {{ v }}; --></script><a href="{{ v }}">'];
+        yield 'script'          => ['<script>/* a **/ let v = `$ ${ {{ v }} }` / {{ v }}; <!-- "</script><p title="{{ v }}">'];
+        yield 'text element'    => ['<title><!-- </title><style>a { b: {{ v }} }</style><a href="{{ v }}">'];
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('templatesWithoutLineEnds')]
+    public function aCommentOfTheTemplateChangesNothingWhereverItStands(string $template): void
+    {
+        $data     = ['v' => 'javascript:x "y" \'z\''];
+        $expected = $this->render($template, $data);
+        $outputs  = [];
+
+        foreach (range(0, strlen($template)) as $offset) {
+            $before = substr($template, 0, $offset);
+
+            if (substr_count($before, '{{') === substr_count($before, '}}') && !str_ends_with($before, '{')) {
+                $outputs[$offset] = $this->render($before . '{# c #}' . substr($template, $offset), $data);
+            }
+        }
+
+        self::assertSame(array_fill_keys(array_keys($outputs), $expected), $outputs);
+    }
+
     /** @return iterable<string, array{0: string, 1: string}> template, enclosure named in the message */
     public static function javaScriptLiterals(): iterable
     {
@@ -169,6 +231,9 @@ final class EscapingTest extends EngineTestCase
         yield 'string over branches'  => ['<script>let s = "{% if u %}a{% else %}b{% endif %}{{ v }}";</script>', 'string'];
         yield 'opened in each branch' => ['<script>let s = {% if u %}"a{% else %}"b{% endif %}{{ v }}";</script>', 'string'];
         yield 'type in a branch'      => ['<script{% if u %} type="text/template"{% endif %}>let s = "{{ v }}";</script>', 'string'];
+        yield 'after an odd comment'  => ['<!--><script>let s = "{{ v }}";</script>', 'string'];
+        yield 'in an escaped script'  => ["<script><!-- <script></script>\n'{{ v }}'</script>", 'string'];
+        yield 'mark over a comment'   => ['<script>/* it\'s *{# c #}/ let s = "{{ v }}";</script>', 'string'];
     }
 
     #[Test]
@@ -182,7 +247,7 @@ final class EscapingTest extends EngineTestCase
         } catch (CompilationException $exception) {
             self::assertSame(TmCode::UnsafeOutputPosition, $exception->errorCode);
             self::assertStringContainsString("inside a JavaScript {$enclosure} ", $exception->getMessage());
-            self::assertSame(str_starts_with($template, "<script>\n") ? 2 : 1, $exception->position?->line);
+            self::assertSame(1 + substr_count((string) strstr($template, '{{', true), "\n"), $exception->position?->line);
         }
     }
 

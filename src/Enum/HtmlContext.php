@@ -12,8 +12,8 @@ namespace KaririCode\Template\Enum;
  * Context determines the correct escaping function. Applying the wrong
  * function (e.g., htmlspecialchars inside <script>) creates exploitable XSS.
  *
- * State machine transitions are managed by EscapeContextDetector.
- * HtmlCodeGenerator queries the detector before emitting each VariableNode.
+ * HtmlTokenizer follows the markup, and HtmlCodeGenerator asks
+ * EscapeContextDetector for the context before emitting each VariableNode.
  *
  * Context → escaping (EscaperService):
  *   Text, HtmlComment    → htmlspecialchars; SafeString passes through
