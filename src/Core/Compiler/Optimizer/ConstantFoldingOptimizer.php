@@ -61,6 +61,7 @@ final class ConstantFoldingOptimizer extends AbstractAstTransformer
 
         $value = NumericExpression::evaluate($node->expression);
 
-        return $value === null ? $node : new TextNode((string) $value, $node->line);
+        // Where the value stands decides what an infinite one becomes: null in JSON and in a script.
+        return $value === null || !is_finite($value) ? $node : new TextNode((string) $value, $node->line);
     }
 }

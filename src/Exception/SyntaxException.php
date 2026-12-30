@@ -80,6 +80,15 @@ final class SyntaxException extends CompilationException
         return $exception;
     }
 
+    /** A template that extends another one has a block inside a condition or a loop, but outside any other block. */
+    public static function blockConditional(string $block, int $line): self
+    {
+        $exception = new self(code: TmCode::UnexpectedTag, message: self::at(message: 'Unexpected tag (a block that overrides one of the parent applies whatever stands around it; write the condition or the loop inside the block)', line: $line), subject: $block);
+        $exception->position = self::position($line);
+
+        return $exception;
+    }
+
     /** An attribute whose name starts with `t:` is none of the directives. */
     public static function directiveUnknown(string $directive, int $line): self
     {
@@ -109,6 +118,24 @@ final class SyntaxException extends CompilationException
     public static function unclosedBlock(string $block, int $line): self
     {
         $exception = new self(code: TmCode::UnclosedBlock, message: self::at(message: 'Unclosed block or element', line: $line), subject: $block);
+        $exception->position = self::position($line);
+
+        return $exception;
+    }
+
+    /** Inside an element with a directive, one branch of a condition opens an element of that name and another one closes it. */
+    public static function branchesOpposed(string $element, int $line): self
+    {
+        $exception = new self(code: TmCode::UnclosedBlock, message: self::at(message: 'Unclosed block or element (one branch of a condition opens it and another one closes it)', line: $line), subject: $element);
+        $exception->position = self::position($line);
+
+        return $exception;
+    }
+
+    /** A browser does not end an element with a directive at its closing tag, so more or less would be hidden than what it shows as the element. */
+    public static function closingTagMisplaced(string $element, int $line): self
+    {
+        $exception = new self(code: TmCode::UnclosedBlock, message: self::at(message: 'Unclosed block or element (a browser does not end it at its closing tag: what stands in it leaves open a comment, a script, a quoted value or an element, or closes one that it has not opened)', line: $line), subject: $element);
         $exception->position = self::position($line);
 
         return $exception;

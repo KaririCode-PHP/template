@@ -148,6 +148,31 @@ final class TemplateLexerTest extends TestCase
         self::assertSame(['if' => 'a'], $tokens[0]->meta['directives'] ?? null);
     }
 
+    /** Each of these tags holds the text of a directive in a value, and only a search behind it can tell. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function fourTimesTheTagsThatHoldTheTextOfADirectiveTakeAboutFourTimesTheTime(): void
+    {
+        $seconds = [];
+
+        foreach ([4_000, 16_000] as $tags) {
+            $source = str_repeat("<p a=\"t:if x\">b</p>\n", $tags);
+            $times  = [];
+
+            foreach (range(1, 5) as $_) {
+                $start  = hrtime(true);
+                $tokens = (new TemplateLexer())->tokenize($source);
+
+                $times[] = hrtime(true) - $start;
+                self::assertSame([TokenType::Text, TokenType::Eof], array_map(static fn(Token $token): TokenType => $token->type, $tokens));
+            }
+
+            $seconds[] = min($times);
+        }
+
+        self::assertLessThan(8.0, $seconds[1] / $seconds[0]);
+    }
+
     #[Test]
     public function aTagOfAnyLengthIsTextWhenTheTemplateHasNoDirective(): void
     {

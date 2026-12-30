@@ -61,4 +61,12 @@ final class TagReaderTest extends TestCase
     {
         self::assertNull((new TagReader($source))->plainTagAt(0));
     }
+
+    #[Test]
+    public function aNameIsReadAsItIsWritten(): void
+    {
+        foreach (['<p id="a">' => 'p', '</p>' => 'p', '<a/>' => 'a', '<a' => 'a', '<p<b>' => 'p', '<l{# a > b #}i>' => 'l{# a > b #}i', '</t{% if a %}h{% endif %} >' => 't{% if a %}h{% endif %}', '<{{ a }}>' => '{{ a }}'] as $source => $name) {
+            self::assertSame($name, (new TagReader("a{$source}"))->nameAt(1));
+        }
+    }
 }

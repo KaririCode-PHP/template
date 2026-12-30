@@ -8,14 +8,19 @@ namespace KaririCode\Template\Core\Lexer;
  * Finds the tags with the name of an element, and tells which of them have
  * content after them.
  *
+ * A closing tag may hold what an opening tag holds: a browser ignores it. A tag
+ * whose name goes on behind template syntax is unclear when the element may be
+ * meant, as in `<d{# a #}iv>` or `<div{% if a %}class="b"{% endif %}>`, and when
+ * it may be one that holds only text: what stands in it would count as tags.
+ *
  * Two readings exist for a tag that ends in `/>` right after an output in a
  * value without quotes. For a browser the `/` is a part of the value, as in
  * `<a href=/u/{{ id }}/>name</a>`. The author of `<circle cx={{ x }}/>` meant
  * an element without content. The closing tags tell them apart: such a tag has
  * content when more of them follow than the elements around it need.
  *
- * Preconditions: names come in any letter case; an outline is one that
- * TagOutline drew from the source that is given with it.
+ * Preconditions: names come in any letter case; the markup is an outline that
+ * TagOutline drew from the source that is given with it, or what it draws from.
  *
  * Thread-safety: shares nothing between calls.
  *
@@ -39,14 +44,29 @@ final class ElementTags
 {
     private function __construct() {}
 
-    /** @return array{0: ?string, 1: int, 2: string} the next opening or closing tag of an element: its kind, its offset and its start */
+    /**
+     * The next tag of an element, or the next that may be one.
+     *
+     * @return array{0: 'nestedOpen'|'nestedClose'|'unclear'|null, 1: int, 2: string} its kind, its offset, and the start of
+     *                                                                                 an opening tag or the whole closing tag
+     */
     public static function after(int $offset, string $element, string $markup): array
     {
-        $name = preg_quote($element, '/');
+        $syntax  = '\0*+';
+        $name    = $syntax . implode($syntax, array_map(static fn(string $byte): string => preg_quote($byte, '/'), str_split($element)));
+        $pattern = "/<\\/{$name}(?:[\\s\\/][^<>]*+)?+>|<{$name}(?=[\\s>\\/])|<\\/?+{$name}\\0|<\\0++(?=[\\s>\\/])/i";
 
-        return preg_match("/<\\/{$name}\\s*>|<{$name}(?=[\\s>\\/])/i", $markup, $m, PREG_OFFSET_CAPTURE, $offset) === 1
-            ? [$m[0][0][1] === '/' ? 'nestedClose' : 'nestedOpen', $m[0][1], $m[0][0]]
-            : [null, PHP_INT_MAX, ''];
+        if (preg_match($pattern, $markup, $m, PREG_OFFSET_CAPTURE, $offset) !== 1) {
+            return [null, PHP_INT_MAX, ''];
+        }
+
+        [$tag, $start] = $m[0];
+
+        return match (true) {
+            str_contains($tag, TagOutline::UNCLEAR) => ['unclear', $start, $tag],
+            $tag[1] === '/'                         => ['nestedClose', $start, $tag],
+            default                                 => ['nestedOpen', $start, $tag],
+        };
     }
 
     /**
@@ -89,7 +109,10 @@ final class ElementTags
         [$kind, $offset] = self::after(offset: 0, element: $element, markup: $markup);
 
         while ($kind !== null) {
-            $tags[$offset]   = $reader->tagAt($offset);
+            if ($kind !== 'unclear') {
+                $tags[$offset] = $reader->tagAt($offset);
+            }
+
             [$kind, $offset] = self::after(offset: $offset + 1, element: $element, markup: $markup);
         }
 

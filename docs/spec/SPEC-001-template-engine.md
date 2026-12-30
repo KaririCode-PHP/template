@@ -1,7 +1,7 @@
 # SPEC-001: KaririCode\Template V4.0 Technical Specification
 
 **Status:** Accepted  
-**Version:** 4.0 (revised 2026-11-27: kariricode/exception bases, gates through KaririCode Devkit; 2026-12-07: escaping review, codes 7070–7071; 2026-12-17: one named constructor per rule, Specification 4.8.1, ADR-012; 2026-12-28: compiled templates run from files, ADR-013, nesting limit, cache key over the format, a URL value after a branch that wrote nothing, directives applied or refused, ADR-014, an element with a directive that ends at its own closing tag, markup read by the rules of the HTML standard and on every way through the conditions, `""` for an empty value without quotes; 2026-12-30: Specification 4.12.0)  
+**Version:** 4.0 (revised 2026-11-27: kariricode/exception bases, gates through KaririCode Devkit; 2026-12-07: escaping review, codes 7070–7071; 2026-12-17: one named constructor per rule, Specification 4.8.1, ADR-012; 2026-12-28: compiled templates run from files, ADR-013, nesting limit, cache key over the format, a URL value after a branch that wrote nothing, directives applied or refused, ADR-014, an element with a directive that ends at its own closing tag, markup read by the rules of the HTML standard and on every way through the conditions, `""` for an empty value without quotes; 2026-12-30: Specification 4.12.0, the end of an element with a directive as a browser finds it, blocks inside a condition refused, places in the document of a `srcdoc`)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Conformance:** ARFA 1.3 Level 1 (structural) · KaririCode Specification 4.12.0 · OWASP ASVS 5.0 target level 2
 
@@ -30,7 +30,7 @@ AST/             Node + 17 node types · AbstractAstVisitor · AbstractAstTransf
 Compiler/        TemplateCompiler · 4 optimizers · 4 code generators · AssignedVariables · MarkupPlace
 Renderer/        TemplateRuntime · CompiledFiles · CompiledDirectory · Sync · Stream · Sandbox · MemberAccess
                  TraversedItems
-Security/        EscapeContextDetector · HtmlReading · HtmlTokenizer · JavaScriptScanner · EscaperService
+Security/        EscapeContextDetector · HtmlReading · HtmlTokenizer · OpenElements · JavaScriptScanner · EscaperService
                  JsonLiteral · ValueText · DefaultSecurityPolicy
 Integration/     LifecycleEvents (PSR-14) · RenderLog (PSR-3)
 Event/           TemplateCompilationStarted · TemplateCompiled · TemplateRenderStarted · TemplateRendered
@@ -79,12 +79,16 @@ letter case, each at most once and with its value in quotes. The tag is read as 
 it, with every template delimiter as a unit. An attribute whose name starts with `t:` is applied or
 refused (7011, 7012), never printed; `verbatim` prints it (ADR-014). An element ends at its own
 closing tag: one in a comment, a CDATA section, a quoted value or the text of an element such as
-`<script>` does not count, and without another the element is unclosed (7013). An element that is
+`<script>` does not count, and without another the element is unclosed (7013). With `t:if` or
+`t:foreach` that has to be the place where a browser ends it (7013); a tag in it whose name goes on
+behind template syntax is refused where it could matter (7011). An element that is
 void in HTML, such as `<link>`, has content when its closing tag is the next tag with its name. A
 tag that ends in `/>` has none; right after an output in a value without quotes the `/` belongs to
 the value when more closing tags with the name follow than the elements around need. A directive
 inside a condition of its tag applies whatever the condition says; one in a comment, a `verbatim`
 block or a string of template syntax does nothing.
+A block of a template that extends another one stands in no condition, loop or element with `t:if` or
+`t:foreach`, unless another block is around them (7012).
 
 ### 4.2 Expression precedence (low → high)
 
@@ -167,9 +171,9 @@ from CODE-BLOCKS.md of kariricode/exception.
 | 7002 | `InvalidTemplateNameException::forName()` | Validation |
 | 7003 | `UnsupportedFormatException::forFormat()` | Validation |
 | 7010 | `TokenizationException::unclosedDelimiter()` | Configuration |
-| 7011 | `TokenizationException::malformedTag()`, `directiveTagMalformed()`, `directiveWithoutQuotes()` | Configuration |
-| 7012 | `SyntaxException::tagUnexpected()`, `extendsNotFirst()`, `tagUnknown()`, `directiveUnknown()`, `directiveRepeated()`, `directiveMisplaced()` | Configuration |
-| 7013 | `SyntaxException::unclosedBlock()` | Configuration |
+| 7011 | `TokenizationException::malformedTag()`, `directiveTagMalformed()`, `directiveWithoutQuotes()`, `nameInterrupted()` | Configuration |
+| 7012 | `SyntaxException::tagUnexpected()`, `extendsNotFirst()`, `tagUnknown()`, `directiveUnknown()`, `directiveRepeated()`, `directiveMisplaced()`, `blockConditional()` | Configuration |
+| 7013 | `SyntaxException::unclosedBlock()`, `branchesOpposed()`, `closingTagMisplaced()` | Configuration |
 | 7014 | `SyntaxException::expressionInvalid()`, `tokenUnexpected()`, `openingParenthesisMissing()`, `closingParenthesisMissing()`, `closingBracketMissing()`, `closingBraceMissing()`, `colonMissing()` and one for each rule of the grammar, from `expressionEmpty()` to `parenthesesUnbalanced()`; `expressionTooDeep()` and `nestingTooDeep()` for the nesting limit | Configuration |
 | 7015 | `CompilationException::inheritanceRequiresLoader()` | Configuration |
 | 7016 | `CompilationException::circularInheritance()` | Configuration |
@@ -195,7 +199,7 @@ from CODE-BLOCKS.md of kariricode/exception.
 | 7052 | `ComponentException::alreadyRegistered()` | Configuration |
 | 7060 | `CacheException::writeFailed()` | Runtime |
 | 7061 | `CompiledFileException::directoryUnavailable()`, `directoryLinked()`, `directoryOfAnotherUser()`, `directoryWritableByOthers()`, `fileNotWritten()` | Runtime |
-| 7070 | `CompilationException::outputInJavaScriptString()`, `outputInTemplateLiteral()`, `outputInRegularExpression()`, `outputInSeveralPlaces()`, `markupInTooManyPlaces()` | Configuration |
+| 7070 | `CompilationException::outputInJavaScriptString()`, `outputInTemplateLiteral()`, `outputInRegularExpression()`, `outputInSrcDoc()`, `outputInSeveralPlaces()`, `markupInTooManyPlaces()` | Configuration |
 | 7071 | `CompilationException::includeOutsideText()`, `componentOutsideText()`, `slotOutsideText()` | Configuration |
 
 The named constructors that took a text in 5.0 (`SyntaxException::unexpectedTag()` and
@@ -222,7 +226,7 @@ context comes from application code, so the failure is a defect, not client inpu
 ## 8. Security Model
 
 1. **Closed language.** Generated PHP is built only from validated names, `var_export`ed literals and a fixed operator table (ADR-008).
-2. **Context-aware escaping** at compile time (ADR-005), for the place that the tokenizer of the HTML standard finds on every way through the conditions, including URL scheme allow-listing; an attribute value without quotes that prints nothing before a space is written as `""`; outputs inside the JavaScript strings, template literals and regular expressions of scripts and event handlers, outputs at places that no one escaping fits (7070), and runtime markup outside HTML text (7071) fail compilation.
+2. **Context-aware escaping** at compile time (ADR-005), for the place that the tokenizer of the HTML standard finds on every way through the conditions, including URL scheme allow-listing; an attribute value without quotes that prints nothing before a space is written as `""`; outputs inside the JavaScript strings, template literals and regular expressions of scripts and event handlers, outputs in the document of a `srcdoc` outside its text and its quoted plain values, outputs at places that no one escaping fits (7070), and runtime markup outside HTML text (7071) fail compilation.
 3. **Sandbox.** `SecurityPolicy::enforce()` checks tags, filters, functions and method calls against compilation metadata before execution; `MemberAccess` restricts property and method access at runtime; no include resolver is wired.
 4. **Names.** `TemplateName` rejects traversal, absolute paths and illegal characters (7002).
 5. **Compiled files.** The engine runs only files that it wrote, in a directory that no other user can change (§4.3, 7061).
@@ -299,11 +303,11 @@ The tools come from `devkit.php` through KaririCode Devkit (ADR-010).
 | `Core/Context/` | 3 | ContextSchema, DpoContextAdapter, TemplateContext |
 | `Core/Expression/` | 3 | ExpressionCompiler, ExpressionLexer, NestingLimit |
 | `Core/Extension/` | 2 | CoreExtension, ExtensionRegistry |
-| `Core/Lexer/` | 11 | Delimiter, DirectiveReader, ElementTags, SourceText, Tag, TagAttribute, TagOutline, TagReader, TemplateLexer, Token, TokenType |
+| `Core/Lexer/` | 12 | Delimiter, DirectiveReader, ElementTags, RawText, SourceText, Tag, TagAttribute, TagOutline, TagReader, TemplateLexer, Token, TokenType |
 | `Core/Loader/` | 4 | ArrayLoader, CachedLoader, ChainLoader, FileLoader |
 | `Core/Parser/` | 1 | TemplateParser |
 | `Core/Renderer/` | 8 | CompiledDirectory, CompiledFiles, MemberAccess, SandboxRenderer, StreamRenderer, SyncRenderer, TemplateRuntime, TraversedItems |
-| `Core/Security/` | 8 | DefaultSecurityPolicy, EscapeContextDetector, EscaperService, HtmlReading, HtmlTokenizer, JavaScriptScanner, JsonLiteral, ValueText |
+| `Core/Security/` | 9 | DefaultSecurityPolicy, EscapeContextDetector, EscaperService, HtmlReading, HtmlTokenizer, JavaScriptScanner, JsonLiteral, OpenElements, ValueText |
 | `Enum/` | 6 | CacheStrategy, EscapeStrategy, FormatType, HtmlContext, NodeKind, RenderMode |
 | `Event/` | 4 | TemplateCompilationStarted, TemplateCompiled, TemplateRenderStarted, TemplateRendered |
 | `Exception/` | 14 | CacheException, CompilationException, CompiledFileException, ComponentException, ExtensionException, InvalidTemplateNameException, RenderException, SecurityException, SyntaxException, TemplateException, TemplateNotFoundException, TmCode, TokenizationException, UnsupportedFormatException |
@@ -311,7 +315,7 @@ The tools come from `devkit.php` through KaririCode Devkit (ADR-010).
 | `Provider/` | 1 | TemplateServiceProvider |
 | `ValueObject/` | 6 | CompilationResult, RenderResult, SafeString, SourcePosition, TemplateName, TemplateSource |
 
-Total: **121 source files**. Generated from the source tree on 2026-12-29.
+Total: **123 source files**. Generated from the source tree on 2026-12-30.
 
 ## 14. Metrics
 

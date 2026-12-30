@@ -60,6 +60,12 @@ final class DirectiveReader
     /** The next text of a directive, wherever it stands: past the end of the source when there is none. */
     private int $directive = -1;
 
+    /** @var list<int>|null where the texts of directives with an equals sign start, in order; null before the first question */
+    private ?array $assigned = null;
+
+    /** The number of those before the last question. */
+    private int $passed = 0;
+
     public function __construct(private readonly string $source)
     {
         $this->tags = new TagReader($source);
@@ -217,7 +223,7 @@ final class DirectiveReader
      */
     private function hides(int $from, int $end): bool
     {
-        while (($directive = $this->find('/' . self::DIRECTIVE . '\s*=/i', $from)) !== null && $directive < $end) {
+        while (($directive = $this->nextAssigned($from)) !== null && $directive < $end) {
             $after = $this->endAround($directive, $from);
 
             if ($after === null) {
@@ -228,6 +234,28 @@ final class DirectiveReader
         }
 
         return false;
+    }
+
+    /**
+     * The next text of a directive with an equals sign at or after $from. All of them are found at once: a search for each
+     * tag would go on to the end of the source every time. The next question is about a place near the last one.
+     */
+    private function nextAssigned(int $from): ?int
+    {
+        if ($this->assigned === null) {
+            preg_match_all('/' . self::DIRECTIVE . '\s*=/i', $this->source, $m, PREG_OFFSET_CAPTURE);
+            $this->assigned = array_column($m[0], 1);
+        }
+
+        while ($this->passed > 0 && $this->assigned[$this->passed - 1] >= $from) {
+            --$this->passed;
+        }
+
+        while (($this->assigned[$this->passed] ?? $from) < $from) {
+            ++$this->passed;
+        }
+
+        return $this->assigned[$this->passed] ?? null;
     }
 
     /** The end of the first tag or delimiter from $from on that reaches over $offset, null when none does. */

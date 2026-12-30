@@ -59,6 +59,18 @@ final class TagOutlineTest extends TestCase
         yield 'output without an end'         => ['<b>{{ "<c>"', '<b>xxxxxxxx'];
         yield 'component'                     => ['<x-a b="{# <c>" d=\'"\' e/><f>', 'xxxxxxxxxxxxxxxxxxxxxxxxx<f>'];
         yield 'end of a component'            => ['<x-a></x-a><b>', 'xxxxx</x-a><b>'];
+        yield 'syntax behind a name'          => ['<p{% if a %} id="b"{% endif %}>', '<p xxxxxxxxx id="x"xxxxxxxxxxx>'];
+        yield 'two of them behind it'         => ['<p{# a #}{{ b }}>', '<p xxxxxxxxxxxxx>'];
+        yield 'syntax in a closing tag'       => ['</p{# a #}>', '</p xxxxxx>'];
+        yield 'syntax in place of a name'     => ['<{{ a }}>b</{{ a }}>', '<xxxxxxx>b</xxxxxxx>'];
+        yield 'syntax in a name'              => ['<l{# a #}i>', "<l\0\0\0\0\0\0\0i>"];
+        yield 'syntax before a name'          => ['<{# a #}p>', "<\0\0\0\0\0\0\0p>"];
+        yield 'name that may go on'           => ['</p{% if a %}re{% endif %}>', "</p\0\0\0\0\0\0\0\0\0\0re\0\0\0\0\0\0\0\0\0\0\0>"];
+        yield 'script behind syntax'          => ['<script{# a #}>"<b>"</script>', '<script xxxxxx>xxxxx</script>'];
+        yield 'script in two parts'           => ['<scr{# a #}ipt><b>', '<' . str_repeat("\0", 13) . '><b>'];
+        yield 'script that may go on'         => ['<script{# a #}s><b>', '<' . str_repeat("\0", 14) . '><b>'];
+        yield 'syntax without an end'         => ['<p{# a', '<p xxx'];
+        yield 'syntax after a space'          => ['<p {# a #}b>', '<p xxxxxxxb>'];
     }
 
     #[Test]
@@ -67,6 +79,18 @@ final class TagOutlineTest extends TestCase
     {
         self::assertSame($outline, TagOutline::of($source));
         self::assertSame(strlen($source), strlen($outline));
+    }
+
+    /** A tag that stands in a comment itself is closed by another one in it. */
+    #[Test]
+    public function aSecondOutlineLeavesOutTemplateSyntaxOnly(): void
+    {
+        $source = '<!-- {{ "<a>" }}<b title="<c>">{# <d> #}<e{% if f %} g{% endif %}> --><script><h></script><x-i j="<k>"/><l{# m #}n>';
+
+        self::assertSame(
+            '<!-- xxxxxxxxxxx<b title="<c>">xxxxxxxxx<e xxxxxxxxx gxxxxxxxxxxx> --><script><h></script>xxxxxxxxxxxxxx' . "<l\0\0\0\0\0\0\0n>",
+            TagOutline::withoutTemplateSyntax($source),
+        );
     }
 
     #[Test]

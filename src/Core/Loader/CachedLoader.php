@@ -83,7 +83,7 @@ final class CachedLoader implements Loader
 {
     private const string PREFIX = 'tpl_src_';
 
-    /** First string of each entry: the version that introduced its fields and their order. */
+    /** First string of each entry: it names the fields and their order. An entry with another one, or without it, is a miss. */
     private const string LAYOUT = '5.3';
 
     public function __construct(

@@ -89,6 +89,26 @@ final class IncludeAndComponentTest extends EngineTestCase
         $this->engine(['loop' => '{% include "loop" %}'])->render('loop');
     }
 
+    #[Test]
+    #[Group('fail-closed')]
+    public function includesStopBelowTheSixtyFourthOne(): void
+    {
+        $engine = $this->engine(['part' => '{{ n }}{% if n > 0 %} {% include name with {n: n - 1} %}{% endif %}']);
+
+        self::assertSame(implode(' ', range(64, 0)), $engine->render('part', ['name' => 'part', 'n' => 64])->output);
+
+        try {
+            $engine->render('part', ['name' => 'part', 'n' => 65]);
+            self::fail('Rendered.');
+        } catch (RenderException $exception) {
+            self::assertSame(TmCode::IncludeDepthExceeded, $exception->errorCode);
+            self::assertSame(['part', 64], [$exception->subject, $exception->maxDepth]);
+        }
+
+        // The count starts again with the next render.
+        self::assertSame(implode(' ', range(64, 0)), $engine->render('part', ['name' => 'part', 'n' => 64])->output);
+    }
+
     /** @return iterable<string, array{string}> */
     public static function includesOfAnyName(): iterable
     {

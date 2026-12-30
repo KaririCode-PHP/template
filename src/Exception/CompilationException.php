@@ -131,6 +131,14 @@ class CompilationException extends ConfigurationException implements TemplateExc
         return $exception;
     }
 
+    public static function outputInSrcDoc(int $line): static
+    {
+        $exception = new static(code: TmCode::UnsafeOutputPosition, message: self::at(message: 'Output inside srcdoc, but neither in the text of its document nor in a quoted value of a plain attribute (no escaping is safe there; load the document with src, or move the output into its text)', line: $line));
+        $exception->position = self::position($line);
+
+        return $exception;
+    }
+
     public static function outputInSeveralPlaces(int $line): static
     {
         $exception = new static(code: TmCode::UnsafeOutputPosition, message: self::at(message: 'Output whose place in the markup depends on a condition or on another output (no escaping is safe at all of its places; write the output in each branch, or &lt; for a less-than sign in a text)', line: $line));

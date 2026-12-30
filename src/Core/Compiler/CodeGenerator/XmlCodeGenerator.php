@@ -12,7 +12,9 @@ use KaririCode\Template\ValueObject\SafeString;
 
 /**
  * XML output for RSS 2.0 and Atom feeds: values are escaped with
- * ENT_XML1, so `&`, `<` and quotes can never corrupt the feed.
+ * ENT_XML1, so `&`, `<` and quotes can never corrupt the feed. A character
+ * that no XML document may hold, such as most control characters, becomes
+ * U+FFFD: a reader would refuse the whole feed for it.
  *
  * Preconditions: none.
  *
@@ -75,7 +77,7 @@ final class XmlCodeGenerator extends AbstractCodeGenerator
         $safe = '\\' . SafeString::class;
         $this->line(
             "echo ((\$__v = {$value}) instanceof {$safe} ? (string) \$__v"
-            . ' : htmlspecialchars(' . ValueText::expression('$__v') . ", ENT_QUOTES | ENT_XML1 | ENT_SUBSTITUTE, 'UTF-8'));",
+            . ' : htmlspecialchars(' . ValueText::expression('$__v') . ", ENT_QUOTES | ENT_XML1 | ENT_SUBSTITUTE | ENT_DISALLOWED, 'UTF-8'));",
         );
     }
 }

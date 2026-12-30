@@ -3,7 +3,7 @@
 **Status:** Accepted  
 **Date:** 2026-05-29  
 **Revised:** 2026-09-29 (Deep Review R2 — imports, macro namespaces, precise visitor types)  
-**Amended:** 2026-12-28 (nodes keep the template they come from; the macros of a partial stay in it)  
+**Amended:** 2026-12-28 (nodes keep the template they come from; the macros of a partial stay in it); 2026-12-30 (a block of a child inside a condition is refused, ADR-014)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Component:** KaririCode\Template V4.0
 
@@ -27,6 +27,9 @@ that *rewrite* the tree (optimizers, inheritance merge) and passes that only *re
      replaced by the parent's block body.
    - The child's top-level macros, imports and `{% set %}` are kept; any other content
      outside blocks is ignored, as in Twig.
+   - A block of the child inside a condition or a loop is refused (`TM_7012`), unless another
+     block stands around them. The merge would ignore the condition with the other content outside
+     blocks, and show what the author meant to hide.
 2. **Imports are resolved at compile time.** Library macros are copied into the importing
    template with a *namespace*:
    - `{% import "forms" as f %}` → macros `f.input`, `f.label`;

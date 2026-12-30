@@ -14,6 +14,12 @@ namespace KaririCode\Template\Core\Lexer;
  * TemplateLexer looks for the end of an element with a directive in the
  * outline: `</p>` in a comment ends no `<p t:if="…">`.
  *
+ * A name ends where template syntax stands right behind it, as in
+ * `<li{% if a %} class="b"{% endif %}>`: a space follows it in the outline.
+ * When the name goes on behind the syntax, as in `<l{# a #}i>`, it has a
+ * character there that no name has (UNCLEAR), and ElementTags tells whether
+ * that matters.
+ *
  * A comment, an element or a tag that never ends covers nothing. Its author
  * forgot the end, and the tags after it are meant as tags.
  *
@@ -27,6 +33,8 @@ namespace KaririCode\Template\Core\Lexer;
  *
  *     TagOutline::of('<p title="</p>">a<!-- </p> --></p>');
  *     // '<p title="xxxx">axxxxxxxxxxxxx</p>'
+ *     TagOutline::of('<p{% if a %} id="b"{% endif %}>');
+ *     // '<p xxxxxxxxx id="x"xxxxxxxxxxx>'
  *
  * ARFA 1.3 P1: Immutable State Transformation — source in, a new text out.
  *
@@ -43,22 +51,20 @@ final class TagOutline
     /** Elements whose text holds no tag but their own end tag; `<noscript>` where scripts run. */
     public const array TEXT_ELEMENTS = ['title', 'textarea', 'xmp', 'iframe', 'noembed', 'noframes', 'noscript'];
 
-    /** A tag that the lexer accepts as a component. A `{#` in its props opens no comment. */
-    private const string COMPONENT = '<x-[a-zA-Z0-9](?:[^"\'<>]++|"[^"]*+"|\'[^\']*+\')*+>';
+    /**
+     * In the name of a tag: here stands template syntax, and the name goes on behind it. A name of nothing else may be
+     * that of an element that holds only text.
+     */
+    public const string UNCLEAR = "\0";
+
+    /** What the lexer reads by itself: the start of a component tag or of a delimiter, with the start of the name that the delimiter stands in. */
+    private const string SYNTAX = '/<x-(?=[a-zA-Z0-9])|(?:<\/?+(?=[a-zA-Z{])[^ \t\n\r\f\/><{]*+)?+' . Delimiter::OPENER . '/';
 
     private const string NAME_END = '(?=[ \t\n\r\f\/>])';
-
-    /** Up to `-->`, or up to the end tag of the script. A `<script>` in here takes the next `</script>` for itself. */
-    private const string ESCAPED_SCRIPT
-        = '(?:[^-<]++|-(?!->)|<(?!\/?script' . self::NAME_END . ')|<script' . self::NAME_END
-        . '(?:[^-<]++|-(?!->)|<(?!\/script' . self::NAME_END . '))*+(?:<\/script)?+)*+(?:-->)?+';
-
-    private const string SCRIPT = '(?:[^<]++|<(?!!--|\/script' . self::NAME_END . ')|<!(?=--)' . self::ESCAPED_SCRIPT . ')*+';
 
     private const array ENDS = [
         '<!--'      => '/\G-?>|--!?>/',
         '<![CDATA[' => '/\]\]>/',
-        'script'    => '/\G' . self::SCRIPT . '(?=<)/i',
     ];
 
     private readonly TagReader $tags;
@@ -84,22 +90,75 @@ final class TagOutline
         return (new self(self::withoutTemplateSyntax($source)))->draw();
     }
 
-    private static function withoutTemplateSyntax(string $source): string
+    /** The source with an `x` for each character of what the lexer reads by itself: an outline in which comments and quoted values still hold tags. */
+    public static function withoutTemplateSyntax(string $source): string
     {
+        $tags = new TagReader($source);
         $text = '';
 
-        while (preg_match('/' . Delimiter::OPENER . '|' . self::COMPONENT . '/', $source, $m, PREG_OFFSET_CAPTURE, strlen($text)) === 1) {
+        while (preg_match(self::SYNTAX, $source, $m, PREG_OFFSET_CAPTURE, strlen($text)) === 1) {
             [$mark, $start] = $m[0];
-            $end            = $mark[0] === '<' ? $start + strlen($mark) : Delimiter::endAt($source, $start) ?? strlen($source);
-            $text          .= substr($source, strlen($text), $start - strlen($text)) . str_repeat('x', $end - $start);
+            $text          .= substr($source, strlen($text), $start - strlen($text));
+
+            if ($mark[0] === '{') {
+                $text .= str_repeat('x', (Delimiter::endAt($source, $start) ?? strlen($source)) - $start);
+            } elseif ($mark === '<x-') {
+                $text .= str_repeat('x', self::lengthOfComponent($source, $start)) ?: '<';
+            } else {
+                $text .= substr($mark, 0, strspn($mark, '</')) . self::nameWithoutSyntax($tags->nameAt($start));
+            }
         }
 
         return $text . substr($source, strlen($text));
     }
 
+    /** How long a tag is that the lexer accepts as a component; 0 for any other. A `{#` in its props opens no comment. */
+    private static function lengthOfComponent(string $source, int $start): int
+    {
+        $i  = $start + 1;
+        $i += strcspn($source, '"\'<>', $i);
+
+        while (in_array($source[$i] ?? '', ['"', "'"], true)) {
+            $quote = strpos($source, $source[$i], $i + 1);
+            $i     = $quote === false ? strlen($source) : $quote + 1;
+            $i    += strcspn($source, '"\'<>', $i);
+        }
+
+        return ($source[$i] ?? '') === '>' ? $i + 1 - $start : 0;
+    }
+
+    /** @param string $name the name of a tag, with the template syntax that stands in it */
+    private static function nameWithoutSyntax(string $name): string
+    {
+        $text = '';
+
+        while (preg_match('/' . Delimiter::OPENER . '/', $name, $m, PREG_OFFSET_CAPTURE, strlen($text)) === 1) {
+            $start = $m[0][1];
+            $end   = Delimiter::endAt($name, $start) ?? strlen($name);
+            $text .= substr($name, strlen($text), $start - strlen($text)) . str_repeat(self::UNCLEAR, $end - $start);
+        }
+
+        $text  .= substr($name, strlen($text));
+        $before = strstr($text, self::UNCLEAR, true);
+        $length = strlen($text);
+
+        if (rtrim($text, self::UNCLEAR) === $before) {
+            return $before === '' ? str_repeat('x', $length) : str_pad("{$before} ", $length, 'x');
+        }
+
+        return self::isTextElement((string) $before) || self::isTextElement(str_replace(self::UNCLEAR, '', $text))
+            ? str_repeat(self::UNCLEAR, $length)
+            : $text;
+    }
+
+    private static function isTextElement(string $name): bool
+    {
+        return in_array(strtolower($name), ['script', 'style', ...self::TEXT_ELEMENTS], true);
+    }
+
     private function draw(): string
     {
-        while (preg_match('/<(?:!--|!\[CDATA\[|\/?[a-zA-Z])/', $this->text, $m, PREG_OFFSET_CAPTURE, strlen($this->outline)) === 1) {
+        while (preg_match('/<(?:!--|!\[CDATA\[|\/?[a-zA-Z' . self::UNCLEAR . '])/', $this->text, $m, PREG_OFFSET_CAPTURE, strlen($this->outline)) === 1) {
             [$mark, $start] = $m[0];
             $this->keep($start);
 
@@ -160,8 +219,7 @@ final class TagOutline
 
     private static function holdsOnlyText(Tag $tag): bool
     {
-        return $tag->endedBy === '>' && !$tag->closing && !$tag->selfClosing
-            && in_array(strtolower($tag->name), ['script', 'style', ...self::TEXT_ELEMENTS], true);
+        return $tag->endedBy === '>' && !$tag->closing && !$tag->selfClosing && self::isTextElement($tag->name);
     }
 
     /** Where a comment, a CDATA section or the text of an element ends that goes on at $from; null when it never does. */
@@ -171,15 +229,19 @@ final class TagOutline
             return null;
         }
 
-        $end = self::ENDS[$mark] ?? '/(?=<\/' . $mark . self::NAME_END . ')/i';
+        $end = $mark === 'script' ? (new RawText($mark))->endIn($this->text, $from) : $this->endOfMatch(self::ENDS[$mark] ?? '/(?=<\/' . $mark . self::NAME_END . ')/i', $from);
 
-        if (preg_match($end, $this->text, $m, PREG_OFFSET_CAPTURE, $from) !== 1) {
+        if ($end === null) {
             $this->missing[$mark] = true;
-
-            return null;
         }
 
-        return $m[0][1] + strlen($m[0][0]);
+        return $end;
+    }
+
+    /** @param non-empty-string $pattern */
+    private function endOfMatch(string $pattern, int $from): ?int
+    {
+        return preg_match($pattern, $this->text, $m, PREG_OFFSET_CAPTURE, $from) === 1 ? $m[0][1] + strlen($m[0][0]) : null;
     }
 
     private function keep(int $end): void

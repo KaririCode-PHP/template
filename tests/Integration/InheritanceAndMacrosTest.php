@@ -7,7 +7,9 @@ namespace KaririCode\Template\Tests\Integration;
 use KaririCode\Template\Core\Compiler\TemplateCompiler;
 use KaririCode\Template\Core\EngineOptions;
 use KaririCode\Template\Exception\CompilationException;
+use KaririCode\Template\Exception\SyntaxException;
 use KaririCode\Template\Exception\TemplateNotFoundException;
+use KaririCode\Template\Exception\TmCode;
 use KaririCode\Template\ValueObject\TemplateSource;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -37,6 +39,62 @@ final class InheritanceAndMacrosTest extends EngineTestCase
         $templates = [...self::LAYOUTS, 'child' => '{% extends "base" %}{% set who = "Ana" %}{% macro hi(n) %}Hi {{ n }}{% endmacro %}{% block body %}{{ hi(who) }}{% endblock %}'];
 
         self::assertSame('<title>Site</title><main>Hi Ana</main>', $this->engine($templates)->render('child')->output);
+    }
+
+    /** @return iterable<string, array{0: string}> what stands around a block of a template that extends another one */
+    public static function conditionsAroundABlock(): iterable
+    {
+        yield 'if'                     => ['{% if show %}%s{% endif %}'];
+        yield 'elseif'                 => ['{% if none %}a{% elseif show %}%s{% endif %}'];
+        yield 'else'                   => ['{% if none %}a{% else %}%s{% endif %}'];
+        yield 'loop'                   => ['{% for i in [] %}%s{% endfor %}'];
+        yield 'loop, else'             => ['{% for i in [] %}{% else %}%s{% endfor %}'];
+        yield 'element with t:if'      => ['<div t:if="show">%s</div>'];
+        yield 'element with t:foreach' => ['<div t:foreach="[] as i">%s</div>'];
+        yield 'class in a condition'   => ['{% if show %}<div t:class="{a: show}">%s</div>{% endif %}'];
+        yield 'condition in a capture' => ['{% set a %}{% if show %}%s{% endif %}{% endset %}'];
+        yield 'two conditions'         => ['{% if show %}{% if show %}%s{% endif %}{% endif %}'];
+    }
+
+    /** A block applies at its place in the parent. What stands around it in the child does not apply, so it must not be a condition. */
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('conditionsAroundABlock')]
+    public function aBlockUnderAConditionOutsideTheBlocksOfAChildFailsCompilation(string $around): void
+    {
+        $child = str_replace('%s', "\n{% block body %}secret{% endblock %}", $around);
+
+        foreach ([
+            'child'   => ['child' => "{% extends \"base\" %}{$child}"],
+            'between' => ['between' => "{% extends \"base\" %}{$child}", 'child' => '{% extends "between" %}'],
+        ] as $name => $templates) {
+            try {
+                $this->engine([...self::LAYOUTS, ...$templates])->render('child', ['show' => false, 'none' => null]);
+                self::fail("Compiled: {$around}");
+            } catch (SyntaxException $exception) {
+                self::assertSame(TmCode::UnexpectedTag, $exception->errorCode);
+                self::assertStringContainsString('a block that overrides one of the parent applies whatever stands around it', $exception->getMessage());
+                self::assertSame(['body', "{$name}:2:0"], [$exception->subject, $exception->position?->toString()]);
+            }
+        }
+    }
+
+    /** @return iterable<string, array{0: string, 1: string}> template, output */
+    public static function blocksThatNoConditionAffects(): iterable
+    {
+        yield 'element with a class'      => ['{% extends "base" %}<div t:class="{a: show}">{% block body %}b{% endblock %}</div>', '<title>Site</title><main>b</main>'];
+        yield 'condition in a block'      => ['{% extends "base" %}{% block body %}{% if show %}{% block c %}secret{% endblock %}{% endif %}b{% endblock %}', '<title>Site</title><main>b</main>'];
+        yield 'element in a block'        => ['{% extends "base" %}{% block body %}<p t:if="show">{% block c %}secret{% endblock %}</p>b{% endblock %}', '<title>Site</title><main>b</main>'];
+        yield 'loop in a block'           => ['{% extends "base" %}{% block body %}{% for i in [1, 2] %}{% block c %}{{ i }}{% endblock %}{% endfor %}{% endblock %}', '<title>Site</title><main>12</main>'];
+        yield 'block after a condition'   => ['{% extends "base" %}{% if show %}a{% endif %}{% block body %}b{% endblock %}', '<title>Site</title><main>b</main>'];
+        yield 'template without a parent' => ['{% if show %}{% block body %}secret{% endblock %}{% endif %}b', 'b'];
+    }
+
+    #[Test]
+    #[DataProvider('blocksThatNoConditionAffects')]
+    public function aConditionAppliesToABlockInsideAnotherOneOrWithoutAParent(string $template, string $output): void
+    {
+        self::assertSame($output, $this->render($template, ['show' => false], self::LAYOUTS));
     }
 
     #[Test]

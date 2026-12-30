@@ -2,7 +2,7 @@
 
 **Status:** Accepted  
 **Date:** 2026-12-28  
-**Revised:** 2026-12-29 (the version is 6.0.0); 2026-12-30 (a value after a block that closes the markup)  
+**Revised:** 2026-12-29 (the version is 6.0.0); 2026-12-30 (a value after a block that closes the markup; the end of an element as a browser finds it; blocks inside a condition; outputs in the document of a `srcdoc`)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Component:** KaririCode\Template V6  
 **Amends:** ADR-006 (which `t:*` attributes are directives, and how one is written)
@@ -43,15 +43,20 @@ which of two readings the author meant; it can only go on, or stop.
 |---|---|---|---|
 | `t:if`, `t:foreach` or `t:class` without a value in quotes | 7011 | printed the attribute and showed the element | `t:if="expr"` |
 | A directive in a tag that cannot be read: a stray quote or equals sign, a value that never closes, no space before the directive, another tag inside it, an output, a condition or a comment in the name of the element or right behind it, as in `<p{% if a %} class="b"{% endif %} t:if="c">` | 7011 | the same | correct the tag, put a space before the `{`, or put the element inside `{% if %}` |
+| Inside an element with a directive, a tag whose name goes on behind template syntax, where it could be a tag of that element or of one that holds only text, as in `<d{# a #}iv>` or `<div{% if a %}class="b"{% endif %}>` | 7011 | did not count the tag | the whole name, and a space before the `{` |
 | A directive given twice in one tag | 7012 | used the last one | one directive with both conditions |
 | A directive on a closing tag, on a component or on a slot; in a tag whose name stands in another template or block | 7012 | printed the attribute, or gave it to the component as a prop | `{% if %}` around it |
 | Any other attribute whose name starts with `t:`, in HTML, e-mail, RSS and Atom, also right after an output that stands behind the name of the element | 7012 | printed it, so `t:fi` hid nothing | the right name; `{% verbatim %}` around an attribute that belongs to another tool or to an XML namespace |
-| An element with a directive that is never closed, where a tag of the same name inside it has a quote inside an output, or a stray one | 7013 | did not count the inner tag and took its closing tag for that of the element | the missing closing tag |
+| In a template that extends another one, a block inside a condition, a loop or an element with `t:if` or `t:foreach`, when no other block stands around them | 7012 | put the block into the parent, whatever the condition said | the condition inside the block |
+| An element with a directive that is never closed, where a tag of the same name inside it has a quote inside an output, a stray one, or template syntax right behind its name | 7013 | did not count the inner tag and took its closing tag for that of the element | the missing closing tag |
 | An element with a directive that is never closed, where 5.2.0 did not read the directive: `T:IF`, an element with a prefix or an unusual name, a tag with quotes inside an output | 7013 | printed the attribute and showed the element | the missing closing tag |
 | An element with a directive whose closing tag stands only where a browser reads none: in a comment, a CDATA section, a quoted value, or the text of a `<script>`, a `<style>` or an element like `<textarea>` | 7013 | ended the element there and showed the rest of it | the missing closing tag |
+| An element with `t:if` or `t:foreach` that a browser would end at another place than its closing tag, because what stands in it leaves open a comment, a script, a quoted value or an element of the same name, or closes one that it has not opened; blocks, inlined partials and `{% verbatim %}` parts count too | 7013 | hid or repeated what stood up to the closing tag that it found: a part of the element stayed on the page, or a part of the page went with it | close in the element what it opens, and nothing else |
+| Inside an element with a directive, a condition of which one branch opens an element of the same name and another one closes one | 7013 | counted the tags of all branches | the same tags in each branch, or none |
 | Nesting above 256 levels, in an expression or in blocks; in one expression, each operator, bracket and filter counts, so a longer chain is refused too | 7014 | could end the PHP process; a chain of some hundred operators worked | a `{% set %}` for a part of the expression, a macro, a partial, or a value prepared in PHP |
 | An output that a branch leaves inside a JavaScript string, or one between quotes in a script whose `type` depends on a condition | 7070 | escaped the value for another place | the output in code position (ADR-005) |
 | An output after branches that leave the markup at different places, or after a `<` in a text right before another output, when no escaping is safe at all of them: a script, a style sheet, an event handler or a `srcdoc` on one way through the conditions, and another place on the other (ADR-005) | 7070 | escaped the value for one of the places | the output in each branch, or branches that end at the same place; `&lt;` in the text |
+| An output in the document of a `srcdoc` attribute that stands neither in its text nor in a quoted value of a plain attribute: in a script, a style, an event handler, a comment, a value without quotes, or where a URL starts (ADR-005) | 7070 | escaped the value as text | the output in the text of that document; or load the document with `src` |
 | Conditions, or outputs that may name an element, that leave the markup at more than 64 places | 7070 | the same | branches that end at the same place |
 | A runtime include, a component or a slot where one way through the conditions is not in text | 7071 | escaped its markup for text | the same |
 | An output, a runtime include, a component or a slot after a `{% set %}` block that leaves a script, a quote or a tag open, or closes the one around it, when no escaping is safe both with the content of the block and without it (ADR-005) | 7070, 7071 | read the content where the block stands, although only an output writes it | the opening and the closing mark in one block |
@@ -85,7 +90,22 @@ one block.
   quoted value, such as `title="use t:if='a'"`.
 - The element ends at its own closing tag. A tag counts only where a browser
   reads one, so a tag with the same name in a comment, a script or a quoted
-  value neither ends the element nor opens another.
+  value neither ends the element nor opens another. The name of a tag ends
+  where template syntax stands behind it, as in
+  `<li{% if a %} class="b"{% endif %}>`, and a closing tag may hold attributes,
+  as a browser accepts them.
+- A render writes one branch of a condition, so the tags in each branch count
+  from the depth where the condition starts. After it the element is as deep as
+  the branch left it that changed the depth most. When one of two branches opens
+  an element and the other does nothing, a closing tag that follows is taken for
+  that of the inner element.
+- The lexer sees the source of one template. So the code generator checks the
+  end again on the merged page, with the tags of blocks, inlined partials and
+  `{% verbatim %}` parts. At the closing tag a browser has to read tags as it
+  does behind the opening tag, and each element of the same name that started in
+  between has to be closed. The same goes for the names of the elements with
+  directives around it. What only some branches opened or closed counts as right
+  when it can be right.
 - A tag that ends in `/>` has no content, also right after an output in a value
   without quotes, as in `cx={{ x }}/>`. There a browser takes the `/` for a part
   of the value. The lexer does so too when more closing tags with the name of
@@ -128,7 +148,9 @@ one block.
 - A macro, a `{% set %}` block or a partial that is included at runtime is
   compiled without the tag that it is printed into. When it writes only
   attributes, the engine does not see that a directive among them stands in a
-  tag, and prints it.
+  tag, and prints it. When it opens an element that the page closes, the engine
+  does not see that either, and an element of the same name around it ends too
+  early.
 
 ## ARFA 1.3
 

@@ -73,16 +73,24 @@ final class TagReader
         return preg_match(self::PLAIN, $this->source, $m, 0, $offset) === 1 ? $m[0] : null;
     }
 
+    /** The name of the tag at $offset as it is written, with the template syntax in it. */
+    public function nameAt(int $offset): string
+    {
+        $start        = $offset + ($this->charAt($offset + 1) === '/' ? 2 : 1);
+        $this->cursor = $start;
+        $this->skipTo(self::SPACE . '/><');
+
+        return substr($this->source, $start, $this->cursor - $start);
+    }
+
     public function tagAt(int $offset): Tag
     {
         $closing         = $this->charAt($offset + 1) === '/';
         $start           = $offset + ($closing ? 2 : 1);
-        $this->cursor    = $start;
         $this->malformed = false;
         $this->unclosed  = false;
 
-        $this->skipTo(self::SPACE . '/><');
-        $name       = substr($this->source, $start, $this->cursor - $start);
+        $name       = $this->nameAt($offset);
         $attributes = $this->attributes();
         $endedBy    = $this->ending();
         $last       = $attributes === [] ? $start + strlen($name) : $attributes[count($attributes) - 1]->end;

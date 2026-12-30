@@ -126,6 +126,8 @@ final class EscapingTest extends EngineTestCase
         yield 'next URL, after an output' => ['<a ping="{% if w %}/x{{ u }}" href="{% else %}/y{% endif %}{{ v }}">', ['w' => true], '<a ping="/x" href="">'];
         yield 'text of the round before' => ['{% for i in [1, 2] %}<a href="{% if i == 1 %}/x{% endif %}{{ v }}">{% endfor %}', [], '<a href="/xjavascript:alert(1)"><a href="">'];
         yield 'second of two URLs'     => ['<a href="/x{% if w %}"><a href="{% endif %}{% if u %}/y/{% endif %}{{ v }}">', ['w' => true], '<a href="/x"><a href="">'];
+        yield 'element with t:if'      => ["<a href=\"<b t:if='u'>/</b>{{ v }}\">", [], '<a href="">'];
+        yield 'element with t:foreach' => ["<a href=\"<b t:foreach='list as s'>/</b>{{ v }}\">", [], '<a href="">'];
     }
 
     /** @param array<string, mixed> $context */
@@ -227,6 +229,8 @@ final class EscapingTest extends EngineTestCase
         yield 'after a capture'       => ['{% set s %}<a href="{% endset %}{!! s !!}{% if u %}/x/{% endif %}{{ v }}">', ['u' => true], '<a href="/x/item:5">'];
         yield 'opened by a branch'    => ['{% if u %}<a href="/x/{% else %}<a href="{% endif %}{% if u %}{{ v }}">{% endif %}', ['u' => true], '<a href="/x/item:5">'];
         yield 'around a macro'        => ['{% if u %}<a href="{% endif %}{% for s in list %}/{{ s }}{% endfor %}{% macro m() %}<a href="">{% endmacro %}{{ v }}">', ['u' => true, 'list' => ['a']], '<a href="/aitem:5">'];
+        yield 'element with t:if'     => ["<a href=\"<b t:if='u'>/</b>{{ v }}\">", ['u' => true], '<a href="<b>/</b>item:5">'];
+        yield 'element with t:foreach' => ["<a href=\"<b t:foreach='list as s'>/</b>{{ v }}\">", ['list' => ['a']], '<a href="<b>/</b>item:5">'];
     }
 
     /** @param array<string, mixed> $context */
@@ -350,7 +354,6 @@ final class EscapingTest extends EngineTestCase
         yield 'style after them, without it'       => ['{% if x %}a{% else %}b{% endif %}{% if not x %}<style>{% endif %}{{ v }}', 'c}d', 'ac\\00007Dd', 'b<style>c\\00007Dd'];
         yield 'reference that the branch begins'   => ['<a href="{% if x %}&#x{% endif %}20;{{ v }}">', $url, '<a href="&#x20;">', '<a href="20;">'];
         yield 'tag that a branch begins'           => ['{% if y %}<a href="/{% elseif x %}<a href="{% else %}<{% endif %}a href="{{ v }}">', $url, '<a href="a href="">', '<a href="">'];
-        yield 'element with t:if'                  => ["<p t:if=\"x\">{% if y %}<b c=\"{% else %}<b c='\">{% endif %}</p><a href=\"{{ v }}\">", $url, "<p><b c='\"></p><a href=\"\">", '<a href="">'];
     }
 
     #[Test]
@@ -555,12 +558,9 @@ final class EscapingTest extends EngineTestCase
         yield 'macro'                  => ['{% macro m() %}{% endmacro %}{% if m() == "" %}<style>{% endif %}{% if m() == "" %}</style>{% endif %}{{ v }}'];
         yield 'variable set in a capture' => ['{% if x %}<style>{% endif %}{% set y %}{% set x = 1 %}{% endset %}{% if x %}</style>{% endif %}{{ v }}'];
         yield 'variable set by a capture' => ['{% if x %}<style>{% endif %}{% set x %}1{% endset %}{% if x %}</style>{% endif %}{{ v }}'];
-        yield 'element with t:if'               => ['<script><p t:if="x"></script></p>{{ v }}'];
-        yield 'element with t:foreach'          => ['<script><p t:foreach="[] as i"></script></p>{{ v }}'];
         yield 'value of t:foreach'              => ['{% if x %}<style>{% endif %}<p t:foreach="[1] as x">{% if x %}</style>{% endif %}{{ v }}</p>'];
         yield 'key of t:foreach'                => ['{% if x %}<style>{% endif %}<p t:foreach="[1] as x => i">{% if x %}</style>{% endif %}{{ v }}</p>'];
         yield 'loop of t:foreach'               => ['{% for i in [1] %}{% if loop.first %}<style>{% endif %}<p t:foreach="[1] as j">{% if loop.first %}</style>{% endif %}{{ v }}</p>{% endfor %}'];
-        yield 'value of t:foreach, after it'    => ['<p t:foreach="[1] as x">{% if x %}<style>{% endif %}</p>{% if x %}</{% endif %}{% if x %}style>{% endif %}{{ v }}'];
         yield 'script or a tag that an output names' => ['1 <{{ v }}<script>{{ v }}'];
         yield 'script or a value in such a tag' => ['1 <{{ v }} b="<script>{{ v }}'];
         yield 'script or a later part of such a value' => ['1 <{{ v }} b="{{ v }}<script>{{ v }}'];
@@ -588,6 +588,122 @@ final class EscapingTest extends EngineTestCase
             $this->render(str_replace('{{ v }}', 'a', $template), ['x' => null]),
             $this->render(str_replace('{{ v }}', '{!! v !!}', $template), ['v' => 'a', 'x' => null]),
         );
+    }
+
+    /** @return iterable<string, array{0: string, 1: string, 2: string}> the document in `srcdoc`, what an output and a raw output write */
+    public static function documentsInAnAttribute(): iterable
+    {
+        $text = '&#x26;&#x23;039&#x3b;&#x26;quot&#x3b;&#x26;gt&#x3b;&#x26;lt&#x3b;b&#x26;gt&#x3b;&#x26;amp&#x3b;quot&#x3b;';
+        $safe = '&#x27;&#x22;&#x3e;&#x3c;b&#x3e;&#x26;quot&#x3b;';
+
+        yield 'whole document'         => ['{{ v }}', $text, $safe];
+        yield 'text'                   => ['<p>{{ v }}</p>', $text, $safe];
+        yield 'text, by references'    => ['&lt;p&gt;{{ v }}&lt;/p&gt;', $text, $safe];
+        yield 'text after a script'    => ['<script>f()</script>{{ v }}', $text, $safe];
+        yield 'text of a title'        => ['<title>{{ v }}</title>', $text, $safe];
+        yield 'text after a condition' => ['{% if v %}<b>{% endif %}{{ v }}', $text, $safe];
+        yield 'quoted value'           => ["<p title='{{ v }}'>a</p>", $text, $text];
+        yield 'quotes by references'   => ['<p title=&quot;{{ v }}&quot;>a</p>', $text, $text];
+        yield 'later part of a URL'    => ["<a href='/{{ v }}'>a</a>", $text, $text];
+    }
+
+    /** The browser reads the references of the attribute, and then the document in it: the value stays where it is in both. */
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('documentsInAnAttribute')]
+    public function anOutputInADocumentOfAnAttributeStaysWhereItIs(string $document, string $text, string $safe): void
+    {
+        $value    = '\'"><b>&quot;';
+        $template = "<iframe srcdoc=\"{$document}\"></iframe>";
+        $page     = str_replace('{% if v %}<b>{% endif %}', '<b>', $template);
+
+        self::assertSame(str_replace('{{ v }}', $text, $page), $this->render($template, ['v' => $value]));
+        self::assertSame(str_replace('{{ v }}', $safe, $page), $this->render($template, ['v' => new SafeString($value)]));
+        self::assertSame(str_replace('{{ v }}', $value, $page), $this->render(str_replace('{{ v }}', '{!! v !!}', $template), ['v' => $value]));
+    }
+
+    /** @return iterable<string, array{0: string}> the document in `srcdoc` */
+    public static function documentsWhereNoEscapingFits(): iterable
+    {
+        yield 'script'                     => ['<script>f({{ v }})</script>'];
+        yield 'script, by references'      => ['&lt;script&gt;f({{ v }})&lt;/script&gt;'];
+        yield 'script that a branch opens' => ['{% if x %}<script>{% endif %}f({{ v }})'];
+        yield 'handler'                    => ["<a onclick='f({{ v }})'>a</a>"];
+        yield 'style sheet'                => ['<style>b { color: {{ v }} }</style>'];
+        yield 'style'                      => ["<b style='color: {{ v }}'>a</b>"];
+        yield 'URL'                        => ["<a href='{{ v }}'>a</a>"];
+        yield 'URL after a condition'      => ["<a href='{% if x %}/{% endif %}{{ v }}'>a</a>"];
+        yield 'value without quotes'       => ['<b title={{ v }}>a</b>'];
+        yield 'name of an attribute'       => ['<b {{ v }}>a</b>'];
+        yield 'name of an element'         => ['<{{ v }}>a'];
+        yield 'comment'                    => ['<!-- {{ v }} -->'];
+        yield 'document in it'             => ["<iframe srcdoc='{{ v }}'></iframe>"];
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('documentsWhereNoEscapingFits')]
+    public function anOutputInADocumentOfAnAttributeWhereNoEscapingFitsFailsCompilation(string $document): void
+    {
+        $template = "<p>\n<iframe srcdoc=\"{$document}\"></iframe>";
+
+        try {
+            $this->render($template, ['v' => 'a', 'x' => null]);
+            self::fail("Compiled: {$document}");
+        } catch (CompilationException $exception) {
+            self::assertSame(TmCode::UnsafeOutputPosition, $exception->errorCode);
+            self::assertStringContainsString('Output inside srcdoc, but neither in the text of its document nor in a quoted value of a plain attribute', $exception->getMessage());
+            self::assertSame(2, $exception->position?->line);
+        }
+
+        self::assertSame(
+            $this->render(str_replace('{{ v }}', 'a', $template), ['x' => null]),
+            $this->render(str_replace('{{ v }}', '{!! v !!}', $template), ['v' => 'a', 'x' => null]),
+        );
+    }
+
+    /** @return iterable<string, array{0: string, 1: string, 2: string}> template, expected with a list of URLs, with one of a script */
+    public static function animatedUrls(): iterable
+    {
+        $list = '/a;javascript:alert(1);/b';
+
+        yield 'values'                => ['<animate attributeName="href" values="{{ v }}">', '<animate attributeName="href" values="/a;;/b">', '<animate attributeName="href" values="">'];
+        yield 'later one of values'   => ['<animate values="/x;{{ v }}">', '<animate values="/x;/a;;/b">', '<animate values="/x;">'];
+        yield 'values, later in one'  => ['<animate values="/x{{ v }}">', '<animate values="/x/a;;/b">', '<animate values="/x">'];
+        yield 'values without quotes' => ['<animate values={{ v }}>', '<animate values=&#x2f;a;;&#x2f;b>', '<animate values=>'];
+        yield 'to'                    => ['<animate to="{{ v }}">', "<animate to=\"{$list}\">", '<animate to="">'];
+        yield 'to of a set'           => ['<set to="{{ v }}">', "<set to=\"{$list}\">", '<set to="">'];
+        yield 'from'                  => ['<animate from="{{ v }}">', "<animate from=\"{$list}\">", '<animate from="">'];
+        yield 'by'                    => ['<animate by="{{ v }}">', "<animate by=\"{$list}\">", '<animate by="">'];
+    }
+
+    /** An animation in a drawing gives the `href` of a link the values that it lists. */
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('animatedUrls')]
+    public function theUrlsOfAnAnimationAreChecked(string $template, string $list, string $script): void
+    {
+        self::assertSame($list, $this->render($template, ['v' => '/a;javascript:alert(1);/b']));
+        self::assertSame($script, $this->render($template, ['v' => 'javascript:alert(1)']));
+        self::assertSame($script, $this->render($template, ['v' => new SafeString('javascript:alert(1)')]));
+    }
+
+    /** @return iterable<string, array{0: string, 1: string}> template, expected */
+    public static function numbersThatAreNotFinite(): iterable
+    {
+        yield 'script'       => ['<script>let a = {{ 10 ** 400 }}, b = {{ 10 ** 400 - 10 ** 400 }}, c = {{ v }};</script>', '<script>let a = null, b = null, c = null;</script>'];
+        yield 'handler'      => ['<a onclick="f({{ -10 ** 401 }}, {{ v }})">', '<a onclick="f(null, null)">'];
+        yield 'text'         => ['{{ 10 ** 400 }} {{ v }}', 'INF INF'];
+        yield 'style'        => ['<b style="top: {{ 10 ** 400 }}{{ v }}">', '<b style="top: INFINF">'];
+    }
+
+    /** JSON has no word for such a number, and a constant prints what a value prints. */
+    #[Test]
+    #[DataProvider('numbersThatAreNotFinite')]
+    public function aConstantThatIsNotFiniteIsWrittenAsAValueIs(string $template, string $expected): void
+    {
+        self::assertSame($expected, $this->render($template, ['v' => INF]));
+        self::assertSame($expected, $this->engine(['main' => $template], options: new EngineOptions(optimize: false))->render('main', ['v' => INF])->output);
     }
 
     #[Test]
@@ -804,6 +920,8 @@ final class EscapingTest extends EngineTestCase
         yield 'closed in one branch'  => ['<script>let s = "{% if u %}"{% endif %}; let n = {{ v }};</script>', 'string'];
         yield 'closed in the last one' => ['<script>let s = "{% if u %}{% else %}"{% endif %}; let n = {{ v }};</script>', 'string'];
         yield 'opened in the first'   => ['<script>let s = {% if u %}"{% else %}1{% endif %}; let n = {{ v }};</script>', 'string'];
+        yield 'end tag of an element with t:if' => ['<script>let s = "<p t:if="u">"</p>; let n = {{ v }};</script>', 'regular expression'];
+        yield 'opened in an element with t:if' => ['<script>let s = <p t:if="u">"</p>; let n = {{ v }};</script>', 'string'];
     }
 
     #[Test]

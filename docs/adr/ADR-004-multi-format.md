@@ -31,7 +31,7 @@ Markdown, RSS and Atom. Round 2 found the original design broken at runtime:
 | `html`, `email` | `HtmlCodeGenerator` | context-escaped HTML (ADR-005) |
 | `json` | `JsonCodeGenerator` | a JSON **value** (`json_encode`) |
 | `text`, `markdown` | `TextCodeGenerator` | the value as a string, unescaped |
-| `rss`, `atom` | `XmlCodeGenerator` | `ENT_XML1`-escaped text |
+| `rss`, `atom` | `XmlCodeGenerator` | `ENT_XML1`-escaped text, with U+FFFD for a character that XML does not allow |
 
 3. **Unknown formats fail** with `TM_7003` instead of falling back to HTML.
 4. **Static include inlining** happens only when the partial has the same format as the

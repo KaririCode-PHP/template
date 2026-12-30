@@ -6,7 +6,7 @@
 **Amended:** 2026-12-07 (event handlers, JavaScript literals, srcdoc, URL start, markup compiled elsewhere)  
 **Amended:** 2026-12-28 (a value that starts with `:`; three limits of the URL check; comments, scripts and cut marks read by the HTML standard; values without a JSON form; arrays; every way through the conditions; values without quotes that print nothing; names that an output writes)  
 **Amended:** 2026-12-29 (what a `{% set %}` block leaves open; conditions that a loop changes; where a later round of a loop starts a URL)  
-**Amended:** 2026-12-30 (what the text after a capture that closes the markup shows)  
+**Amended:** 2026-12-30 (what the text after a capture that closes the markup shows; outputs in the document of a `srcdoc`; URLs that an SVG animation writes)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Component:** KaririCode\Template V4.0
 
@@ -107,7 +107,8 @@ Rules:
   `{% if a %}` may close, and `{% if not a %}` stands for the other ways. Two conditions are
   the same when they compile to the same PHP, no variable in them gets a value in between,
   and they call no function, macro or method, because such a call may answer differently the
-  next time. A filter has to give the same result for the same value. The body of a loop is
+  next time. A filter has to give the same result for the same value, and a property, a getter and
+  the count of an object have to give the same answer during one render. The body of a loop is
   compiled once for all rounds, so a variable that it sets counts as changed from its start.
 - **What a capture leaves open counts as open.** The content of a `{% set %}` block is read from
   the place where the block stands. When it leaves the markup at another place, as `<script>` or
@@ -133,6 +134,15 @@ Rules:
   `on*` values before the script engine runs them and `srcdoc` values before they are
   parsed as a document, so a JavaScript literal or escaped text alone would come back
   out: both get attribute escaping on top (the Latte order for `on*`).
+- **The document of a `srcdoc` has places of its own.** What the template writes into the value is
+  read as a document. The escaping of text is right in its text and in a quoted value of a plain
+  attribute, and an output stands there or compilation fails with `TM_7070`. Elsewhere, as in a
+  script or a link of that document, the value would need two escapings, one for each reader. A
+  template of its own, which the page loads with `src`, gives such a document the right ones.
+- **An SVG animation writes attributes.** `<animate>` and `<set>` can write the `href` of the link
+  around them, so their `to`, `from` and `by` are checked like a URL, and so is each part of
+  `values`, which is a list with `;` between its parts. Numbers, colors, lengths and times pass
+  the check: none of them has a colon behind a name.
 - **Values in JavaScript are JSON literals, so they belong in code position.** A
   `JavaScriptScanner` follows `<script>` bodies (unless their `type` names a data block)
   and decoded `on*` values; an escaped output inside a string, template literal or
@@ -202,6 +212,8 @@ Rules:
   decodes character references and percent-encoding before it runs the script, so the value
   can leave a string and run as code. Refusing it needs a major version for the same reason.
 - Inside CSS, values are escaped but `url(...)` schemes are not validated.
+- Each output in the `values` of an SVG animation counts as the start of a URL, also after literal
+  text, so in `values="/a/{{ b }}"` a value such as `c:d` is left out.
 - `srcset` is checked only at the start of the value.
 - The JavaScript scanner is a lexer, not a parser: a regular expression it reads as a
   division (or the reverse) is misread up to the end of that line. Template literals and

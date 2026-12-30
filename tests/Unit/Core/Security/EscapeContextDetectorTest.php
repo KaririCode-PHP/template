@@ -14,6 +14,7 @@ use KaririCode\Template\Core\Security\HtmlReading;
 use KaririCode\Template\Core\Security\HtmlTokenizer;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -942,5 +943,140 @@ final class EscapeContextDetectorTest extends TestCase
         $script->process('<script>');
 
         self::assertNull(EscapeContextDetector::afterOneOf([$detector, $script])?->commonContext());
+    }
+
+    /** @return iterable<string, array{0: string, 1: string, 2: bool}> what stands before a `<div>` with a directive, what stands in it, whether its closing tag is its end */
+    public static function elements(): iterable
+    {
+        yield 'text'                          => ['', 'a', true];
+        yield 'element of its name'           => ['', '<div>a</div>', true];
+        yield 'the same in upper case'        => ['', '<DIV>a</div>', true];
+        yield 'one without an end'            => ['', '<div>a', false];
+        yield 'end of the element'            => ['', 'a</div>', false];
+        yield 'element that starts anew'      => ['', '</div><div>', false];
+        yield 'other elements'                => ['', '<b><p></i>', true];
+        yield 'tag that closes itself'        => ['', '<div/>', true];
+        yield 'value that ends in a slash'    => ['', '<div a=b/>', true];
+        yield 'the same with content'         => ['', '<div a=b/></div>', true];
+        yield 'tag of its name in a comment'  => ['', '<!-- <div> -->', true];
+        yield 'tag in a value'                => ['', '<a b="<div>">', true];
+        yield 'tag in a script'               => ['', '<script>"<div>"</script>', true];
+        yield 'tag in a text area'            => ['', '<textarea><div></textarea>', true];
+        yield 'comment'                       => ['', '<!-- a', false];
+        yield 'declaration'                   => ['', '<!a', false];
+        yield 'script'                        => ['', '<script>', false];
+        yield 'style sheet'                   => ['', '<style>', false];
+        yield 'text area'                     => ['', '<textarea>', false];
+        yield 'value'                         => ['', '<a b="', false];
+        yield 'tag, whose end was forgotten'  => ['', '<a ', true];
+        yield 'title of a drawing'            => ['<svg>', '<title/>', true];
+        yield 'character data of a drawing'   => ['<svg>', '<![CDATA[<div>]]>', true];
+        yield 'in a script'                   => ['<script>', '"a"', true];
+        yield 'in a script that ends'         => ['<script>', '</script>', false];
+        yield 'in an escaped script'          => ['<script><!-- ', '<script>', false];
+        yield 'in a comment'                  => ['<!-- ', 'a<div></div>', true];
+        yield 'in a comment that ends'        => ['<!-- ', '-->', false];
+        yield 'in a value'                    => ['<a b="', 'c', true];
+        yield 'in a value that ends'          => ['<a b="', '"', false];
+        yield 'in a text area'                => ['<textarea>', 'a', true];
+        yield 'in a text area that ends'      => ['<textarea>', '</textarea>', false];
+        yield 'in the document of a frame'    => ['<iframe srcdoc="', '<b>', true];
+        yield 'in one, comment'               => ['<iframe srcdoc="', '<!--', false];
+        yield 'in one, comment that ends'     => ['<iframe srcdoc="', '<!-- a -->', true];
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('elements')]
+    public function theClosingTagEndsAnElementWhereABrowserReadsItAsOne(string $before, string $content, bool $isEnd): void
+    {
+        foreach ([1, 1_000] as $length) {
+            $detector = new EscapeContextDetector();
+            $detector->process("{$before}<div>");
+            $detector->startElement('div');
+            array_map($detector->process(...), str_split($content, $length));
+
+            self::assertSame($isEnd, (clone $detector)->endElement());
+            self::assertSame($isEnd, $detector->endElement());
+        }
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function xmlKnowsNoElementsOfTextButSectionsOfIt(): void
+    {
+        foreach (['<script>' => true, '<title>' => true, '<![CDATA[<div>]]>' => true, '<![CDATA[<div>' => false, '<![CDATA[]]]>' => true, '<div>' => false] as $content => $isEnd) {
+            foreach ([1, 1_000] as $length) {
+                $detector = EscapeContextDetector::forXml();
+                $detector->process('<div>');
+                $detector->startElement('div');
+                array_map($detector->process(...), str_split($content, $length));
+
+                self::assertSame($isEnd, $detector->endElement(), $content);
+            }
+        }
+    }
+
+    /** @return iterable<string, array{0: string, 1: bool, 2: bool}> markup in a `srcdoc`, whether the escaping of text is not enough behind it, whether a value of the document is written there */
+    public static function documents(): iterable
+    {
+        yield 'start'                  => ['', false, false];
+        yield 'text'                   => ['<p>a', false, false];
+        yield 'text area'              => ['<textarea>', false, false];
+        yield 'value'                  => ["<p title='", false, true];
+        yield 'text after a value'     => ["<p title=''>", false, false];
+        yield 'text after a script'    => ['<script></script>', false, false];
+        yield 'later in a URL'         => ["<a href='/", false, true];
+        yield 'URL'                    => ["<a href='", true, false];
+        yield 'handler'                => ["<a onclick='", true, false];
+        yield 'style'                  => ["<a style='", true, false];
+        yield 'document'               => ["<iframe srcdoc='", true, false];
+        yield 'value without quotes'   => ['<p title=', true, false];
+        yield 'name of an attribute'   => ['<p ', true, false];
+        yield 'name of an element'     => ['<', true, false];
+        yield 'name of an end tag'     => ['a</', true, false];
+        yield 'comment'                => ['<!-- ', true, false];
+        yield 'script'                 => ['<script>', true, false];
+        yield 'script with references' => ['&lt;script&#62;', true, false];
+        yield 'style sheet'            => ['<style>', true, false];
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('documents')]
+    public function theDocumentOfAFrameIsReadToo(string $markup, bool $isUnsafe, bool $isValue): void
+    {
+        $detector = new EscapeContextDetector();
+        $detector->process("<iframe srcdoc=\"{$markup}");
+
+        self::assertSame(HtmlContext::SrcDoc, $detector->currentContext());
+        self::assertSame([$isUnsafe, $isValue], [$detector->isUnsafeInSrcDoc(), $detector->isValueInSrcDoc()]);
+
+        $detector->process('" title="');
+
+        self::assertSame([false, false], [$detector->isUnsafeInSrcDoc(), $detector->isValueInSrcDoc()]);
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function anAnimationWritesUrls(): void
+    {
+        foreach ([
+            '<animate values="'      => [HtmlContext::Url, true],
+            '<animate values="/a;'   => [HtmlContext::Url, true],
+            '<ANIMATE VALUES='       => [HtmlContext::UrlUnquoted, true],
+            '<animate to="'          => [HtmlContext::Url, false],
+            '<animate from="'        => [HtmlContext::Url, false],
+            '<set to="'              => [HtmlContext::Url, false],
+            '<animate by="'          => [HtmlContext::Url, false],
+            '<animate to="/a'        => [HtmlContext::Attribute, false],
+            '<animate begin="'       => [HtmlContext::Attribute, false],
+            '<p values="'            => [HtmlContext::Attribute, false],
+        ] as $markup => [$context, $isList]) {
+            $detector = new EscapeContextDetector();
+            $detector->process($markup);
+
+            self::assertSame([$context, $isList], [$detector->currentContext(), $detector->isInUrlList()], $markup);
+        }
     }
 }

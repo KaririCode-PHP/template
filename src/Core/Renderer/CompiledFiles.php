@@ -49,6 +49,9 @@ final class CompiledFiles
     private const int FILES_LEFT = 2048;
     private const int SECONDS_KEPT = 60;
 
+    /** What the temporary name of a file starts with; six letters and digits follow. */
+    private const string TEMPORARY = 'kc-template-';
+
     /** On one line with the first of the compiled code, whose line numbers stay. */
     private const string OPENING = '<?php return static function (array $__ctx, array $__globals, array $__filters, array $__fns, \\'
         . ComponentRegistry::class . ' $__components, \Closure $__includer, \Closure $__access): void { ?>';
@@ -102,16 +105,10 @@ final class CompiledFiles
 
     private static function write(string $directory, string $path, string $code): void
     {
-        $temporary = $directory . '/' . bin2hex(random_bytes(16)) . '.tmp';
-        $file      = @fopen($temporary, 'xb');
+        // With mode 0600 from the start, whatever the umask is. PHP takes another directory when it cannot write to this one.
+        $temporary = (string) @tempnam($directory, self::TEMPORARY);
 
-        if ($file === false) {
-            throw CompiledFileException::fileNotWritten($directory);
-        }
-
-        $written = @chmod($temporary, 0o600) && @fwrite($file, $code) === strlen($code);
-
-        if (!fclose($file) || !$written || !@rename($temporary, $path)) {
+        if (dirname($temporary) !== $directory || @file_put_contents($temporary, $code) !== strlen($code) || !@rename($temporary, $path)) {
             @unlink($temporary);
 
             throw CompiledFileException::fileNotWritten($directory);
@@ -126,7 +123,7 @@ final class CompiledFiles
         $entries = scandir($directory);
         $files   = array_filter(
             $entries === false ? [] : $entries,
-            static fn(string $entry): bool => preg_match('/\A(?:[0-9a-f]{64}\.php|[0-9a-f]{32}\.tmp)\z/', $entry) === 1,
+            static fn(string $entry): bool => preg_match('/\A(?:[0-9a-f]{64}\.php|' . self::TEMPORARY . '[0-9A-Za-z]{6})\z/', $entry) === 1,
         );
 
         if (count($files) <= self::MOST_FILES) {

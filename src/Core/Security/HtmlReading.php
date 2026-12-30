@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Core\Security;
 
+use KaririCode\Template\Enum\HtmlContext;
+
 /**
  * The markup of a template as one render writes it, read text after text.
  *
@@ -40,10 +42,10 @@ namespace KaririCode\Template\Core\Security;
 final class HtmlReading
 {
     /**
-     * The end of a text that may be the start of a mark: `<`, `</scr`, `<!-`, `--`, `&#3`, and in a
-     * script `*`, `$` or a carriage return. References in a handler can write marks too, hence `;`.
+     * The end of a text that may be the start of a mark: `<`, `</scr`, `<!-`, `<![CD`, `--`, `&#3`, and in
+     * a script `*`, `$` or a carriage return. References in a handler can write marks too, hence `;`.
      */
-    private const string UNFINISHED = '/(?:[-!;*$\r\/]|[<&][\/#]?[a-zA-Z0-9]*+)++\z/';
+    private const string UNFINISHED = '/(?:<!\[[A-Z]*+|[-!;*$\r\/\]]|[<&][\/#]?[a-zA-Z0-9]*+)++\z/';
 
     /** Longer than every mark. */
     private const int LONGEST_MARK = 64;
@@ -120,6 +122,22 @@ final class HtmlReading
         $this->finish();
     }
 
+    /**
+     * Where an output stands here, if the escaping of text is safe there: in a text, or in the value of a plain attribute
+     * between quotes. Null at any other place, such as a script, a URL, a comment or a name.
+     */
+    public function placeOfText(): ?HtmlContext
+    {
+        $context = $this->markup->context();
+        $isName  = $this->markup->isInTag() || preg_match('/<\/?\z/', $this->unfinished) === 1;
+
+        return match (true) {
+            $context === HtmlContext::Attribute        => $context,
+            $context === HtmlContext::Text && !$isName => $context,
+            default                                    => null,
+        };
+    }
+
     /** From here on $start tells whether an output here is at the start of the URL being written. */
     public function assumeUrlStart(bool $start): void
     {
@@ -163,6 +181,56 @@ final class HtmlReading
     public function goOnInComment(): void
     {
         $this->known->goOnInComment();
+    }
+
+    /** Behind the opening tag of an element with a directive. */
+    public function startElement(string $name): void
+    {
+        foreach ($this->readings() as $markup) {
+            $markup->elements->start(name: $name, cover: $markup->cover());
+        }
+    }
+
+    /** Before its closing tag. */
+    public function endElement(): bool
+    {
+        $ends = false;
+
+        foreach ($this->readings() as $markup) {
+            $ends = $markup->elements->end($markup->cover());
+        }
+
+        return $ends;
+    }
+
+    /** The output after `<` wrote no name: what follows is text. */
+    public function goOnInText(): void
+    {
+        $this->markup->goOnInText();
+        $this->finish();
+    }
+
+    /**
+     * From here on this way stands for $other too, which has come to the same place.
+     *
+     * @param bool $areBothTaken see OpenElements::join()
+     */
+    public function join(self $other, bool $areBothTaken): void
+    {
+        $this->conditions = array_intersect_assoc($this->conditions, $other->conditions);
+        $this->isCaptured = $this->isCaptured && $other->isCaptured;
+
+        $others = $other->readings();
+
+        foreach ($this->readings() as $i => $markup) {
+            $markup->elements->join(($others[$i] ?? $other->markup)->elements, $areBothTaken);
+        }
+    }
+
+    /** @return non-empty-list<HtmlTokenizer> the reading without the unfinished end of the last text, if there is one, and the reading with it */
+    private function readings(): array
+    {
+        return $this->known === $this->markup ? [$this->markup] : [$this->known, $this->markup];
     }
 
     /** What the reading of the text that follows depends on: equal for two readings that go on alike. */

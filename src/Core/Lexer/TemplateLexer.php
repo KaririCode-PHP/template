@@ -21,8 +21,9 @@ use KaririCode\Template\Exception\TokenizationException;
  * Delimiter scanning is quote- and brace-aware, so `{{ {a: {b: 1}} }}` and
  * `{{ '}}' }}` are tokenized correctly. Directive elements are closed at the
  * matching end tag, counting nested elements of the same name; a tag in a
- * comment, a script or a quoted value is none (TagOutline). The first newline
- * after `%}` / `#}` is dropped, as in Twig.
+ * comment, a script or a quoted value is none (TagOutline), and each branch of
+ * a condition counts from the same depth. The first newline after `%}` / `#}`
+ * is dropped, as in Twig.
  *
  * Preconditions: the input is a complete template source; every delimiter must be closed
  * (TM_7010).
@@ -80,7 +81,7 @@ final class TemplateLexer
     /** @var list<Token> */
     private array $tokens = [];
     private bool $trimNextText = false;
-    /** @var list<array{tag: string, depth: int, line: int, markup: string, next: array{0: ?string, 1: int, 2: string}}> the last one is the innermost */
+    /** @var list<array{tag: string, depth: int, branches: list<array{int, int}>, line: int, markup: string, next: array{0: ?string, 1: int, 2: string}}> the last one is the innermost */
     private array $openDirectives = [];
     private DirectiveReader $directives;
 
@@ -89,6 +90,9 @@ final class TemplateLexer
 
     /** The TagOutline of the source, drawn for the first element with a directive. */
     private ?string $outline = null;
+
+    /** The source without template syntax, made for the first tag in a comment or a script that needs it. */
+    private ?string $markup = null;
 
     /** @var array<string, array<int, true>> by element and markup, what ElementTags::withContent() found */
     private array $withContent = [];
@@ -121,6 +125,7 @@ final class TemplateLexer
         $this->directives     = new DirectiveReader($source);
         $this->component      = -1;
         $this->outline        = null;
+        $this->markup         = null;
         $this->withContent    = [];
 
         while ($this->cursor < $this->length) {
@@ -138,7 +143,8 @@ final class TemplateLexer
                 'component'   => $this->lexComponentTag(),
                 'directive'   => $this->lexDirectiveTag(),
                 'nestedOpen'  => $this->lexNestedOpen($lexeme),
-                default       => $this->lexNestedClose($lexeme),
+                'nestedClose' => $this->lexNestedClose($lexeme),
+                default       => throw TokenizationException::nameInterrupted(substr($this->source, $offset, 40), $this->line),
             };
         }
 
@@ -256,6 +262,10 @@ final class TemplateLexer
 
         $this->tokens[] = new Token(type: $type, value: $inner, line: $line, offset: $innerStart);
 
+        if ($type === TokenType::Tag) {
+            $this->followBranches($inner);
+        }
+
         if ($trimNext) {
             $this->trimNextText = true;
         } elseif ($type === TokenType::Tag || $type === TokenType::Comment) {
@@ -367,7 +377,7 @@ final class TemplateLexer
         ['tag' => $tag, 'directives' => $directives, 'markup' => $markup] = $this->directives->read($this->cursor, $this->line);
 
         $element = strtolower($tag->name);
-        $isEmpty = $this->isEmpty($tag);
+        $isEmpty = $this->isEmpty($tag, $element);
         $content = $isEmpty ? null : $this->contentOf($tag, $element);
 
         if ($isEmpty && !$tag->selfClosing) {
@@ -402,7 +412,7 @@ final class TemplateLexer
      * What $openDirectives holds for an element, null when it has no content. A `<link>` or another element
      * that is void in a page has some when its closing tag is the next tag with its name, as in a feed.
      *
-     * @return array{tag: string, depth: int, line: int, markup: string, next: array{0: ?string, 1: int, 2: string}}|null
+     * @return array{tag: string, depth: int, branches: list<array{int, int}>, line: int, markup: string, next: array{0: ?string, 1: int, 2: string}}|null
      */
     private function contentOf(Tag $tag, string $element): ?array
     {
@@ -410,31 +420,72 @@ final class TemplateLexer
         $next   = ElementTags::after(offset: $tag->end, element: $element, markup: $markup);
         $isVoid = in_array($element, self::VOID_ELEMENTS, true) && $next[0] !== 'nestedClose';
 
-        return $isVoid ? null : ['tag' => $element, 'depth' => 0, 'line' => $this->line, 'markup' => $markup, 'next' => $next];
+        return $isVoid ? null : ['tag' => $element, 'depth' => 0, 'branches' => [], 'line' => $this->line, 'markup' => $markup, 'next' => $next];
     }
 
-    /** Whether a tag ends in a `/>` that says that its element has no content. */
-    private function isEmpty(Tag $tag): bool
+    /** Whether a tag of $element ends in a `/>` that says that it has no content. */
+    private function isEmpty(Tag $tag, string $element): bool
     {
         if (!$tag->mayCloseItself()) {
             return $tag->selfClosing;
         }
 
-        $element = strtolower($tag->name);
-        $markup  = $this->markupAround($tag);
-        $key     = $element . ($markup === $this->source ? ' in text' : '');
+        $markup = $this->markupAround($tag);
+        $key    = $element . ($markup === $this->outline ? '' : ' in text');
 
         $this->withContent[$key] ??= ElementTags::withContent(element: $element, markup: $markup, source: $this->source);
 
         return !isset($this->withContent[$key][$tag->start]);
     }
 
-    /** Where the other tags of an element stand: in the outline, or in the source for a tag that itself is in a comment or a script. */
+    /** Where the other tags of an element stand: in the outline, or in all of the markup for a tag that itself is in a comment or a script. */
     private function markupAround(Tag $tag): string
     {
         $this->outline ??= TagOutline::of($this->source);
 
-        return $this->outline[$tag->start] === '<' ? $this->outline : $this->source;
+        return $this->outline[$tag->start] === '<' ? $this->outline : $this->markup ??= TagOutline::withoutTemplateSyntax($this->source);
+    }
+
+    /**
+     * A render writes one branch of a condition, so the tags in each of them count from the depth where the
+     * condition starts. Behind it the depth is that of the branch that changed it most.
+     *
+     * @param string $statement what stands in the delimiter
+     */
+    private function followBranches(string $statement): void
+    {
+        $top = array_pop($this->openDirectives);
+
+        if ($top === null) {
+            return;
+        }
+
+        $word = preg_match('/\A(?:if|elseif|else|endif|for|endfor)\b/i', $statement, $m) === 1 ? strtolower($m[0]) : '';
+
+        if ($word === 'if' || $word === 'for') {
+            $top['branches'][] = [$top['depth'], $top['depth']];
+        } elseif ($word !== '' && $top['branches'] !== []) {
+            [$before, $furthest] = array_pop($top['branches']);
+
+            $furthest = self::furthest(before: $before, one: $furthest, other: $top['depth'])
+                ?? throw SyntaxException::branchesOpposed("<{$top['tag']}>", $this->line);
+            $isLast = str_starts_with($word, 'end');
+
+            $top['depth']    = $isLast ? $furthest : $before;
+            $top['branches'] = $isLast ? $top['branches'] : [...$top['branches'], [$before, $furthest]];
+        }
+
+        $this->openDirectives[] = $top;
+    }
+
+    /** Which of two depths is further from $before; null when one of them is above it and the other one below. */
+    private static function furthest(int $before, int $one, int $other): ?int
+    {
+        return match (true) {
+            ($one - $before) * ($other - $before) < 0   => null,
+            abs($other - $before) > abs($one - $before) => $other,
+            default                                     => $one,
+        };
     }
 
     /**
@@ -443,38 +494,50 @@ final class TemplateLexer
      */
     private function lexNestedOpen(string $lexeme): void
     {
-        $tag    = (new TagReader($this->source))->tagAt($this->cursor);
-        $isOpen = $tag->endedBy !== '<' && !$this->isEmpty($tag);
-        $top    = array_pop($this->openDirectives);
+        $tag = (new TagReader($this->source))->tagAt($this->cursor);
+        $top = array_pop($this->openDirectives);
 
         if ($top !== null) {
-            $top['depth']          += $isOpen ? 1 : 0;
+            $top['depth']          += $tag->endedBy !== '<' && !$this->isEmpty($tag, $top['tag']) ? 1 : 0;
             $this->openDirectives[] = $top;
         }
 
         $this->emitTextUntil($this->cursor + strlen($lexeme));
     }
 
+    /** A closing tag with the name of the innermost directive element. What stands in it behind the name is dropped when it closes that element. */
     private function lexNestedClose(string $lexeme): void
     {
         $top = array_pop($this->openDirectives);
 
-        if ($top === null) {
-            $this->emitTextUntil($this->cursor + strlen($lexeme));
+        if ($top !== null && $top['depth'] === 0) {
+            $this->refuseStatements(substr($this->source, $this->cursor, strlen($lexeme)));
+            $this->tokens[] = new Token(type: TokenType::DirectiveClose, value: $top['tag'], line: $this->line, offset: $this->cursor);
+            $this->advanceTo($this->cursor + strlen($lexeme));
 
             return;
         }
 
-        if ($top['depth'] > 0) {
+        if ($top !== null) {
             --$top['depth'];
             $this->openDirectives[] = $top;
-            $this->emitTextUntil($this->cursor + strlen($lexeme));
-
-            return;
         }
 
-        $this->tokens[] = new Token(type: TokenType::DirectiveClose, value: $top['tag'], line: $this->line, offset: $this->cursor);
-        $this->advanceTo($this->cursor + strlen($lexeme));
+        $this->emitTextUntil($this->cursor + 1); // the rest of the tag may hold template syntax
+    }
+
+    /** @param string $tag a closing tag that is dropped: of template syntax it may hold comments only */
+    private function refuseStatements(string $tag): void
+    {
+        $from = 0;
+
+        while (preg_match('/' . Delimiter::OPENER . '/', $tag, $m, PREG_OFFSET_CAPTURE, $from) === 1) {
+            if ($m[0][0] !== '{#') {
+                throw TokenizationException::directiveTagMalformed($tag, $this->line);
+            }
+
+            $from = Delimiter::endAt($tag, $m[0][1]) ?? strlen($tag);
+        }
     }
 
     /** @throws SyntaxException when a directive element was never closed */

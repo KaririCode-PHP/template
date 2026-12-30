@@ -44,6 +44,29 @@ gone. In your own code, look at two things under *Changed*: a loader that you wr
   one with an opening tag in such a place compiles. The content was shown too when the tag ends in `/>` right
   after an output in a value without quotes, as in `<a t:if="user" href=/u/{{ id }}/>name</a>`: the element
   counted as empty. The `/` now belongs to the value there.
+- **A tag counts also when a condition or an output stands right behind its name**, as in
+  `<li{% if active %} class="on"{% endif %}>`. Inside an element of the same name, 5.2.0 did not count it: it
+  ended the outer element at the closing tag of the inner one, and showed the rest although `t:if` was false.
+  **Update soon if you write classes this way inside an element with `t:if`.** A tag whose name goes on behind
+  the syntax, as in `<d{# c #}iv>`, fails to compile where it could be such a tag (7011).
+- **An element with `t:if` or `t:foreach` fails to compile when a browser would end it at another place** (7013).
+  Then what stands in it leaves open a comment, a script, a quoted value or another element of its name, or
+  closes one that it has not opened. Blocks, inlined partials and `{% verbatim %}` parts count too. 5.2.0 hid or
+  repeated what stood up to the closing tag that it found, so a part of the element stayed on the page, or the
+  page lost what followed the element. Of a condition in the element one branch counts, not all of them, so
+  `{% if a %}<div class="b">{% else %}<div>{% endif %}` opens one element. When one branch opens an element of
+  that name and another one closes one, the template fails to compile (7013).
+- **A block of a child template fails to compile inside a condition, a loop or an element with `t:if` or
+  `t:foreach`** (7012), unless they all stand inside another block. The block goes to its place in the parent, so
+  5.2.0 showed it whatever the condition said. **Update soon if a child template has a `{% block %}` inside an
+  `{% if %}`.** Write the condition inside the block.
+- **An output in the document of a `srcdoc` attribute fails to compile where the escaping of text does not
+  protect it** (7070): in a script, a style, an event handler, a comment or a value without quotes, and at the
+  start of a URL. 5.2.0 escaped it as text there, so a value could run as code. In the text of that document, and
+  in a quoted value of a plain attribute, an output works as before.
+- **What an SVG animation writes is checked like a URL**: `to`, `from`, `by` and each part of `values` in
+  `<animate>` and `<set>`. These elements can write the `href` of the link around them, and 5.2.0 printed
+  `javascript:` there. Numbers, colors, lengths and times stay as they are.
 - **The place of an output is found as a browser finds it.** Where 5.2.0 misread the markup, it escaped
   the outputs after it for another place or left a URL unchecked. **Update soon if a condition writes the
   name of an element whose tag prints a URL or a value in an event handler.** The other cases are a
@@ -153,7 +176,12 @@ gone. In your own code, look at two things under *Changed*: a loader that you wr
   to compile (7018), or the macro replaced the one of the page with the same name.
 - In a JSON template, in a script or an event handler, and in the `json` filter, a value that JSON has no
   form for is `null`: `NAN`, `INF`, a resource, an enum without values. Inside an array or an object only
-  that part is `null`. The output was empty, so the document or the script had a syntax error.
+  that part is `null`. The output was empty, or `INF` for a constant such as `10 ** 400`, so the document or the
+  script had a syntax error.
+- In an RSS or Atom template, a character that XML does not allow, such as most control characters, becomes
+  U+FFFD. One of them in a value made the whole feed unreadable.
+- A closing tag may hold what a browser ignores there, as in `</div class="a">` or `</div {# box #}>`. For an
+  element with a `t:*` directive it was not found (7013).
 - An array where a text is needed is empty: in an output, in a value joined with `~`, on the left of `in`
   and inside the list of `t:class`. The page showed the word `Array`, and PHP reported a warning. Print the
   items with `join` or `json`.
@@ -187,6 +215,10 @@ gone. In your own code, look at two things under *Changed*: a loader that you wr
 
 - `withCompiledDirectory()` on `SyncRenderer`, `StreamRenderer`,
   `SandboxRenderer` and `TemplateRuntime`, for code that builds them itself.
+- Nine protected methods of `AbstractCodeGenerator`, by which the generators for HTML and XML follow branches and
+  captures: `enterCapture()`, `leaveCapture()`, `enterBuffer()`, `leaveBuffer()`, `allowNothing()`,
+  `openAlternatives()`, `enterAlternative()`, `leaveAlternative()` and `closeAlternatives()`. In another generator
+  they do nothing. One of your own that already has a method with such a name has to rename it.
 
 ### Changed
 

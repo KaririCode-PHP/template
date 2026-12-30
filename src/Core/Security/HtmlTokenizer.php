@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Core\Security;
 
+use KaririCode\Template\Core\Lexer\RawText;
 use KaririCode\Template\Core\Lexer\TagOutline;
 use KaririCode\Template\Enum\HtmlContext;
 
@@ -16,11 +17,11 @@ use KaririCode\Template\Enum\HtmlContext;
  *   text ──"<name"──▶ tag ──name="──▶ value ──quote──▶ tag ──">"──▶ text
  *   tag(script|style) ──">"──▶ script|style ──"</script" or "</style"──▶ tag
  *
- * `<!-->` and `<!--->` are whole comments. In a script, `<!--` escapes what
- * follows up to `-->`: a `<script>` in there takes the next `</script>` for
- * itself. The text of `<title>`, `<textarea>` and the elements like them ends
- * at their end tag, whatever stands before it; until there it is read as
- * markup, so that a script in a code sample still gets JavaScript literals.
+ * `<!-->` and `<!--->` are whole comments. RawText tells where a script ends.
+ * The text of `<title>`, `<textarea>` and the elements like them ends at
+ * their end tag, whatever stands before it; until there it is read as markup,
+ * so that a script in a code sample still gets JavaScript literals. The value
+ * of `srcdoc` is a document of its own, which another HtmlReading follows.
  *
  * Preconditions: no text ends inside a mark such as `<!--` or `&quot;` that
  * the next one goes on with; HtmlReading sees to that.
@@ -54,10 +55,15 @@ final class HtmlTokenizer
         'srcset', 'ping', 'xlink:href',
     ];
 
+    /** What an SVG `<animate>` or `<set>` writes into another attribute, which may be the `href` of a link. */
+    private const array ANIMATED_VALUES = ['to', 'from', 'by', 'values'];
+
     /** ASCII whitespace of the standard. A vertical tab is not part of it. */
     private const string SPACE = " \t\n\r\f";
 
     private const string NAME_END = '(?=[ \t\n\r\f\/>])';
+
+    private const string CHARACTER_DATA = '<![CDATA[';
 
     private HtmlContext $context = HtmlContext::Text;
     private string $state = 'text';
@@ -68,11 +74,17 @@ final class HtmlTokenizer
     private string $tag = '';
     private bool $closing = false;
 
-    /** The open element of TagOutline::TEXT_ELEMENTS; empty outside one. */
+    /** Whether a `/` was the last that was read in the tag; null when it may be a part of a value without quotes. */
+    private ?bool $empty = false;
+
+    /** The open element of TagOutline::TEXT_ELEMENTS, or CHARACTER_DATA in one of those sections; empty outside of them. */
     private string $textElement = '';
 
-    /** In a script: 1 after `<!--`, 2 after a `<script>` in there, otherwise 0. */
-    private int $escaped = 0;
+    /** The text of the last `<script>` or `<style>`. */
+    private RawText $rawText;
+
+    /** The document in the last `srcdoc` value. */
+    private ?HtmlReading $document = null;
 
     /** Whether an output would be at the start of the attribute value. */
     private bool $valueStart = false;
@@ -88,15 +100,23 @@ final class HtmlTokenizer
 
     private readonly JavaScriptScanner $javaScript;
 
-    /** @param bool $xml no element has a text of its own kind, and a CDATA section is read as markup */
+    /** The elements whose end is looked for. */
+    public readonly OpenElements $elements;
+
+    /** @param bool $xml no element has a text of its own kind, and a CDATA section is read as markup up to its end */
     public function __construct(private readonly bool $xml = false)
     {
         $this->javaScript = new JavaScriptScanner();
+        $this->elements   = new OpenElements();
+        $this->rawText    = new RawText('script');
     }
 
     public function __clone()
     {
         $this->javaScript = clone $this->javaScript;
+        $this->elements   = clone $this->elements;
+        $this->rawText    = clone $this->rawText;
+        $this->document   = $this->document === null ? null : clone $this->document;
     }
 
     public function read(string $text): void
@@ -129,7 +149,29 @@ final class HtmlTokenizer
     /** Whether a tag may start here. */
     public function isInText(): bool
     {
-        return $this->state === 'text' && $this->textElement === '';
+        return $this->state === 'text' && in_array($this->textElement, ['', self::CHARACTER_DATA], true);
+    }
+
+    /**
+     * What a closing tag here would be a part of: the element that holds only text, a comment, a script, a style sheet or a
+     * value between quotes, with the same for the document of a `srcdoc`. Empty where a browser reads tags.
+     */
+    public function cover(): string
+    {
+        return match (true) {
+            $this->textElement !== ''                   => $this->textElement,
+            $this->context === HtmlContext::HtmlComment => 'comment',
+            $this->state === 'script'                   => $this->rawText->escaped < 2 ? 'script' : 'script in a script',
+            $this->state === 'style'                    => 'style',
+            $this->state === 'value'                    => "value {$this->document()?->markup->cover()}",
+            default                                     => '',
+        };
+    }
+
+    /** The output after `<` wrote no name: what follows is text. */
+    public function goOnInText(): void
+    {
+        $this->enter('text', HtmlContext::Text);
     }
 
     /**
@@ -155,6 +197,13 @@ final class HtmlTokenizer
         }
 
         $this->javaScript->valueEmitted();
+        $this->document()?->valueEmitted();
+    }
+
+    /** The document that the value of a `srcdoc` attribute holds up to here; null outside such a value. */
+    public function document(): ?HtmlReading
+    {
+        return $this->context === HtmlContext::SrcDoc ? $this->document : null;
     }
 
     /** An output was written right after `<` or `</`: a tag has started, with a name that nobody knows. */
@@ -184,6 +233,12 @@ final class HtmlTokenizer
     public function urlStart(): ?bool
     {
         return in_array($this->context, [HtmlContext::Url, HtmlContext::UrlUnquoted], true) ? $this->valueStart : null;
+    }
+
+    /** Whether what is written here is a list of URLs separated by `;`, each of which counts as the start of one. */
+    public function isInUrlList(): bool
+    {
+        return $this->urlStart() !== null && strtolower($this->attribute) === 'values';
     }
 
     public function assumeUrlStart(bool $start): void
@@ -269,14 +324,17 @@ final class HtmlTokenizer
             'name', 'afterName'             => "{$this->element()} " . strtolower($this->attribute) . " {$type}",
             'beforeValue', 'optionalValue',
             'value', 'unquoted'             => $this->valuePlace() . "{$this->element()} {$type}",
-            'script'                        => $this->escaped . $this->scriptPlace(),
+            'script'                        => $this->rawText->escaped . $this->scriptPlace(),
             default                         => '', // a text, a style sheet or a comment
         };
     }
 
     private function valuePlace(): string
     {
-        return "{$this->context->name} {$this->quote} " . var_export($this->urlStart(), true) . ($this->readsScriptType() ? ' type ' : ' ') . $this->scriptPlace() . ' ';
+        $url  = var_export($this->urlStart(), true) . ($this->isInUrlList() ? ' list' : '');
+        $text = $this->scriptPlace() . ($this->document()?->place() ?? '');
+
+        return "{$this->context->name} {$this->quote} {$url}" . ($this->readsScriptType() ? ' type ' : ' ') . $text . ' ';
     }
 
     private function scriptPlace(): string
@@ -321,8 +379,14 @@ final class HtmlTokenizer
             return $i;
         }
 
-        if ($this->xml && substr($text, $i, 9) === '<![CDATA[') {
-            return $i + 9;
+        if (substr($text, $i, 9) === self::CHARACTER_DATA) {
+            if ($this->xml) {
+                $this->textElement = self::CHARACTER_DATA;
+
+                return $i + 9;
+            }
+
+            $this->elements->giveUp(); // the text up to `]]>` in a drawing, but a comment up to `>` in the page around it
         }
 
         if (preg_match('/\G<\/?(?=[a-zA-Z])/', $text, $m, 0, $i) === 1) {
@@ -378,13 +442,16 @@ final class HtmlTokenizer
     /** Before attribute name. */
     private function inTag(string $text, int $i): int
     {
-        $i   += strspn($text, self::SPACE . '/', $i);
-        $char = $text[$i] ?? '';
+        $length      = strspn($text, self::SPACE . '/', $i);
+        $i          += $length;
+        $char        = $text[$i] ?? '';
+        $this->empty = $length === 0 ? $this->empty : $text[$i - 1] === '/';
 
         if ($char === '>') {
             $this->closeTag();
         } elseif ($char !== '') {
             $this->attribute = $char;
+            $this->empty     = false;
             $this->state     = 'name';
         }
 
@@ -401,7 +468,9 @@ final class HtmlTokenizer
             $this->directive ??= $i;
         }
 
-        match ($text[$i + $length] ?? '') {
+        $next = $text[$i + $length] ?? '';
+
+        match ($next) {
             ''      => null,
             '='     => $this->enterValue(),
             '>'     => $this->closeTag(),
@@ -409,7 +478,7 @@ final class HtmlTokenizer
             default => $this->state = 'afterName',
         };
 
-        return min($i + $length + 1, strlen($text));
+        return $i + $length + ($next === '' || $next === '/' ? 0 : 1);
     }
 
     private function afterAttributeName(string $text, int $i): int
@@ -453,10 +522,9 @@ final class HtmlTokenizer
 
     private function inValue(string $text, int $i): int
     {
-        $length = strcspn($text, $this->quote, $i);
-        $end    = $i + $length;
+        $end = $i + strcspn($text, $this->quote, $i);
 
-        $this->consumeValue(substr($text, $i, $length));
+        $this->consumeValue(text: $text, start: $i, end: $end);
 
         if ($end === strlen($text)) {
             return $end;
@@ -469,22 +537,26 @@ final class HtmlTokenizer
 
     private function inUnquoted(string $text, int $i): int
     {
-        $length      = strcspn($text, self::SPACE . '>', $i);
+        $end         = $i + strcspn($text, self::SPACE . '>', $i);
         $this->state = 'unquoted';
 
-        $this->consumeValue(substr($text, $i, $length));
+        $this->consumeValue(text: $text, start: $i, end: $end);
 
-        if ($i + $length < strlen($text)) {
+        if ($end > $i) {
+            $this->empty = $text[$end - 1] === '/' ? null : false;
+        }
+
+        if ($end < strlen($text)) {
             $this->enter('tag', HtmlContext::Text);
         }
 
-        return $i + $length;
+        return $end;
     }
 
     /** The text of a script or a style. */
     private function inRawText(string $text, int $i): int
     {
-        $end = $this->endOfRawText($text, $i);
+        $end = $this->rawText->endIn($text, $i);
 
         if ($this->state === 'script') {
             $this->javaScript->feed(substr($text, $i, ($end ?? strlen($text)) - $i));
@@ -499,50 +571,14 @@ final class HtmlTokenizer
         return $end + 2;
     }
 
-    /** The offset of the end tag of the script or style; null when the text does not hold it. */
-    private function endOfRawText(string $text, int $i): ?int
-    {
-        while (preg_match($this->rawTextMarks(), $text, $m, PREG_OFFSET_CAPTURE, $i) === 1) {
-            [$mark, $at] = $m[0];
-            $isEndTag    = str_starts_with($mark, '</');
-
-            if ($isEndTag && $this->escaped < 2) {
-                return $at;
-            }
-
-            $this->escaped = match (true) {
-                $mark === '-->' => 0,
-                $isEndTag       => 1,
-                default         => $this->escaped + 1,
-            };
-            $i = $at + strlen($mark);
-        }
-
-        return null;
-    }
-
-    /** @return non-empty-string what ends the text of the element, or changes what ends it */
-    private function rawTextMarks(): string
-    {
-        $endTag = '<\/' . $this->state . self::NAME_END;
-
-        return match (true) {
-            $this->state !== 'script' => "/{$endTag}/i",
-            $this->escaped === 0      => "/{$endTag}|<!(?=--)/i", // the dashes count for a `-->` too
-            $this->escaped === 1      => "/{$endTag}|-->|<script" . self::NAME_END . '/i',
-            default                   => "/{$endTag}|-->/i",
-        };
-    }
-
     // ── Helpers ──────────────────────────────────────────────────────────
 
-    /** The offset of the end tag of the open `<textarea>` or element like it; null outside one, or without the tag. */
+    /** The offset where the text of the open `<textarea>`, or of what is like it, ends; null outside one, or when it goes on. */
     private function endOfElementText(string $text, int $i): ?int
     {
-        return $this->textElement !== ''
-            && preg_match('/<\/' . $this->textElement . self::NAME_END . '/i', $text, $m, PREG_OFFSET_CAPTURE, $i) === 1
-                ? $m[0][1]
-                : null;
+        $end = $this->textElement === self::CHARACTER_DATA ? '\]\]>' : '<\/' . $this->textElement . self::NAME_END;
+
+        return $this->textElement !== '' && preg_match("/{$end}/i", $text, $m, PREG_OFFSET_CAPTURE, $i) === 1 ? $m[0][1] : null;
     }
 
     private function openTag(bool $closing): void
@@ -550,6 +586,7 @@ final class HtmlTokenizer
         $this->tag        = '';
         $this->closing    = $closing;
         $this->attribute  = '';
+        $this->empty      = false;
         $this->scriptType = '';
         $this->enter('tagName', HtmlContext::Text);
     }
@@ -559,9 +596,17 @@ final class HtmlTokenizer
         $element         = $this->element();
         $this->attribute = '';
 
+        if ($this->textElement === '') {
+            $this->elements->read(name: $this->tag, closing: $this->closing, empty: $this->empty);
+        }
+
+        if ($element !== '' && $this->empty === true) {
+            $this->elements->giveUp(); // `<title/>` has no text in a drawing, but one in the page around it
+        }
+
         if ($element === 'script' || $element === 'style') {
             $this->scriptIsCode = $element === 'script' && self::runsAsCode($this->scriptType);
-            $this->escaped      = 0;
+            $this->rawText      = new RawText($element);
             $this->javaScript->reset();
             $this->enter($element, $element === 'script' ? HtmlContext::Script : HtmlContext::Style);
 
@@ -591,17 +636,18 @@ final class HtmlTokenizer
         $this->valueStart = true;
         $this->javaScript->reset();
         $this->enter('beforeValue', $this->attributeContext(strtolower($this->attribute), ''));
+        $this->document = $this->context === HtmlContext::SrcDoc ? new HtmlReading() : null;
     }
 
     /**
      * Literal text of an attribute value. Only text the URL parser keeps ends the value start:
      * it strips leading C0 controls and spaces, written plainly or as references.
      */
-    private function consumeValue(string $value): void
+    private function consumeValue(string $text, int $start, int $end): void
     {
-        $value = self::decoded($value);
+        $value = self::decoded(substr($text, $start, $end - $start));
 
-        if (trim($value, "\x00..\x20") !== '') {
+        if (trim($value, "\x00..\x20") !== '' && !$this->isInUrlList()) {
             $this->valueStart = false;
         }
 
@@ -609,6 +655,12 @@ final class HtmlTokenizer
             $this->javaScript->feed($value);
         } elseif ($this->scriptType !== null && $this->readsScriptType()) {
             $this->scriptType .= $value;
+        }
+
+        $colon = $this->document()?->read($value);
+
+        if ($colon !== null) {
+            $this->directive ??= min($start + $colon, $end - 1); // references make the text before it longer, or shorter
         }
     }
 
@@ -626,7 +678,8 @@ final class HtmlTokenizer
 
     private function attributeContext(string $name, string $quote): HtmlContext
     {
-        $isUrl = in_array($name, self::URL_ATTRIBUTES, true);
+        $isUrl = in_array($name, self::URL_ATTRIBUTES, true)
+            || (in_array($this->tag, ['animate', 'set'], true) && in_array($name, self::ANIMATED_VALUES, true));
 
         return match (true) {
             str_starts_with($name, 'on') => $quote === '' ? HtmlContext::EventHandlerUnquoted : HtmlContext::EventHandler,

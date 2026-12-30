@@ -9,7 +9,10 @@ use KaririCode\Template\Core\AST\Node\TemplateNode;
 use KaririCode\Template\Core\AST\Visitor\AbstractAstTransformer;
 use KaririCode\Template\Core\EngineOptions;
 use KaririCode\Template\Enum\FormatType;
+use KaririCode\Template\Exception\CompilationException;
 use KaririCode\Template\Exception\SyntaxException;
+use KaririCode\Template\Exception\TmCode;
+use KaririCode\Template\Exception\TokenizationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
@@ -57,7 +60,23 @@ final class DirectiveElementTest extends EngineTestCase
         yield 'same directive in the comment'      => ['<p t:if="on">a<!-- <p t:if="on">b</p> </p> -->c</p>', '<p>a<!-- <p>b</p> </p> -->c</p>'];
         yield 'directive around the comment'       => ['<p t:if="on">a<b t:if="on"><!-- </b></p> --></b>c</p>', '<p>a<b><!-- </b></p> --></b>c</p>'];
         yield 'element in a comment'               => ['<!-- <p t:if="on">a<p>b</p>c</p> -->', '<!-- <p>a<p>b</p>c</p> -->'];
-        yield 'verbatim block'                     => ['<p t:if="on">a{% verbatim %}</p>{% endverbatim %}b</p>', '<p>a</p>b</p>'];
+        yield 'verbatim block'                     => ['<div t:if="on">{% verbatim %}<div>{{ s }}</div>{% endverbatim %}b</div>', '<div><div>{{ s }}</div>b</div>'];
+        yield 'empty title of a drawing'           => ['<svg t:if="on"><title/><svg><path/></svg></svg>'];
+        yield 'empty script of a drawing'          => ['<svg t:if="on"><script href="a"/><path/></svg>'];
+        yield 'comment in the closing tag'         => ['<p t:if="on">a</p{# end #}>', '<p>a</p>'];
+        yield 'attribute of the closing tag'       => ['<p t:if="on">a</p class="b">', '<p>a</p>'];
+        yield 'comment in an inner closing tag'    => ['<div t:if="on"><div>a</div {# end #}>b</div>', '<div><div>a</div >b</div>'];
+        yield 'output that may end a comment'      => ['<div t:if="on"><!--[if mso]><p{{ none }}>a</p></div><![endif]-->b</div>', '<div><!--[if mso]><p>a</p></div><![endif]-->b</div>'];
+        yield 'capture of both tags'               => ['<div t:if="on">{% set a %}</p></p><p>{% endset %}b</div>', '<div>b</div>'];
+        yield 'inner closing tag in each branch'   => ['<div t:if="on"><div>{% if s %}a</div>{% else %}b</div>{% endif %}c</div>', '<div><div>a</div>c</div>'];
+        yield 'inner element in each branch'       => ['<div t:if="on">{% if none %}<div id="a">{% elseif s %}<div id="b">{% else %}<div>{% endif %}c</div>d</div>', '<div><div id="b">c</div>d</div>'];
+        yield 'branches in a branch'               => ['<div t:if="on">{% if s %}{% if none %}<div id="a">{% else %}<div id="b">{% endif %}{% else %}<div>{% endif %}c</div>d</div>', '<div><div id="b">c</div>d</div>'];
+        yield 'wrapper that a condition writes'    => ['<div t:if="on">{% if s %}<div>{% endif %}a{% if s %}</div>{% endif %}b</div>', '<div><div>a</div>b</div>'];
+        yield 'one of two wrappers'                => ['<div t:if="on">{% if s %}<div>{% else %}<p>{% endif %}a{% if s %}</div>{% else %}</p>{% endif %}b</div>', '<div><div>a</div>b</div>'];
+        yield 'wrapper around each two items'      => ['<div t:if="on">{% for i in [0, 1, 2, 3] %}{% if i % 2 == 0 %}<div>{% endif %}{{ i }}{% if i % 2 == 1 %}</div>{% endif %}{% endfor %}b</div>', '<div><div>01</div><div>23</div>b</div>'];
+        yield 'loop with an else'                  => ['<div t:if="on">{% for i in [] %}<div>{% else %}<div id="a">{% endfor %}b</div>c</div>', '<div><div id="a">b</div>c</div>'];
+        yield 'directive in each branch'           => ['<div t:if="on">{% if s %}<div t:if="on">a</div>{% else %}<div t:if="on">b</div>{% endif %}c</div>', '<div><div>a</div>c</div>'];
+        yield 'names that conditions complete'     => ['<div t:if="on"><t{% if s %}h{% else %}d{% endif %}>a</t{% if s %}h{% else %}d{% endif %}>b</div>', '<div><th>a</th>b</div>'];
     }
 
     #[Test]
@@ -66,18 +85,14 @@ final class DirectiveElementTest extends EngineTestCase
     {
         $hidden = str_starts_with($element, '<!--') ? '<!--  -->' : '';
 
-        self::assertSame("({$hidden})", $this->render("({$element})", ['on' => false, 's' => '"s"']));
-        self::assertSame('(' . ($shown ?? str_replace(' t:if="on"', '', $element)) . ')', $this->render("({$element})", ['on' => true, 's' => '"s"']));
+        self::assertSame("({$hidden})", $this->render("({$element})", ['on' => false, 's' => '"s"', 'none' => null]));
+        self::assertSame('(' . ($shown ?? str_replace(' t:if="on"', '', $element)) . ')', $this->render("({$element})", ['on' => true, 's' => '"s"', 'none' => null]));
     }
 
     /** @return iterable<string, array{0: string}> element with `t:if="on"` and what comes after it */
     public static function openMarks(): iterable
     {
-        yield 'comment without an end'       => ['<p t:if="on">a<!-- b</p>|<p>c</p>'];
         yield 'character data without an end' => ['<p t:if="on">a<![CDATA[ b</p>|<p>c</p>'];
-        yield 'text area without an end'     => ['<p t:if="on">a<textarea>b</p>|<p>c</p>'];
-        yield 'script without an end'        => ['<p t:if="on">a<script>b</p>|<p>c</p>'];
-        yield 'value without an end'         => ['<p t:if="on">a<b title="c</p>|<p>d</p>'];
         yield 'tag that another tag cuts'    => ['<p t:if="on">a <b</p>|<p>c</p>'];
         yield 'less-than sign'               => ['<p t:if="on">a < b</p>|<p>c</p>'];
         yield 'elements that close themselves' => ['<item t:if="on"><title/>a</item>|<item><title>b</title></item>'];
@@ -91,6 +106,224 @@ final class DirectiveElementTest extends EngineTestCase
 
         self::assertSame($rest, $this->render($element . $rest, ['on' => false]));
         self::assertSame(str_replace(' t:if="on"', '', $element) . $rest, $this->render($element . $rest, ['on' => true]));
+    }
+
+    /** @return iterable<string, array{0: string, 1?: array<string, string>, 2?: string}> element with `t:if="on"` or a loop, partials, the refused element when it is an inner one */
+    public static function elementsThatABrowserEndsElsewhere(): iterable
+    {
+        yield 'comment without an end'             => ['<p t:if="on">a<!-- b</p><p>c</p>'];
+        yield 'text area without an end'           => ['<p t:if="on">a<textarea>b</p><p>c</p>'];
+        yield 'script without an end'              => ['<p t:if="on">a<script>b</p><p>c</p>'];
+        yield 'style sheet without an end'         => ['<p t:if="on">a<style>b</p><p>c</p>'];
+        yield 'value without an end'               => ['<p t:if="on">a<b title="c</p><p>d</p>'];
+        yield 'value that a branch leaves open'    => ['<p t:if="on">{% if on %}<b title="{% else %}<b title=\'">{% endif %}</p><p>d</p>'];
+        yield 'loop over a comment without an end' => ['<p t:foreach="[1, 2] as i">a<!-- b</p><p>c</p>'];
+        yield 'tag of its name that another cuts'  => ['<p t:if="on"><p <b>a</b></p>c</p>'];
+        yield 'tag that one of its name cuts'      => ['<p t:if="on"><b <p>a</p></p>'];
+        yield 'one of two scripts'                 => ['<div t:if="on"><{% if on %}script{% else %}style{% endif %}>f("</div>")</script>a</div>'];
+        yield 'closing tag in a verbatim block'    => ['<p t:if="on">a{% verbatim %}</p>{% endverbatim %}b</p>'];
+        yield 'opening tag in a verbatim block'    => ['<div t:if="on">{% verbatim %}<div>{% endverbatim %}a</div>b</div>'];
+        yield 'opening tag in a partial'           => ['<div t:if="on">{% include "part" %}a</div>b</div>', ['part' => '<div>']];
+        yield 'closing tag in a partial'           => ['<div t:if="on"><p>{% include "part" %}a</div>b', ['part' => '</div>']];
+        yield 'element that a partial starts anew' => ['<div t:if="on">a{% include "part" %}b</div>', ['part' => '</div><div>']];
+        yield 'one of two partials that does so'   => ['<div t:if="on">{% if on %}{% include "part" %}{% else %}a{% endif %}b</div>', ['part' => '</div><div>']];
+        yield 'both elements, in the inner one'    => ['<div t:if="on"><div t:class="{a: on}">{% include "part" %}</div></div>', ['part' => '</div></div><div><div>']];
+        yield 'opening tag in an inner element'    => ['<div t:if="on"><p t:if="on"><div></p>a</div>b</div>', [], '<p>'];
+        yield 'opening tag in a loop'              => ['<div t:if="on"><p t:foreach="[1] as i"><div></p>a</div>b</div>', [], '<p>'];
+        yield 'mark of a comment in two parts'     => ['<div t:if="on"><!{# c #}-- </div> -->b</div>'];
+        yield 'inner closing tag in that comment'  => ['<div t:if="on"><div><!{# c #}-- </div> -->a</div>b</div>'];
+        yield 'end of a comment in two parts'      => ['<div t:if="on"><!-- a -{# c #}-><div>b<!-- d -->e</div>f</div>'];
+        yield 'end tag of a text in two parts'     => ['<p t:if="on"><noscript></p>a</{% set a = 1 %}noscript></p>'];
+        yield 'end tag without its slash'          => ['<p t:if="on"><xmp></p>a<{% set a = 1 %}/xmp></p>'];
+        yield 'end tag of a script in two parts'   => ['<p t:if="on"><script>a</sc{# c #}ript></p>b<p><script>c</script></p>'];
+        yield 'script in a script'                 => ['<script t:if="on"><!{# c #}-- <script>a</script>b</script>'];
+    }
+
+    /** @param array<string, string> $partials */
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('elementsThatABrowserEndsElsewhere')]
+    public function anElementThatABrowserEndsElsewhereFailsCompilation(string $element, array $partials = [], ?string $refused = null): void
+    {
+        // The compiler reads a partial only when it writes it into the page.
+        foreach ($partials === [] ? [true, false] : [true] as $optimize) {
+            try {
+                $this->engine(['main' => "\n{$element}", ...$partials], options: new EngineOptions(optimize: $optimize))->render('main', ['on' => false]);
+                self::fail("Compiled: {$element}");
+            } catch (SyntaxException $exception) {
+                self::assertSame(TmCode::UnclosedBlock, $exception->errorCode);
+                self::assertStringContainsString('a browser does not end it at its closing tag', $exception->getMessage());
+                self::assertStringEndsWith('at line 2 in "main"', $exception->getMessage());
+                self::assertSame($refused ?? substr($element, 0, strcspn($element, ' ')) . '>', $exception->subject);
+            }
+        }
+    }
+
+    /** PHP's own HTML parser tells which part of a page is in the element. Each template has two of these marks in it. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function whatIsHiddenIsWhatAnHtmlParserPutsIntoTheElement(): void
+    {
+        $marks = [
+            '<div>', '</div>', '<DIV{# c #} class="x">', '</div{# c #}>', '<div{{ none }}>', '<p t:if="yes">', '</p>',
+            '<!--', '-->', '<!{# c #}--', '-{# c #}->', '<script>', '</script>', '</scr{# c #}ipt>', '<textarea>', '</textarea>',
+            '<b title="', '">', "<b title='</div>'>",
+            '{% if yes %}<div>{% else %}<div id="x">{% endif %}', '{% if none %}</div>{% else %}</div >{% endif %}',
+            '{% verbatim %}<div>{% endverbatim %}', '{% verbatim %}</div>{% endverbatim %}', '{% include "part" %}',
+        ];
+        $compiled = 0;
+
+        foreach ($marks as $first) {
+            foreach ($marks as $second) {
+                $template = "<div t:if=\"on\" id=\"a\">{$first}<i id=\"b\"></i>{$second}<i id=\"c\"></i></div><i id=\"d\"></i>";
+                $engine   = $this->engine(['main' => $template, 'part' => '</div><div>']);
+
+                try {
+                    $shown  = $engine->render('main', ['on' => true, 'yes' => true, 'none' => null])->output;
+                    $hidden = $engine->render('main', ['on' => false, 'yes' => true, 'none' => null])->output;
+                } catch (CompilationException) {
+                    continue;
+                }
+
+                ++$compiled;
+                $page = \Dom\HTMLDocument::createFromString("<!DOCTYPE html>{$shown}", LIBXML_NOERROR);
+
+                foreach (['b', 'c', 'd'] as $id) {
+                    $part = $page->getElementById($id);
+
+                    // A part that is no element stands in a comment, a script or a value.
+                    self::assertTrue($part === null || $page->getElementById('a')?->contains($part) === !str_contains($hidden, "\"{$id}\""), "{$template}, {$id}");
+                }
+            }
+        }
+
+        self::assertGreaterThan(100, $compiled);
+    }
+
+    #[Test]
+    public function anElementWithAClassAloneMayEndInAnotherPart(): void
+    {
+        self::assertSame('<div class="a"><div>b</div></div>', $this->render('<div t:class="{a: on}">{% include "part" %}b</div></div>', ['on' => true], ['part' => '<div>']));
+    }
+
+    /** @return iterable<string, array{0: string, 1: string}> what stands behind the name of a tag, what it prints */
+    public static function syntaxBehindAName(): iterable
+    {
+        yield 'condition'            => ['{% if on %} class="x"{% endif %}', ' class="x"'];
+        yield 'condition with an else' => ['{% if none %} class="x"{% else %} id="y"{% endif %}', ' id="y"'];
+        yield 'raw output'           => ['{!! attributes !!}', ' class="x"'];
+        yield 'output'               => ['{{ none }}', ''];
+        yield 'comment'              => ['{# c #}', ''];
+        yield 'three of them'        => ['{# c #}{% if on %} id="i"{% endif %}{{ none }}', ' id="i"'];
+        yield 'comment and a space'  => ['{# c #} id="i"', ' id="i"'];
+        yield 'loop'                 => ['{% for i in [1] %} id="i"{% endfor %}', ' id="i"'];
+        yield 'block'                => ['{% block b %} id="i"{% endblock %}', ' id="i"'];
+        yield 'verbatim block'       => ['{% verbatim %} id="i"{% endverbatim %}', ' id="i"'];
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('syntaxBehindAName')]
+    public function aTagCountsWhateverSyntaxStandsBehindItsName(string $syntax, string $printed): void
+    {
+        $data = ['attributes' => ' class="x"', 'none' => null];
+
+        foreach ([
+            '<div%s>a</div>b'                          => 'div',
+            '<DIV%s>a</DIV>b'                          => 'div',
+            '<script%s>f("</div>")</script>b'          => 'div',
+            '<iframe%s></div></iframe>b'               => 'div',
+            '<!--[if mso]><p%s>a</p></div><![endif]-->b' => 'div',
+        ] as $content => $name) {
+            $template = '(<' . $name . ' t:if="on">' . sprintf($content, $syntax) . "</{$name}>)";
+
+            self::assertSame('()', $this->render($template, ['on' => false] + $data));
+            self::assertSame("(<{$name}>" . sprintf($content, $printed) . "</{$name}>)", $this->render($template, ['on' => true] + $data));
+        }
+    }
+
+    /** @return iterable<string, array{0: string}> what stands in an element `<div t:if="on">` */
+    public static function namesThatGoOnBehindSyntax(): iterable
+    {
+        yield 'comment in the name'                => ['<d{# c #}iv>a</div>'];
+        yield 'comment before the name'            => ['<{# c #}div>a</div>'];
+        yield 'comment in the name, upper case'    => ['<D{# c #}IV>a</div>'];
+        yield 'comment in the name of a closing tag' => ['<div>a</d{# c #}iv>'];
+        yield 'condition without a space'          => ['<div{% if on %}class="x"{% endif %}>a</div>'];
+        yield 'longer name in a condition'         => ['<div{% if on %}x{% endif %}>a</div>'];
+        yield 'script with a longer name'          => ['<script{% if on %}x{% endif %}>f("</div>")</script>'];
+        yield 'script in two parts'                => ['<scr{# c #}ipt>f("</div>")</script>'];
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('namesThatGoOnBehindSyntax')]
+    public function aNameThatGoesOnBehindSyntaxFailsCompilationWhereItMayBeThatOfTheElement(string $content): void
+    {
+        try {
+            $this->render("<div t:if=\"on\">\n{$content}b</div>", ['on' => false]);
+            self::fail("Compiled: {$content}");
+        } catch (TokenizationException $exception) {
+            self::assertSame(TmCode::MalformedTag, $exception->errorCode);
+            self::assertStringContainsString('Tag name that goes on behind template syntax', $exception->getMessage());
+            self::assertSame(2, $exception->position?->line);
+        }
+
+        self::assertNotSame('', $this->render($content, ['on' => true]));
+    }
+
+    /** @return iterable<string, array{0: string}> */
+    public static function outputsInAClosingTag(): iterable
+    {
+        yield 'output'     => ['{{ on }}'];
+        yield 'raw output' => ['{!! on !!}'];
+        yield 'statement'  => ['{% set a = 1 %}'];
+        yield 'statement after a comment' => ['{# c #}{% set a = 1 %}'];
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('outputsInAClosingTag')]
+    public function aClosingTagThatIsLeftOutHoldsNoOutputAndNoStatement(string $syntax): void
+    {
+        try {
+            $this->render("<div t:if=\"on\"><div>a</div {$syntax}>\n</div {$syntax}>", ['on' => true]);
+            self::fail("Compiled: {$syntax}");
+        } catch (TokenizationException $exception) {
+            self::assertSame(TmCode::MalformedTag, $exception->errorCode);
+            self::assertSame("</div {$syntax}>", $exception->subject);
+            self::assertSame(2, $exception->position?->line);
+        }
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function branchesThatOpenAndCloseTheSameElementFailCompilation(): void
+    {
+        foreach (['{% if on %}<div>{% else %}</div>{% endif %}', "{% if on %}</div>{% elseif s %}{% else %}<div>{% endif %}", '{% for i in [] %}<div>{% else %}</div>{% endfor %}'] as $branches) {
+            try {
+                $this->render("<div t:if=\"on\"><div>\n{$branches}a</div></div></div>", ['on' => true]);
+                self::fail("Compiled: {$branches}");
+            } catch (SyntaxException $exception) {
+                self::assertSame(TmCode::UnclosedBlock, $exception->errorCode);
+                self::assertStringContainsString('one branch of a condition opens it and another one closes it', $exception->getMessage());
+                self::assertSame(['<div>', 2], [$exception->subject, $exception->position?->line]);
+            }
+        }
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function anElementEndsAfterAScriptOfAnyLength(): void
+    {
+        $jit      = (string) ini_set('pcre.jit', '0');
+        $template = '<div t:if="on"><script>' . str_repeat('a<b;', 200_000) . '"</div>"</script>b</div>c';
+
+        try {
+            self::assertSame('c', $this->render($template, ['on' => false]));
+        } finally {
+            ini_set('pcre.jit', $jit);
+        }
     }
 
     /** @return iterable<string, array{0: string, 1?: string}> element with `t:if="on"`, and what comes after it */
@@ -145,7 +378,6 @@ final class DirectiveElementTest extends EngineTestCase
         yield 'content of a link of a feed'                => ['<link t:if="on" href=/{{ n }}/>a</link>.', '.', '<link href=/1/>a</link>.'];
         yield 'content with an element of its name'        => ['<div t:if="on" id=/{{ n }}/>a<div>b</div>c</div>.', '.', '<div id=/1/>a<div>b</div>c</div>.'];
         yield 'content with an empty one of its name'      => ['<g t:if="on" id=/{{ n }}/><g/>a</g>.', '.', '<g id=/1/><g/>a</g>.'];
-        yield 'content with a tag that another cuts'       => ['<p t:if="on" id=/{{ n }}/><p <b>a</b></p>.', '.', '<p id=/1/><p <b>a</b></p>.'];
         yield 'content, inside one with its name'          => ['<div><div t:if="on" id=/{{ n }}/>a</div>b</div>.', '<div>b</div>.', '<div><div id=/1/>a</div>b</div>.'];
         yield 'content, before another'                    => ['<a t:if="on" href=/{{ n }}/>b</a><a href=/{{ n }}/>c</a>.', '<a href=/1/>c</a>.', '<a href=/1/>b</a><a href=/1/>c</a>.'];
         yield 'content, after another'                     => ['<a href="c">d</a><a t:if="on" href=/{{ n }}/>b</a>.', '<a href="c">d</a>.', '<a href="c">d</a><a href=/1/>b</a>.'];

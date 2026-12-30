@@ -22,7 +22,9 @@ use KaririCode\Template\Enum\HtmlContext;
  * `<script>` bodies (unless their type names a data block) and `on*` values,
  * with character references decoded, also go through a JavaScriptScanner:
  * javaScriptEnclosure() reports an output that would sit inside a JavaScript
- * string, template literal or regular expression.
+ * string, template literal or regular expression. The value of `srcdoc` is
+ * read as a document of its own: isUnsafeInSrcDoc() reports an output that
+ * would stand in it neither in a text nor in a quoted value.
  *
  * Where the render writes one of several parts (the branches of a condition), a clone
  * of the detector reads each part from the same place, and afterOneOf() joins them. From
@@ -170,6 +172,31 @@ final class EscapeContextDetector
         return array_any($this->ways, static fn(HtmlReading $way): bool => $way->markup->urlStart() !== null);
     }
 
+    /** Whether a list of URLs is being written here on some way, as in the `values` of an SVG animation. */
+    public function isInUrlList(): bool
+    {
+        return array_any($this->ways, static fn(HtmlReading $way): bool => $way->markup->isInUrlList());
+    }
+
+    /**
+     * Whether an output here would stand in the document of a `srcdoc` attribute where the escaping of text is not
+     * enough, such as a script, a URL, a value without quotes or a comment.
+     */
+    public function isUnsafeInSrcDoc(): bool
+    {
+        return array_any($this->ways, static function (HtmlReading $way): bool {
+            $document = $way->markup->document();
+
+            return $document !== null && $document->placeOfText() === null;
+        });
+    }
+
+    /** Whether an output here would stand in the value of an attribute in such a document. Markup that is safe as text could end the value. */
+    public function isValueInSrcDoc(): bool
+    {
+        return array_any($this->ways, static fn(HtmlReading $way): bool => $way->markup->document()?->placeOfText() === HtmlContext::Attribute);
+    }
+
     /**
      * The offset, in the last text read, of the colon of an attribute whose name starts with `t:` in any
      * letter case; null when there is none. HTML has no such attribute: it is a directive that nobody applied.
@@ -298,6 +325,29 @@ final class EscapeContextDetector
         }
     }
 
+    /** Behind the opening tag of an element that a directive shows, hides or repeats. */
+    public function startElement(string $name): void
+    {
+        foreach ($this->ways as $way) {
+            $way->startElement($name);
+        }
+    }
+
+    /**
+     * Before the closing tag of the element that started last: whether a browser takes that tag for its end. It does not
+     * where the content leaves open a comment, a script, a value or an element, or closes one that it has not opened.
+     */
+    public function endElement(): bool
+    {
+        $ends = true;
+
+        foreach ($this->ways as $way) {
+            $ends = ($way->endElement() || $way->isCaptured) && $ends;
+        }
+
+        return $ends;
+    }
+
     /**
      * The detector after parts of which the render writes one: it goes on from the end of each.
      *
@@ -316,7 +366,7 @@ final class EscapeContextDetector
             $next->ways = [...$next->ways, ...$end->ways];
         }
 
-        $next->ways = self::distinct($next->ways);
+        $next->ways = self::distinct($next->ways, areAllTaken: true);
 
         return $next->hasTooManyPlaces() ? null : $next;
     }
@@ -458,10 +508,9 @@ final class EscapeContextDetector
     {
         foreach ($this->ways as $way) {
             if ($way->markup->isTagOfOutput()) {
-                $text             = new HtmlReading($this->isXml);
-                $text->conditions = $way->conditions;
-                $text->isCaptured = $way->isCaptured;
-                $this->ways[]     = $text;
+                $text = clone $way;
+                $text->goOnInText();
+                $this->ways[] = $text;
             }
         }
     }
@@ -499,11 +548,13 @@ final class EscapeContextDetector
 
     /**
      * @param non-empty-list<HtmlReading> $ways
+     * @param bool                        $areAllTaken whether there is a render for each way; otherwise one may be there only because
+     *                                                 nobody can tell what an output wrote
      *
      * @return non-empty-list<HtmlReading> one for those that have come to the same place, with the conditions that
      *                                     were the same for them
      */
-    private static function distinct(array $ways): array
+    private static function distinct(array $ways, bool $areAllTaken = false): array
     {
         if (count($ways) === 1) {
             return $ways;
@@ -512,9 +563,11 @@ final class EscapeContextDetector
         $distinct = [];
 
         foreach ($ways as $way) {
-            $same             = $distinct[$way->place()] ??= $way;
-            $same->conditions = array_intersect_assoc($same->conditions, $way->conditions);
-            $same->isCaptured = $same->isCaptured && $way->isCaptured;
+            $same = $distinct[$way->place()] ??= $way;
+
+            if ($same !== $way) {
+                $same->join($way, $areAllTaken);
+            }
         }
 
         return array_values($distinct);

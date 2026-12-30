@@ -71,6 +71,15 @@ final class TokenizationException extends CompilationException
         return $exception;
     }
 
+    /** The name of a tag goes on behind template syntax, inside an element with a directive that the tag may open or close. */
+    public static function nameInterrupted(string $excerpt, int $line): self
+    {
+        $exception = new self(code: TmCode::MalformedTag, message: self::at(message: 'Tag name that goes on behind template syntax (write a space before the syntax, or the whole name without it)', line: $line), subject: $excerpt);
+        $exception->position = self::position($line);
+
+        return $exception;
+    }
+
     /** A `t:*` directive has no value, or one without quotes. */
     public static function directiveWithoutQuotes(string $directive, int $line): self
     {

@@ -55,9 +55,9 @@ composer security    # validate, audit of both locks, secret scan, fail-closed t
 | 7002 | `InvalidTemplateNameException::forName()` | Validation |
 | 7003 | `UnsupportedFormatException::forFormat()` | Validation |
 | 7010 | `TokenizationException::unclosedDelimiter()` | Configuration |
-| 7011 | `TokenizationException::malformedTag()`, `directiveTagMalformed()`, `directiveWithoutQuotes()` | Configuration |
-| 7012 | `SyntaxException::tagUnexpected()`, `extendsNotFirst()`, `tagUnknown()`, `directiveUnknown()`, `directiveRepeated()`, `directiveMisplaced()` | Configuration |
-| 7013 | `SyntaxException::unclosedBlock()` | Configuration |
+| 7011 | `TokenizationException::malformedTag()`, `directiveTagMalformed()`, `directiveWithoutQuotes()`, `nameInterrupted()` | Configuration |
+| 7012 | `SyntaxException::tagUnexpected()`, `extendsNotFirst()`, `tagUnknown()`, `directiveUnknown()`, `directiveRepeated()`, `directiveMisplaced()`, `blockConditional()` | Configuration |
+| 7013 | `SyntaxException::unclosedBlock()`, `branchesOpposed()`, `closingTagMisplaced()` | Configuration |
 | 7014 | `SyntaxException::expressionInvalid()`, `tokenUnexpected()`, `openingParenthesisMissing()`, `closingParenthesisMissing()`, `closingBracketMissing()`, `closingBraceMissing()`, `colonMissing()` and one for each rule of the grammar, from `expressionEmpty()` to `parenthesesUnbalanced()` | Configuration |
 | 7015 | `CompilationException::inheritanceRequiresLoader()` | Configuration |
 | 7016 | `CompilationException::circularInheritance()` | Configuration |
@@ -83,7 +83,7 @@ composer security    # validate, audit of both locks, secret scan, fail-closed t
 | 7052 | `ComponentException::alreadyRegistered()` | Configuration |
 | 7060 | `CacheException::writeFailed()` | Runtime |
 | 7061 | `CompiledFileException::directoryUnavailable()`, `directoryLinked()`, `directoryOfAnotherUser()`, `directoryWritableByOthers()`, `fileNotWritten()` | Runtime |
-| 7070 | `CompilationException::outputInJavaScriptString()`, `outputInTemplateLiteral()`, `outputInRegularExpression()`, `outputInSeveralPlaces()`, `markupInTooManyPlaces()` | Configuration |
+| 7070 | `CompilationException::outputInJavaScriptString()`, `outputInTemplateLiteral()`, `outputInRegularExpression()`, `outputInSrcDoc()`, `outputInSeveralPlaces()`, `markupInTooManyPlaces()` | Configuration |
 | 7071 | `CompilationException::includeOutsideText()`, `componentOutsideText()`, `slotOutsideText()` | Configuration |
 
 The named constructors that took a text in 5.0 (`SyntaxException::unexpectedTag()` and

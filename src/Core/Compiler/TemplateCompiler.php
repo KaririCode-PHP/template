@@ -9,6 +9,9 @@ use KaririCode\Template\Contract\Compiler;
 use KaririCode\Template\Contract\Loader;
 use KaririCode\Template\Core\AST\Node;
 use KaririCode\Template\Core\AST\Node\BlockNode;
+use KaririCode\Template\Core\AST\Node\DirectiveNode;
+use KaririCode\Template\Core\AST\Node\ForNode;
+use KaririCode\Template\Core\AST\Node\IfNode;
 use KaririCode\Template\Core\AST\Node\ImportNode;
 use KaririCode\Template\Core\AST\Node\MacroNode;
 use KaririCode\Template\Core\AST\Node\SetNode;
@@ -29,6 +32,7 @@ use KaririCode\Template\Core\Parser\TemplateParser;
 use KaririCode\Template\Enum\FormatType;
 use KaririCode\Template\Exception\CompilationException;
 use KaririCode\Template\Exception\ExtensionException;
+use KaririCode\Template\Exception\SyntaxException;
 use KaririCode\Template\ValueObject\CompilationResult;
 use KaririCode\Template\ValueObject\TemplateName;
 use KaririCode\Template\ValueObject\TemplateSource;
@@ -194,15 +198,44 @@ final class TemplateCompiler implements Compiler
     }
 
     /**
-     * @param list<Node> $nodes
+     * @param list<Node> $nodes the content of a template that extends another one
      *
      * @return array<string, BlockNode>
+     *
+     * @throws SyntaxException when a condition or a loop stands around a block: the block applies at its place in the parent, whatever they say
      */
     private static function collectBlocks(array $nodes): array
     {
         $collector = new class extends AbstractAstTransformer {
             /** @var array<string, BlockNode> */
             public array $blocks = [];
+
+            /** Whether a condition or a loop stands around the current node; null inside a block, where it does not matter. */
+            private ?bool $isConditional = false;
+
+            #[\Override]
+            public function visit(Node $node): ?Node
+            {
+                $around = $this->isConditional;
+
+                if ($around === true && $node instanceof BlockNode) {
+                    $refused = SyntaxException::blockConditional($node->name, $node->line);
+
+                    throw $node->origin === null ? $refused : $refused->withTemplate($node->origin);
+                }
+
+                $this->isConditional = match (true) {
+                    $around === null, $node instanceof BlockNode      => null,
+                    $node instanceof IfNode, $node instanceof ForNode => true,
+                    $node instanceof DirectiveNode                    => $around || isset($node->directives['if']) || isset($node->directives['foreach']),
+                    default                                           => $around,
+                };
+
+                $visited             = parent::visit($node);
+                $this->isConditional = $around;
+
+                return $visited;
+            }
 
             #[\Override]
             public function visitBlock(BlockNode $node): Node

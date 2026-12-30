@@ -15,6 +15,7 @@ use KaririCode\Template\Core\Compiler\Optimizer\WhitespaceOptimizer;
 use KaririCode\Template\Core\Parser\TemplateParser;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -73,7 +74,6 @@ final class OptimizerTest extends TestCase
         yield 'negative exponent' => ['2 ** -1', '0.5'];
         yield 'signed exponent before a product' => ['2 ** -1 * 4', '2'];
         yield 'power before a product' => ['3 * 2 ** 2', '12'];
-        yield 'power beyond the floats' => ['10 ** 400', 'INF'];
         yield 'signs in a row' => ['- - 3 - -2', '5'];
         yield 'plus sign' => ['+5 +- 2', '3'];
         yield 'zero with a sign' => ['-0', '0'];
@@ -90,6 +90,9 @@ final class OptimizerTest extends TestCase
         yield 'sum beyond the integers' => ['9223372036854775807 + 1', '9.2233720368548E+18'];
         yield 'spaces, tabs and line breaks' => ["1\t+\n2\r\n+ 3", '6'];
 
+        yield 'power beyond the floats' => ['10 ** 400', null];
+        yield 'negative power beyond the floats' => ['-10 ** 401', null];
+        yield 'no number at all' => ['10 ** 400 - 10 ** 400', null];
         yield 'division by zero' => ['1 / 0', null];
         yield 'remainder by zero' => ['1 % 0', null];
         yield 'division by a zero result' => ['1 / (2 - 2)', null];
@@ -215,5 +218,18 @@ final class OptimizerTest extends TestCase
         self::assertNull($result->body[1]->inlined);
         self::assertNull($result->body[2]->inlined);
         self::assertSame(1, $optimizer->inlinedCount);
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function includesAreInlinedEightDeep(): void
+    {
+        $load = static fn(string $name): TemplateNode => self::parse("{% include \"{$name}x\" %}");
+
+        foreach ([8 => new StaticIncludeOptimizer($load), 3 => new StaticIncludeOptimizer(fragmentLoader: $load, maxDepth: 3)] as $depth => $optimizer) {
+            $optimizer->visit(self::parse('{% include "x" %}'));
+
+            self::assertSame($depth, $optimizer->inlinedCount);
+        }
     }
 }

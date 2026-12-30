@@ -21,7 +21,9 @@ use KaririCode\Template\Exception\CompilationException;
  * attribute, unquoted attribute, script, event handler, style, URL, srcdoc).
  * SafeString values bypass escaping in text context only. An escaped output
  * inside a JavaScript string, template literal or regular expression fails
- * compilation (TM_7070); raw output (`{!! !!}`) is the author's choice.
+ * compilation (TM_7070), and so does one in the document of a `srcdoc` that
+ * stands neither in its text nor in a quoted value of a plain attribute; raw
+ * output (`{!! !!}`) is the author's choice.
  * Markup compiled elsewhere (runtime includes, components, slots) is escaped
  * for text, so outside text or a comment it fails compilation (TM_7071);
  * static includes are inlined and follow the context.
@@ -285,6 +287,10 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
             };
         }
 
+        if ($escape !== EscapeStrategy::None && $this->place->here->isUnsafeInSrcDoc()) {
+            throw CompilationException::outputInSrcDoc($line);
+        }
+
         $escape === EscapeStrategy::None ? $this->emitRaw($value) : $this->line("echo {$this->escaped($value, $line)};");
         $this->place->here->markValueEmitted();
         $this->unread[] = null;
@@ -328,12 +334,19 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
     {
         $here    = $this->place->here;
         $context = $here->commonContext(preferred: $here->isOnePlace() ? null : $this->contextInOrder()) ?? throw CompilationException::outputInSeveralPlaces($line);
+        $value   = $context === HtmlContext::SrcDoc && $here->isValueInSrcDoc() ? ValueText::expression($value) : $value;
         $escaped = $this->escaper->phpEscapeExpression($value, $context);
         $rest    = match ($context) {
             HtmlContext::Url         => HtmlContext::Attribute,
             HtmlContext::UrlUnquoted => HtmlContext::AttrUnquoted,
             default                  => null,
         };
+
+        if ($rest !== null && $here->isInUrlList()) {
+            $item = $this->escaper->phpEscapeExpression('$__u', $context);
+
+            return "implode(';', array_map(static fn(string \$__u): string => {$item}, explode(';', " . ValueText::expression($value) . ')))';
+        }
 
         if ($rest === null || $this->urlStart() !== null) {
             return $escaped;

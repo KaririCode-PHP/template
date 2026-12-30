@@ -56,6 +56,16 @@ final class FormatsSandboxCacheTest extends EngineTestCase
     }
 
     #[Test]
+    public function aConstantWithoutAJsonFormIsNullInAJsonTemplate(): void
+    {
+        foreach ([true, false] as $optimize) {
+            $engine = $this->engine(['main' => '[{{ 10 ** 400 }}, {{ -10 ** 401 }}, {{ 10 ** 400 - 10 ** 400 }}, {{ 10 ** 2 }}]'], FormatType::Json, new EngineOptions(optimize: $optimize));
+
+            self::assertSame('[null, null, null, 100]', $engine->render('main')->output);
+        }
+    }
+
+    #[Test]
     public function textTemplatesAreNotEscaped(): void
     {
         self::assertSame('Hi <Ana> & co', $this->render('Hi {{ n }} & co', ['n' => '<Ana>'], [], FormatType::Text));
@@ -68,6 +78,34 @@ final class FormatsSandboxCacheTest extends EngineTestCase
 
         self::assertSame('<item><title>A &amp; B &lt;c&gt;</title></item>', $result->output);
         self::assertSame('application/rss+xml', $result->mimeType);
+    }
+
+    /** @return iterable<string, array{0: string, 1: string}> value, what the feed shows */
+    public static function charactersOfAFeed(): iterable
+    {
+        yield 'vertical tab'         => ["a\x0Bb", "a\u{FFFD}b"];
+        yield 'control character'    => ["a\x01b", "a\u{FFFD}b"];
+        yield 'null byte'            => ["a\x00b", "a\u{FFFD}b"];
+        yield 'escape sequence'      => ["a\e[1mb", "a\u{FFFD}[1mb"];
+        yield 'no character'         => ["a\u{FFFE}b", "a\u{FFFD}b"];
+        yield 'tab and end of line'  => ["a\tb\nc", "a\tb\nc"];
+        yield 'character beyond ASCII' => ['ação ✓', 'ação ✓'];
+    }
+
+    /** One character that XML does not allow would make the whole feed unreadable. */
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('charactersOfAFeed')]
+    public function aFeedStaysReadableWhateverAValueHolds(string $value, string $shown): void
+    {
+        foreach ([FormatType::Rss, FormatType::Atom] as $format) {
+            $output = $this->render('<feed><title>{{ v }}</title><a b="{{ v }}"/></feed>', ['v' => $value], format: $format);
+            $feed   = new \DOMDocument();
+
+            self::assertSame("<feed><title>{$shown}</title><a b=\"{$shown}\"/></feed>", $output);
+            self::assertTrue($feed->loadXML($output));
+            self::assertSame($shown, $feed->getElementsByTagName('title')->item(0)?->textContent);
+        }
     }
 
     #[Test]

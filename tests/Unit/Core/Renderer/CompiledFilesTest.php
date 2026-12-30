@@ -66,6 +66,22 @@ final class CompiledFilesTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
+    public function theUmaskOpensNoFileToOthers(): void
+    {
+        $umask = umask(0);
+
+        try {
+            $this->render('one');
+        } finally {
+            umask($umask);
+        }
+
+        self::assertSame(0o700, fileperms($this->directory) & 0o777);
+        self::assertSame(0o600, fileperms($this->directory . '/' . $this->files()[0]) & 0o777);
+    }
+
+    #[Test]
     public function missingParentsAreCreatedAndSeparatorsAtTheEndDoNotMatter(): void
     {
         self::assertSame('one', self::printed(new CompiledFiles(new CompiledDirectory($this->directory . '/a/b//')), self::compiled('one')));
@@ -265,6 +281,28 @@ final class CompiledFilesTest extends TestCase
         $this->assertRefused('[TM_7061] Compiled templates cannot be stored (writing a file to their directory failed)', $this->directory);
     }
 
+    /** PHP writes a temporary file elsewhere when it cannot write it to the directory it was given. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function aFileThatIsNotWrittenLeavesNothingInTheTemporaryDirectory(): void
+    {
+        mkdir($this->directory, 0o500);
+        mkdir($this->root . '/temporary', 0o700);
+
+        if (is_writable($this->directory)) {
+            self::markTestSkipped('root writes to any directory');
+        }
+
+        $output = $this->otherProcess(
+            temporary: $this->root . '/temporary',
+            code: 'try { (new ' . CompiledFiles::class . '(new ' . CompiledDirectory::class . '(' . var_export($this->directory, true) . ')))->template(new ' . CompilationResult::class . '("<?php", "", ' . FormatType::class . '::Html)); }'
+                . ' catch (' . CompiledFileException::class . ' $exception) { echo $exception->getMessage(); }',
+        );
+
+        self::assertSame(['[TM_7061] Compiled templates cannot be stored (writing a file to their directory failed)'], $output);
+        self::assertSame([], glob($this->root . '/temporary/*'));
+    }
+
     #[Test]
     #[Group('fail-closed')]
     public function aFileThatCannotBePutInPlaceStopsTheTemplateAndLeavesNothing(): void
@@ -291,8 +329,7 @@ final class CompiledFilesTest extends TestCase
     #[DataProvider('installations')]
     public function withoutAConfiguredDirectoryTheUserHasAPrivateOne(string $options): void
     {
-        $code = 'require ' . var_export(dirname(__DIR__, 4) . '/vendor/autoload.php', true) . '; echo (new ' . CompiledDirectory::class . '())->path();';
-        exec('TMPDIR=' . escapeshellarg($this->root) . ' ' . escapeshellarg(PHP_BINARY) . " {$options} -r " . escapeshellarg($code) . ' 2>/dev/null', $output);
+        $output    = $this->otherProcess(temporary: $this->root, code: 'echo (new ' . CompiledDirectory::class . '())->path();', options: $options);
         $directory = $this->root . '/kariricode-template-' . fileowner($this->root);
 
         self::assertSame([realpath($directory)], $output);
@@ -307,7 +344,7 @@ final class CompiledFilesTest extends TestCase
         mkdir($this->directory, 0o700);
         touch($this->directory . '/keep.php', 1);
         touch($this->directory . '/' . str_repeat('a', 64) . '.php.bak', 1);
-        touch($this->directory . '/' . str_repeat('a', 32) . '.tmp', 1);
+        touch($this->directory . '/kc-template-aB3xYz', 1);
 
         for ($i = 1; $i <= 4094; ++$i) {
             touch($this->directory . '/' . hash('sha256', (string) $i) . '.php', 1000 + $i);
@@ -321,7 +358,7 @@ final class CompiledFilesTest extends TestCase
         self::assertCount(2048 + 2, $files);
         self::assertContains('keep.php', $files);
         self::assertContains(str_repeat('a', 64) . '.php.bak', $files);
-        self::assertNotContains(str_repeat('a', 32) . '.tmp', $files);
+        self::assertNotContains('kc-template-aB3xYz', $files);
         self::assertNotContains(hash('sha256', '2048') . '.php', $files);
         self::assertContains(hash('sha256', '2049') . '.php', $files);
         self::assertContains(hash('sha256', '4094') . '.php', $files);
@@ -354,6 +391,15 @@ final class CompiledFilesTest extends TestCase
             self::assertSame(TmCode::CompiledFileRefused, $exception->errorCode);
             self::assertSame(rtrim($directory, '/'), $exception->subject);
         }
+    }
+
+    /** @return list<string> what $code prints in a process of its own, with $temporary as the temporary directory */
+    private function otherProcess(string $temporary, string $code, string $options = ''): array
+    {
+        $code = 'require ' . var_export(dirname(__DIR__, 4) . '/vendor/autoload.php', true) . "; {$code}";
+        exec('TMPDIR=' . escapeshellarg($temporary) . ' ' . escapeshellarg(PHP_BINARY) . " {$options} -r " . escapeshellarg($code) . ' 2>/dev/null', $output);
+
+        return $output;
     }
 
     private function store(): CompiledFiles

@@ -643,7 +643,11 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
             : [];
     }
 
-    /** The element itself: its tag with t:class merged, attributes, body and closing tag. */
+    /**
+     * The element itself: its tag with t:class merged, attributes, body and closing tag.
+     *
+     * @throws SyntaxException when a browser does not end at that closing tag the element that a directive hides or repeats
+     */
     private function emitDirectiveElement(DirectiveNode $node): void
     {
         $this->emitText('<' . $node->tag);
@@ -654,11 +658,23 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
 
         $this->visitAll($node->attributes);
         $this->emitText($node->selfClosing ? ' />' : '>');
+
+        $name = strtolower($node->tag);
+
+        if ($node->selfClosing || ($node->void ?? in_array($name, TemplateLexer::VOID_ELEMENTS, true))) {
+            $this->visitAll($node->body);
+
+            return;
+        }
+
+        $this->place?->here->startElement($name);
         $this->visitAll($node->body);
 
-        if (!$node->selfClosing && !($node->void ?? in_array(strtolower($node->tag), TemplateLexer::VOID_ELEMENTS, true))) {
-            $this->emitText('</' . $node->tag . '>');
+        if ($this->place?->here->endElement() === false && array_intersect_key($node->directives, ['if' => true, 'foreach' => true]) !== []) {
+            throw SyntaxException::closingTagMisplaced("<{$node->tag}>", $node->line);
         }
+
+        $this->emitText("</{$node->tag}>");
     }
 
     // ── Building blocks ──────────────────────────────────────────────────
