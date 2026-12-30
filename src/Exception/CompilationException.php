@@ -139,6 +139,14 @@ class CompilationException extends ConfigurationException implements TemplateExc
         return $exception;
     }
 
+    public static function outputInReference(int $line): static
+    {
+        $exception = new static(code: TmCode::UnsafeOutputPosition, message: self::at(message: 'Output behind an unfinished character reference (a browser would read both as one character; write &amp; for the &)', line: $line));
+        $exception->position = self::position($line);
+
+        return $exception;
+    }
+
     public static function outputInSeveralPlaces(int $line): static
     {
         $exception = new static(code: TmCode::UnsafeOutputPosition, message: self::at(message: 'Output whose place in the markup depends on a condition or on another output (no escaping is safe at all of its places; write the output in each branch, or &lt; for a less-than sign in a text)', line: $line));

@@ -177,7 +177,11 @@ final class EscaperServiceTest extends TestCase
         yield 'mixed-case scheme'         => ['JaVaScRiPt:alert(1)', HtmlContext::Url, ''];
         yield 'colon first'               => [':alert(1)', HtmlContext::Url, ''];
         yield 'colon first, unquoted'     => [" \t:alert(1)", HtmlContext::UrlUnquoted, ''];
+        yield 'end of a scheme'           => ['-word:x', HtmlContext::Url, ''];
+        yield 'end of a scheme, unquoted' => ['10:30', HtmlContext::UrlUnquoted, ''];
         yield 'colon after a path'        => ['/a?b=c:d', HtmlContext::Url, '/a?b=c:d'];
+        yield 'colon after a dot segment' => ['./10:30', HtmlContext::Url, './10:30'];
+        yield 'colon after another sign'  => ['a_b:c', HtmlContext::Url, 'a_b:c'];
         yield 'allowed scheme later'      => ["javascript:alert('https:')", HtmlContext::Url, ''];
         yield 'list in script'            => [[1, 'a'], HtmlContext::Script, '[1,"a"]'];
         yield 'zero in script'            => [0, HtmlContext::Script, '0'];

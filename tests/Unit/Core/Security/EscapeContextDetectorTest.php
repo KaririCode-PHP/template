@@ -968,7 +968,10 @@ final class EscapeContextDetectorTest extends TestCase
         yield 'style sheet'                   => ['', '<style>', false];
         yield 'text area'                     => ['', '<textarea>', false];
         yield 'value'                         => ['', '<a b="', false];
-        yield 'tag, whose end was forgotten'  => ['', '<a ', true];
+        yield 'tag, whose end was forgotten'  => ['', '<a ', false];
+        yield 'its value, without quotes'     => ['', '<a b=c', false];
+        yield 'start of a closing tag'        => ['', '</', false];
+        yield 'less-than sign'                => ['', '<', true];
         yield 'title of a drawing'            => ['<svg>', '<title/>', true];
         yield 'character data of a drawing'   => ['<svg>', '<![CDATA[<div>]]>', true];
         yield 'in a script'                   => ['<script>', '"a"', true];

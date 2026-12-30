@@ -241,6 +241,25 @@ final class TemplateCompilerTest extends TestCase
         }
     }
 
+    /** What a branch knows of the conditions before it does not grow with their number: with all of them, these 4,000 branches took 400 MB. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function theMemoryForTheBranchesOfAConditionGrowsWithTheirNumber(): void
+    {
+        $used = [];
+
+        foreach ([1_000, 4_000] as $branches) {
+            $source = '{% if a %}x' . implode('', array_map(static fn(int $i): string => "{% elseif b == {$i} %}x", range(1, $branches))) . '{% endif %}';
+            $before = memory_get_usage();
+            memory_reset_peak_usage();
+            self::compile(['main' => $source]);
+
+            $used[] = memory_get_peak_usage() - $before;
+        }
+
+        self::assertLessThan(6.0, $used[1] / $used[0]);
+    }
+
     /** @return iterable<string, array{0: string}> */
     public static function misplacedParent(): iterable
     {

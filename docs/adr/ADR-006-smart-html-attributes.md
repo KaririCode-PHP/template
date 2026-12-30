@@ -73,7 +73,7 @@ the right tag. A tag counts only where a browser reads one: not in a comment, a 
 quoted value, nor in the text of a `<script>`, a `<style>` or an element like `<textarea>`. A
 comment, a value or an element that never ends hides no tag from the lexer. After that the code
 generator reads the merged page as a browser does, and the compilation stops when an element with
-`t:if` or `t:foreach` would end there at another place (7013, ADR-014). Without that check a part of
+`t:if` or `t:foreach` would end there at another place (7013; ADR-014 has the rule and its limits). Without that check a part of
 what the directive hides could stay on the page. An element that is void in HTML, such as
 `<link>` or `<source>`, has content when its closing tag is the next tag with its name, as in RSS.
 A tag that ends in `/>` has none, unless the `/` is a part of a value without quotes (ADR-014).

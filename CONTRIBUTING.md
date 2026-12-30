@@ -83,7 +83,7 @@ composer security    # validate, audit of both locks, secret scan, fail-closed t
 | 7052 | `ComponentException::alreadyRegistered()` | Configuration |
 | 7060 | `CacheException::writeFailed()` | Runtime |
 | 7061 | `CompiledFileException::directoryUnavailable()`, `directoryLinked()`, `directoryOfAnotherUser()`, `directoryWritableByOthers()`, `fileNotWritten()` | Runtime |
-| 7070 | `CompilationException::outputInJavaScriptString()`, `outputInTemplateLiteral()`, `outputInRegularExpression()`, `outputInSrcDoc()`, `outputInSeveralPlaces()`, `markupInTooManyPlaces()` | Configuration |
+| 7070 | `CompilationException::outputInJavaScriptString()`, `outputInTemplateLiteral()`, `outputInRegularExpression()`, `outputInSrcDoc()`, `outputInReference()`, `outputInSeveralPlaces()`, `markupInTooManyPlaces()` | Configuration |
 | 7071 | `CompilationException::includeOutsideText()`, `componentOutsideText()`, `slotOutsideText()` | Configuration |
 
 The named constructors that took a text in 5.0 (`SyntaxException::unexpectedTag()` and

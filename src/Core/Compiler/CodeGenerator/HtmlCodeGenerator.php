@@ -166,6 +166,8 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
     #[\Override]
     protected function openAlternatives(): void
     {
+        $this->closeAmpersand();
+
         if ($this->startFlag === null && $this->urlStart() === true) {
             $this->startFlag = $this->tmp('start');
             $this->line("{$this->startFlag} = true;");
@@ -186,13 +188,17 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
     }
 
     #[\Override]
-    protected function leaveAlternative(bool $repeats): void
+    protected function leaveAlternative(?int $loop): void
     {
-        if ($repeats && !$this->place->start()->mayLackValue()) {
+        if ($loop !== null && !$this->place->start()->mayLackValue()) {
             $this->completeValue(); // the text that starts the next round is compiled already
         }
 
-        parent::leaveAlternative($repeats);
+        if (!$this->closeAmpersand() && $loop !== null) {
+            throw CompilationException::outputInReference($loop); // an output may start the next round
+        }
+
+        parent::leaveAlternative($loop);
     }
 
     #[\Override]
@@ -291,9 +297,26 @@ final class HtmlCodeGenerator extends AbstractCodeGenerator
             throw CompilationException::outputInSrcDoc($line);
         }
 
+        if (!$this->closeAmpersand() && $escape !== EscapeStrategy::None) {
+            throw CompilationException::outputInReference($line);
+        }
+
         $escape === EscapeStrategy::None ? $this->emitRaw($value) : $this->line("echo {$this->escaped($value, $line)};");
         $this->place->here->markValueEmitted();
         $this->unread[] = null;
+    }
+
+    /** Where an output that follows a `&` of the template does harm, the page gets `&amp;`, which a browser reads as the same `&`. */
+    #[\Override]
+    protected function closeAmpersand(): bool
+    {
+        $open = $this->place->here->openReference();
+
+        if ($open === '&') {
+            $this->emitText('amp;');
+        }
+
+        return $open !== null;
     }
 
     /** What a raw output writes is not read. With a character that ends a value or starts one, it may start another URL. */

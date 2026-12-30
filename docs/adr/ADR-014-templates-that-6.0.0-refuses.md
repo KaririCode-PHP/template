@@ -51,12 +51,13 @@ which of two readings the author meant; it can only go on, or stop.
 | An element with a directive that is never closed, where a tag of the same name inside it has a quote inside an output, a stray one, or template syntax right behind its name | 7013 | did not count the inner tag and took its closing tag for that of the element | the missing closing tag |
 | An element with a directive that is never closed, where 5.2.0 did not read the directive: `T:IF`, an element with a prefix or an unusual name, a tag with quotes inside an output | 7013 | printed the attribute and showed the element | the missing closing tag |
 | An element with a directive whose closing tag stands only where a browser reads none: in a comment, a CDATA section, a quoted value, or the text of a `<script>`, a `<style>` or an element like `<textarea>` | 7013 | ended the element there and showed the rest of it | the missing closing tag |
-| An element with `t:if` or `t:foreach` that a browser would end at another place than its closing tag, because what stands in it leaves open a comment, a script, a quoted value or an element of the same name, or closes one that it has not opened; blocks, inlined partials and `{% verbatim %}` parts count too | 7013 | hid or repeated what stood up to the closing tag that it found: a part of the element stayed on the page, or a part of the page went with it | close in the element what it opens, and nothing else |
-| Inside an element with a directive, a condition of which one branch opens an element of the same name and another one closes one | 7013 | counted the tags of all branches | the same tags in each branch, or none |
+| An element with `t:if` or `t:foreach` that a browser would end at another place than its closing tag, because what stands in it leaves open a tag, a comment, a script, a quoted value or an element of the same name, or closes one that it has not opened; blocks, inlined partials and `{% verbatim %}` parts count too | 7013 | hid or repeated what stood up to the closing tag that it found: a part of the element stayed on the page, or a part of the page went with it | close in the element what it opens, and nothing else; `&lt;` for a `<` in a text |
+| Inside an element with a directive, a condition of which one branch opens an element of the same name and another one closes one | 7013, or 7012 when it closes the element itself | counted the tags of all branches | the same tags in each branch, or none |
 | Nesting above 256 levels, in an expression or in blocks; in one expression, each operator, bracket and filter counts, so a longer chain is refused too | 7014 | could end the PHP process; a chain of some hundred operators worked | a `{% set %}` for a part of the expression, a macro, a partial, or a value prepared in PHP |
 | An output that a branch leaves inside a JavaScript string, or one between quotes in a script whose `type` depends on a condition | 7070 | escaped the value for another place | the output in code position (ADR-005) |
 | An output after branches that leave the markup at different places, or after a `<` in a text right before another output, when no escaping is safe at all of them: a script, a style sheet, an event handler or a `srcdoc` on one way through the conditions, and another place on the other (ADR-005) | 7070 | escaped the value for one of the places | the output in each branch, or branches that end at the same place; `&lt;` in the text |
 | An output in the document of a `srcdoc` attribute that stands neither in its text nor in a quoted value of a plain attribute: in a script, a style, an event handler, a comment, a value without quotes, or where a URL starts (ADR-005) | 7070 | escaped the value as text | the output in the text of that document; or load the document with `src` |
+| An output, or the end of a loop's body, behind more of a character reference than its `&`, as in `&#x{{ code }};`: in a `srcdoc` or a `style` behind any, in an event handler behind `&#`, and where a URL may start behind `&#` or the start of one of six names, such as `&colon;` and `&Tab;`; an output right behind a `{% set %}` block that stands in such a value and ends in `&` (ADR-005) | 7070 | wrote both as they stood, so the value could choose the character | `&amp;` for the `&` |
 | Conditions, or outputs that may name an element, that leave the markup at more than 64 places | 7070 | the same | branches that end at the same place |
 | A runtime include, a component or a slot where one way through the conditions is not in text | 7071 | escaped its markup for text | the same |
 | An output, a runtime include, a component or a slot after a `{% set %}` block that leaves a script, a quote or a tag open, or closes the one around it, when no escaping is safe both with the content of the block and without it (ADR-005) | 7070, 7071 | read the content where the block stands, although only an output writes it | the opening and the closing mark in one block |
@@ -105,7 +106,12 @@ one block.
   does behind the opening tag, and each element of the same name that started in
   between has to be closed. The same goes for the names of the elements with
   directives around it. What only some branches opened or closed counts as right
-  when it can be right.
+  when it can be right. The check runs in HTML, e-mail, RSS and Atom. It does not
+  look at elements of other names: in `<span t:if="a"><div></span>` a browser goes
+  on in the `<span>`, and no error says so. A tag that ends in `/>` opens nothing
+  here, although a browser ignores that `/` in HTML. An element that holds
+  `<![CDATA[` in HTML, or a tag such as `<title/>`, is not compared: these mean one
+  thing in a drawing and another one in the page around it.
 - A tag that ends in `/>` has no content, also right after an output in a value
   without quotes, as in `cx={{ x }}/>`. There a browser takes the `/` for a part
   of the value. The lexer does so too when more closing tags with the name of

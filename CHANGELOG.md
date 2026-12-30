@@ -49,13 +49,15 @@ gone. In your own code, look at two things under *Changed*: a loader that you wr
   ended the outer element at the closing tag of the inner one, and showed the rest although `t:if` was false.
   **Update soon if you write classes this way inside an element with `t:if`.** A tag whose name goes on behind
   the syntax, as in `<d{# c #}iv>`, fails to compile where it could be such a tag (7011).
-- **An element with `t:if` or `t:foreach` fails to compile when a browser would end it at another place** (7013).
-  Then what stands in it leaves open a comment, a script, a quoted value or another element of its name, or
-  closes one that it has not opened. Blocks, inlined partials and `{% verbatim %}` parts count too. 5.2.0 hid or
-  repeated what stood up to the closing tag that it found, so a part of the element stayed on the page, or the
-  page lost what followed the element. Of a condition in the element one branch counts, not all of them, so
+- **An element with `t:if` or `t:foreach` fails to compile when what stands in it leaves open a tag, a comment, a
+  script, a quoted value or another element of its name, or closes one that it has not opened** (7013). A browser
+  would end the element at another place. In a text, write `&lt;` for a `<` in front of a letter, because that
+  opens a tag. Blocks, inlined partials and `{% verbatim %}` parts count too. 5.2.0 hid or repeated what stood
+  up to the closing tag that it found, so a part of the element stayed on the page, or the page lost what
+  followed the element. Of a condition in the element one branch counts, not all of them, so
   `{% if a %}<div class="b">{% else %}<div>{% endif %}` opens one element. When one branch opens an element of
-  that name and another one closes one, the template fails to compile (7013).
+  that name and another one closes one, the template fails to compile (7013, or 7012 when that is the element
+  itself).
 - **A block of a child template fails to compile inside a condition, a loop or an element with `t:if` or
   `t:foreach`** (7012), unless they all stand inside another block. The block goes to its place in the parent, so
   5.2.0 showed it whatever the condition said. **Update soon if a child template has a `{% block %}` inside an
@@ -67,6 +69,14 @@ gone. In your own code, look at two things under *Changed*: a loader that you wr
 - **What an SVG animation writes is checked like a URL**: `to`, `from`, `by` and each part of `values` in
   `<animate>` and `<set>`. These elements can write the `href` of the link around them, and 5.2.0 printed
   `javascript:` there. Numbers, colors, lengths and times stay as they are.
+- **A value completes no character reference that could change the scheme of a URL, or write a quote or a tag where
+  a browser reads an attribute again.** In `href="{{ base }}&{{ query }}"` with an empty `base`, a value such as
+  `Tab;javascript:…` passed the check of the scheme: a browser reads `&Tab;` as a tab, and leaves a tab out there.
+  In a `srcdoc` or a `style` a value could write a quote of the document or of the CSS in this way. **Update soon
+  if a template has `&` right before an output in a URL that starts with an output, or in a `srcdoc`.** The page
+  has `&amp;` for such a `&` now, also in front of a condition or a loop and at the end of their parts; a browser
+  reads the same URL and the same text. An output behind more of such a reference, as in `&#x{{ code }};`, fails to
+  compile there and in an event handler (7070): write `&amp;` for the `&`.
 - **The place of an output is found as a browser finds it.** Where 5.2.0 misread the markup, it escaped
   the outputs after it for another place or left a URL unchecked. **Update soon if a condition writes the
   name of an element whose tag prints a URL or a value in an event handler.** The other cases are a
@@ -135,11 +145,12 @@ gone. In your own code, look at two things under *Changed*: a loader that you wr
 - An output that a branch leaves inside a JavaScript string fails to compile
   (`TM_7070`) also when an earlier branch closed the string, and so does one in a
   script whose `type` depends on a condition.
-- A value that starts with `:` is left out at the start of a URL attribute. The second
-  of two outputs side by side could complete a scheme that the check of the first did
+- A value that starts with `:` is left out at the start of a URL attribute, and so is one
+  with only digits, letters, `+`, `-` and `.` before its first `:`, such as `-word:x`. The
+  second of two outputs side by side could complete a scheme that the check of the first did
   not see. **A port printed after its host is left out too**: with
   `href="{{ host }}{{ port }}"` and a port of `:8080`, join both in PHP and print one
-  value.
+  value. A relative URL such as `10:30` needs `./` in front.
 - A hash with an array as computed key, such as `{([1]): 2}`, fails the render with
   `RenderException` (7020). It ended the PHP process with an error that no `catch`
   receives.

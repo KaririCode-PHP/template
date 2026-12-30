@@ -95,6 +95,9 @@ final class HtmlTokenizer
     /** Whether the current `<script>` body is JavaScript or JSON, so its literals are tracked. */
     private bool $scriptIsCode = false;
 
+    /** Where the part of the last text starts that is read on its own, such as the text of a `<textarea>`. */
+    private int $start = 0;
+
     /** Where the last text completed the prefix `t:` at the start of an attribute name. */
     private ?int $directive = null;
 
@@ -125,15 +128,19 @@ final class HtmlTokenizer
         $i               = 0;
 
         while ($i < strlen($text)) {
-            $element = $this->textElement;
-            $end     = $this->endOfElementText($text, $i) ?? strlen($text);
-            $part    = substr($text, 0, $end);
+            $element     = $this->textElement;
+            $end         = $this->endOfElementText($text, $i);
+            $this->start = $end === null ? 0 : $i;
+            $part        = $end === null ? $text : substr($text, $i, $end - $i);
+            $i          -= $this->start;
 
-            while ($i < $end && $this->textElement === $element) {
+            while ($i < strlen($part) && $this->textElement === $element) {
                 $i = $this->step($part, $i);
             }
 
-            if ($i === $end && $end < strlen($text)) {
+            $i += $this->start;
+
+            if ($i === $end) {
                 $this->textElement = '';
                 $this->enter('text', HtmlContext::Text);
             }
@@ -153,8 +160,9 @@ final class HtmlTokenizer
     }
 
     /**
-     * What a closing tag here would be a part of: the element that holds only text, a comment, a script, a style sheet or a
-     * value between quotes, with the same for the document of a `srcdoc`. Empty where a browser reads tags.
+     * What a closing tag here would be a part of: the element that holds only text, a comment, a script, a style sheet, a
+     * value between quotes, with the same for the document of a `srcdoc`, or a tag without its `>`. Empty where a browser
+     * reads tags, and after an output that may have started one.
      */
     public function cover(): string
     {
@@ -164,7 +172,8 @@ final class HtmlTokenizer
             $this->state === 'script'                   => $this->rawText->escaped < 2 ? 'script' : 'script in a script',
             $this->state === 'style'                    => 'style',
             $this->state === 'value'                    => "value {$this->document()?->markup->cover()}",
-            default                                     => '',
+            $this->state === 'text'                     => '',
+            default                                     => $this->isTagOfOutput() ? '' : 'tag',
         };
     }
 
@@ -233,6 +242,13 @@ final class HtmlTokenizer
     public function urlStart(): ?bool
     {
         return in_array($this->context, [HtmlContext::Url, HtmlContext::UrlUnquoted], true) ? $this->valueStart : null;
+    }
+
+    /** Whether the value of an event handler or of a `style` attribute is being written here. */
+    public function isCodeInAttribute(): bool
+    {
+        return in_array($this->context, [HtmlContext::EventHandler, HtmlContext::EventHandlerUnquoted, HtmlContext::Style], true)
+            && in_array($this->state, ['value', 'unquoted'], true);
     }
 
     /** Whether what is written here is a list of URLs separated by `;`, each of which counts as the start of one. */
@@ -465,7 +481,7 @@ final class HtmlTokenizer
         $this->attribute .= substr($text, $i, $length);
 
         if ($before === 1 && strncasecmp($this->attribute, 't:', 2) === 0) {
-            $this->directive ??= $i;
+            $this->directive ??= $this->start + $i;
         }
 
         $next = $text[$i + $length] ?? '';
@@ -660,7 +676,7 @@ final class HtmlTokenizer
         $colon = $this->document()?->read($value);
 
         if ($colon !== null) {
-            $this->directive ??= min($start + $colon, $end - 1); // references make the text before it longer, or shorter
+            $this->directive ??= $this->start + min($start + $colon, $end - 1); // references make the text before it longer, or shorter
         }
     }
 

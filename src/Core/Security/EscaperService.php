@@ -27,9 +27,9 @@ use KaririCode\Template\ValueObject\SafeString;
  *   Style             → CSS \XXXXXX escapes per code point
  *   Url (value start) → scheme allow-list (http, https, mailto, tel, ftp, sms,
  *                       relative), then attribute escaping — never rawurlencode
- *                       of a whole URL, which would break every link. A value
- *                       that starts with `:` is refused too: the output before
- *                       it may have written the scheme
+ *                       of a whole URL, which would break every link. The end
+ *                       of a scheme, such as `:x` or `-word:x`, is refused too:
+ *                       the output before it may have written the start
  *   UrlUnquoted       → same allow-list, then unquoted-attribute escaping
  *   SrcDoc            → text escaping, then unquoted-attribute escaping: the
  *                       decoded value is parsed again as an HTML document
@@ -71,7 +71,7 @@ final class EscaperService
     private const string SAFE_URL = '(static function (mixed $url, bool $unquoted = false): string {'
         . ' $url = is_array($url) ? \'\' : (string) $url;'
         . ' $probe = strtolower((string) preg_replace(\'/[\x00-\x20]+/\', \'\', $url));'
-        . ' if (preg_match(\'/^(?:[a-z][a-z0-9+.\-]*)?:/\', $probe) === 1'
+        . ' if (preg_match(\'/^[a-z0-9+.\-]*:/\', $probe) === 1'
         . ' && preg_match(\'/^(?:https?|mailto|tel|ftp|sms):/\', $probe) !== 1) { return \'\'; }'
         . ' return $unquoted ? (string) preg_replace_callback(\'/[^a-zA-Z0-9,.\-_]/u\','
         . ' static fn(array $m): string => \'&#x\' . dechex(mb_ord($m[0], \'UTF-8\')) . \';\', $url)'
@@ -199,7 +199,7 @@ final class EscaperService
         $url   = $this->escape($value, EscapeStrategy::None);
         $probe = strtolower((string) preg_replace('/[\x00-\x20]+/', '', $url));
 
-        if (preg_match('/^(?:[a-z][a-z0-9+.\-]*)?:/', $probe) === 1 && preg_match('/^(?:https?|mailto|tel|ftp|sms):/', $probe) !== 1) {
+        if (preg_match('/^[a-z0-9+.\-]*:/', $probe) === 1 && preg_match('/^(?:https?|mailto|tel|ftp|sms):/', $probe) !== 1) {
             return '';
         }
 

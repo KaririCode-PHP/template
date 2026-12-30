@@ -30,6 +30,8 @@ that *rewrite* the tree (optimizers, inheritance merge) and passes that only *re
    - A block of the child inside a condition or a loop is refused (`TM_7012`), unless another
      block stands around them. The merge would ignore the condition with the other content outside
      blocks, and show what the author meant to hide.
+   - A block inside another block of the child is printed where it stands, and it also replaces the
+     block of its name elsewhere in the parent, whatever a condition around it says.
 2. **Imports are resolved at compile time.** Library macros are copied into the importing
    template with a *namespace*:
    - `{% import "forms" as f %}` → macros `f.input`, `f.label`;

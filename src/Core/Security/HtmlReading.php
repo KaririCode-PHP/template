@@ -138,6 +138,37 @@ final class HtmlReading
         };
     }
 
+    /** What an output here could complete to a character reference, such as `&`, `&#x` or `&qu`; empty when nothing stands open. */
+    public function openReference(): string
+    {
+        return preg_match('/&(?:#[xX][0-9a-fA-F]*+|#[0-9]*+|[a-zA-Z][a-zA-Z0-9]*+)?\z/', $this->unfinished, $m) === 1 ? $m[0] : '';
+    }
+
+    /**
+     * Whether that character would be more than a part of the value: the document of a `srcdoc` gets it as markup and a
+     * `style` as code; so does an event handler, where a value is JSON and completes numbers only. At the start of a URL
+     * a tab or a line break, which a browser leaves out, or a character of a scheme can lead to another scheme.
+     */
+    public function mayReadReference(): bool
+    {
+        $document = $this->markup->document();
+        $open     = $this->openReference();
+
+        return match (true) {
+            $open === ''                      => $document?->mayReadReference() === true,
+            $document !== null                => true,
+            $this->known->urlStart() === true => self::mayChangeScheme($open),
+            $this->known->isCodeInAttribute() => $this->known->context() === HtmlContext::Style || str_starts_with($open, '&#'),
+            default                           => false,
+        };
+    }
+
+    /** Of all names of character references only these give a character of a scheme, or one that a browser leaves out. */
+    private static function mayChangeScheme(string $open): bool
+    {
+        return str_starts_with($open, '&#') || array_any(['&Tab', '&NewLine', '&colon', '&period', '&plus', '&fjlig'], static fn(string $reference): bool => str_starts_with($reference, $open));
+    }
+
     /** From here on $start tells whether an output here is at the start of the URL being written. */
     public function assumeUrlStart(bool $start): void
     {
@@ -200,7 +231,7 @@ final class HtmlReading
             $ends = $markup->elements->end($markup->cover());
         }
 
-        return $ends;
+        return $ends && !str_ends_with($this->unfinished, '</'); // with the `<` of the closing tag these start a comment
     }
 
     /** The output after `<` wrote no name: what follows is text. */

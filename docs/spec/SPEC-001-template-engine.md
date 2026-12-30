@@ -80,7 +80,7 @@ it, with every template delimiter as a unit. An attribute whose name starts with
 refused (7011, 7012), never printed; `verbatim` prints it (ADR-014). An element ends at its own
 closing tag: one in a comment, a CDATA section, a quoted value or the text of an element such as
 `<script>` does not count, and without another the element is unclosed (7013). With `t:if` or
-`t:foreach` that has to be the place where a browser ends it (7013); a tag in it whose name goes on
+`t:foreach` that has to be the place where a browser ends it (7013; ADR-014 has the rule and its limits); a tag in it whose name goes on
 behind template syntax is refused where it could matter (7011). An element that is
 void in HTML, such as `<link>`, has content when its closing tag is the next tag with its name. A
 tag that ends in `/>` has none; right after an output in a value without quotes the `/` belongs to
@@ -199,7 +199,7 @@ from CODE-BLOCKS.md of kariricode/exception.
 | 7052 | `ComponentException::alreadyRegistered()` | Configuration |
 | 7060 | `CacheException::writeFailed()` | Runtime |
 | 7061 | `CompiledFileException::directoryUnavailable()`, `directoryLinked()`, `directoryOfAnotherUser()`, `directoryWritableByOthers()`, `fileNotWritten()` | Runtime |
-| 7070 | `CompilationException::outputInJavaScriptString()`, `outputInTemplateLiteral()`, `outputInRegularExpression()`, `outputInSrcDoc()`, `outputInSeveralPlaces()`, `markupInTooManyPlaces()` | Configuration |
+| 7070 | `CompilationException::outputInJavaScriptString()`, `outputInTemplateLiteral()`, `outputInRegularExpression()`, `outputInSrcDoc()`, `outputInReference()`, `outputInSeveralPlaces()`, `markupInTooManyPlaces()` | Configuration |
 | 7071 | `CompilationException::includeOutsideText()`, `componentOutsideText()`, `slotOutsideText()` | Configuration |
 
 The named constructors that took a text in 5.0 (`SyntaxException::unexpectedTag()` and
@@ -226,7 +226,7 @@ context comes from application code, so the failure is a defect, not client inpu
 ## 8. Security Model
 
 1. **Closed language.** Generated PHP is built only from validated names, `var_export`ed literals and a fixed operator table (ADR-008).
-2. **Context-aware escaping** at compile time (ADR-005), for the place that the tokenizer of the HTML standard finds on every way through the conditions, including URL scheme allow-listing; an attribute value without quotes that prints nothing before a space is written as `""`; outputs inside the JavaScript strings, template literals and regular expressions of scripts and event handlers, outputs in the document of a `srcdoc` outside its text and its quoted plain values, outputs at places that no one escaping fits (7070), and runtime markup outside HTML text (7071) fail compilation.
+2. **Context-aware escaping** at compile time (ADR-005), for the place that the tokenizer of the HTML standard finds on every way through the conditions, including URL scheme allow-listing; an attribute value without quotes that prints nothing before a space is written as `""`; outputs inside the JavaScript strings, template literals and regular expressions of scripts and event handlers, outputs in the document of a `srcdoc` outside its text and its quoted plain values, outputs behind an unfinished character reference in such a document, a `style` or an event handler, or where a URL may start, when it could change what a browser reads there, outputs at places that no one escaping fits (7070), and runtime markup outside HTML text (7071) fail compilation.
 3. **Sandbox.** `SecurityPolicy::enforce()` checks tags, filters, functions and method calls against compilation metadata before execution; `MemberAccess` restricts property and method access at runtime; no include resolver is wired.
 4. **Names.** `TemplateName` rejects traversal, absolute paths and illegal characters (7002).
 5. **Compiled files.** The engine runs only files that it wrote, in a directory that no other user can change (§4.3, 7061).

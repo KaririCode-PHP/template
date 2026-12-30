@@ -191,6 +191,22 @@ final class EscapeContextDetector
         });
     }
 
+    /**
+     * What stands open here of a character reference that an output could complete to more than a part of its value.
+     * `&` when it is only that on every way, so that `&amp;` can be written for it; null when it is more; empty when
+     * nothing matters.
+     */
+    public function openReference(): ?string
+    {
+        if (!array_any($this->ways, static fn(HtmlReading $way): bool => $way->mayReadReference())) {
+            return '';
+        }
+
+        $isAmpersand = array_all($this->ways, static fn(HtmlReading $way): bool => $way->openReference() === '&' && $way->markup->document()?->mayReadReference() !== true);
+
+        return $isAmpersand ? '&' : null;
+    }
+
     /** Whether an output here would stand in the value of an attribute in such a document. Markup that is safe as text could end the value. */
     public function isValueInSrcDoc(): bool
     {
@@ -335,7 +351,7 @@ final class EscapeContextDetector
 
     /**
      * Before the closing tag of the element that started last: whether a browser takes that tag for its end. It does not
-     * where the content leaves open a comment, a script, a value or an element, or closes one that it has not opened.
+     * where the content leaves open a tag, a comment, a script, a value or an element, or closes one that it has not opened.
      */
     public function endElement(): bool
     {
@@ -362,11 +378,7 @@ final class EscapeContextDetector
         $possible = $possible === [] ? $ends : $possible;
         $next     = $possible[0];
 
-        foreach (array_slice($possible, 1) as $end) {
-            $next->ways = [...$next->ways, ...$end->ways];
-        }
-
-        $next->ways = self::distinct($next->ways, areAllTaken: true);
+        $next->ways = self::distinct(array_merge(...array_map(static fn(self $end): array => $end->ways, $possible)), areAllTaken: true);
 
         return $next->hasTooManyPlaces() ? null : $next;
     }

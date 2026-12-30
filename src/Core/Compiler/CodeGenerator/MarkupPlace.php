@@ -94,9 +94,10 @@ final class MarkupPlace
 
     public function leaveAlternative(): void
     {
-        $open = array_pop($this->alternatives) ?? ['before' => $this->here, 'ends' => []];
+        $open           = array_pop($this->alternatives) ?? ['before' => $this->here, 'ends' => []];
+        $open['ends'][] = $this->here;
 
-        $this->alternatives[] = ['before' => $open['before'], 'ends' => [...$open['ends'], $this->here]];
+        $this->alternatives[] = $open;
     }
 
     /**

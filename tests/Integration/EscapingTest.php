@@ -87,6 +87,10 @@ final class EscapingTest extends EngineTestCase
         yield 'space before the colon' => ['javascript', ' :alert(1)'];
         yield 'tab before the colon'   => ['javascript', "\t:alert(1)"];
         yield 'data'                   => ['data', ':text/html,<script>alert(1)</script>'];
+        yield 'before a dash'          => ['ms', '-word:ofe|u|https://example.org/a.docx'];
+        yield 'before a plus sign'     => ['git', '+ssh://example.org'];
+        yield 'before a dot'           => ['a', '.b:c'];
+        yield 'before a digit'         => ['h', '323:example.org'];
     }
 
     #[Test]
@@ -605,6 +609,7 @@ final class EscapingTest extends EngineTestCase
         yield 'quoted value'           => ["<p title='{{ v }}'>a</p>", $text, $text];
         yield 'quotes by references'   => ['<p title=&quot;{{ v }}&quot;>a</p>', $text, $text];
         yield 'later part of a URL'    => ["<a href='/{{ v }}'>a</a>", $text, $text];
+        yield 'after a reference'      => ["<a href='/?a&amp;{{ v }}'>a</a>", $text, $text];
     }
 
     /** The browser reads the references of the attribute, and then the document in it: the value stays where it is in both. */
@@ -620,6 +625,17 @@ final class EscapingTest extends EngineTestCase
         self::assertSame(str_replace('{{ v }}', $text, $page), $this->render($template, ['v' => $value]));
         self::assertSame(str_replace('{{ v }}', $safe, $page), $this->render($template, ['v' => new SafeString($value)]));
         self::assertSame(str_replace('{{ v }}', $value, $page), $this->render(str_replace('{{ v }}', '{!! v !!}', $template), ['v' => $value]));
+    }
+
+    /** The browser would decode `&quot` before it reads the document, and the quote would end the value there. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function aValueCompletesNoReferenceInADocumentOfAnAttribute(): void
+    {
+        self::assertSame(
+            "<iframe srcdoc=\"<a href='/?a=1&amp;quot&#x20;b'>&amp;quot&#x20;b;</a>\"></iframe>",
+            $this->render("<iframe srcdoc=\"<a href='/?a=1&{{ v }}'>&{{ v }};</a>\"></iframe>", ['v' => 'quot b']),
+        );
     }
 
     /** @return iterable<string, array{0: string}> the document in `srcdoc` */
@@ -660,6 +676,110 @@ final class EscapingTest extends EngineTestCase
             $this->render(str_replace('{{ v }}', 'a', $template), ['x' => null]),
             $this->render(str_replace('{{ v }}', '{!! v !!}', $template), ['v' => 'a', 'x' => null]),
         );
+    }
+
+    /** @return iterable<string, array{0: string, 1: string}> template, page with `V` for the value */
+    public static function referencesThatAValueCouldComplete(): iterable
+    {
+        yield 'start of a URL'            => ['<a href="&{{ v }}">', '<a href="&amp;V">'];
+        yield 'after an empty output'     => ['<a href="{{ x }}&{{ v }}">', '<a href="&amp;V">'];
+        yield 'after a space'             => ["<form action=' &{{ v }}'>", "<form action=' &amp;V'>"];
+        yield 'before a raw output'       => ['<a href="{{ x }}&{!! x !!}{{ v }}">', '<a href="&amp;V">'];
+        yield 'before a comment'          => ['<a href="&{# c #}{{ v }}">', '<a href="&amp;V">'];
+        yield 'animation'                 => ['<animate to="&{{ v }}">', '<animate to="&amp;V">'];
+        yield 'before a condition'        => ['<a href="{{ x }}&{% if v %}{{ v }}{% endif %}{{ v }}">', '<a href="&amp;VV">'];
+        yield 'before one without effect' => ['<a href="{{ x }}&{% if x %}{{ v }}{% endif %}{{ v }}">', '<a href="&amp;V">'];
+        yield 'in a branch'               => ['<a href="{{ x }}{% if v %}&{{ v }}{% endif %}">', '<a href="&amp;V">'];
+        yield 'of a branch'               => ['<a href="{{ x }}{% if x %}?{% else %}&{% endif %}{{ v }}">', '<a href="&amp;V">'];
+        yield 'after a branch'            => ['<a href="{% if x %}/{% endif %}&{{ v }}">', '<a href="&amp;V">'];
+        yield 'before a set block'        => ['<a href="{{ x }}&{% set s %}{{ v }}{% endset %}b">{{ s }}', '<a href="&amp;b">V'];
+        yield 'before spaceless content'  => ['<a href="{{ x }}&{% spaceless %} {{ v }}{% endspaceless %}">', '<a href="&amp;V">'];
+        yield 'before a loop'             => ['<a href="{{ x }}&{% for i in [1, 2] %}{{ v }}{% endfor %}">', '<a href="&amp;VV">'];
+        yield 'in a loop'                 => ['<a href="{% for i in [1, 2] %}&{{ v }}{% endfor %}">', '<a href="&amp;V&amp;V">'];
+        yield 'of the round before'       => ['<a href="{% for i in [x, v] %}{{ i }}&{% endfor %}">', '<a href="&amp;V&amp;">'];
+        yield 'of a branch in that round' => ['<a href="{% for i in [x, v] %}{{ i }}{% if i == x %}&{% endif %}{% endfor %}">', '<a href="&amp;V">'];
+        yield 'reference that has ended'  => ['<a href="&amp;{{ v }}">', '<a href="&amp;V">'];
+        yield 'other name'                => ['<a href="{{ x }}&page{{ v }}">', '<a href="&pageV">'];
+        yield 'later part of a URL'       => ['<a href="/?a&{{ v }}">', '<a href="/?a&V">'];
+        yield 'part of a later URL'       => ['<a href="{{ x }}?&{{ v }}">', '<a href="?&V">'];
+        yield 'plain attribute'           => ['<a title="&{{ v }}">', '<a title="&V">'];
+        yield 'text'                      => ['<p>&{{ v }}', '<p>&V'];
+    }
+
+    /** With `&` in front, a browser reads `Tab;` as a tab and leaves it out at the start of a URL: the scheme would stand behind it. */
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('referencesThatAValueCouldComplete')]
+    public function aValueCompletesNoReferenceAtTheStartOfAUrl(string $template, string $page): void
+    {
+        foreach (['Tab;javascript:alert(1)', '#106;avascript:alert(1)', 'a=b'] as $value) {
+            self::assertSame(str_replace('V', $value, $page), $this->render($template, ['v' => $value, 'x' => '']));
+        }
+    }
+
+    /** With `&` in front, `#59` is a `;` for a browser, behind which the next URL of the list starts. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function aValueStartsNoOtherUrlOfAList(): void
+    {
+        self::assertSame('<animate values="/a&amp;#59javascript:alert(1)">', $this->render('<animate values="/a&{{ v }}">', ['v' => '#59javascript:alert(1)']));
+    }
+
+    /** A browser decodes these attributes before it reads the code in them. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function aValueCompletesNoReferenceInTheCodeOfAnAttribute(): void
+    {
+        self::assertSame('<b style="color:&amp;quot">', $this->render('<b style="color:&{{ v }}">', ['v' => 'quot']));
+        self::assertSame('<b onclick="a&&7&&b7()">', $this->render('<b onclick="a&&{{ v }}&&b{{ v }}()">', ['v' => 7]));
+        self::assertSame('<style>&7&#7</style>', $this->render('<style>&{{ v }}&#{{ v }}</style>', ['v' => 7]));
+    }
+
+    /** The round before wrote the `&`, and nothing before it. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function aValueCompletesNoReferenceOfTheRoundBeforeInADocument(): void
+    {
+        self::assertSame(
+            "<iframe srcdoc=\"<i title='&amp;quot&#x20;b&amp;'></i>\"></iframe>",
+            $this->render("<iframe srcdoc=\"<i title='{% for v in l %}{{ v }}&{% endfor %}'></i>\"></iframe>", ['l' => ['', 'quot b']]),
+        );
+    }
+
+    /** @return iterable<string, array{0: string}> */
+    public static function referencesThatNobodyCanEnd(): iterable
+    {
+        yield 'number'                 => ['<a href="&#{{ v }}">'];
+        yield 'hexadecimal number'     => ['<a href="{{ x }}&#x{{ v }}">'];
+        yield 'name of a tab'          => ['<a href="&T{{ v }}">'];
+        yield 'name of a line break'   => ['<a href="&NewL{{ v }}">'];
+        yield 'name of a colon'        => ['<a href="{{ v }}&colon{{ v }}">'];
+        yield 'name of a full stop'    => ['<a href="{{ v }}&pe{{ v }}">'];
+        yield 'name of a plus sign'    => ['<a href="{{ v }}&plus{{ v }}">'];
+        yield 'name of two letters'    => ['<a href="{{ v }}&f{{ v }}">'];
+        yield 'number, end of a round' => ['<a href="{% for i in [1, 2] %}{{ v }}&#{% endfor %}">'];
+        yield 'number in a handler'    => ['<b onclick="f(&#{{ v }})">'];
+        yield 'name in a style'        => ["<b style='color:&q{{ v }}'>"];
+        yield 'one of several URLs'    => ['<animate values="/a;&#{{ v }}">'];
+        yield 'number in a document'   => ['<iframe srcdoc="<i>&#x{{ v }};</i>"></iframe>'];
+        yield 'name in a document'     => ['<iframe srcdoc="<i>&l{{ v }}</i>"></iframe>'];
+        yield 'URL in a document'      => ["<iframe srcdoc=\"<a href='&amp;{{ v }}'>a</a>\"></iframe>"];
+        yield 'later URL in a document' => ["<iframe srcdoc=\"<a href='&{{ v }}'>a</a>\"></iframe>"];
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('referencesThatNobodyCanEnd')]
+    public function anOutputBehindMoreOfAReferenceFailsCompilation(string $template): void
+    {
+        try {
+            $this->render("\n{$template}", ['v' => 'a', 'x' => '']);
+            self::fail("Compiled: {$template}");
+        } catch (CompilationException $exception) {
+            self::assertSame(TmCode::UnsafeOutputPosition, $exception->errorCode);
+            self::assertStringContainsString('Output behind an unfinished character reference', $exception->getMessage());
+            self::assertSame(2, $exception->position?->line);
+        }
     }
 
     /** @return iterable<string, array{0: string, 1: string, 2: string}> template, expected with a list of URLs, with one of a script */

@@ -93,7 +93,6 @@ final class DirectiveElementTest extends EngineTestCase
     public static function openMarks(): iterable
     {
         yield 'character data without an end' => ['<p t:if="on">a<![CDATA[ b</p>|<p>c</p>'];
-        yield 'tag that another tag cuts'    => ['<p t:if="on">a <b</p>|<p>c</p>'];
         yield 'less-than sign'               => ['<p t:if="on">a < b</p>|<p>c</p>'];
         yield 'elements that close themselves' => ['<item t:if="on"><title/>a</item>|<item><title>b</title></item>'];
     }
@@ -118,6 +117,11 @@ final class DirectiveElementTest extends EngineTestCase
         yield 'value without an end'               => ['<p t:if="on">a<b title="c</p><p>d</p>'];
         yield 'value that a branch leaves open'    => ['<p t:if="on">{% if on %}<b title="{% else %}<b title=\'">{% endif %}</p><p>d</p>'];
         yield 'loop over a comment without an end' => ['<p t:foreach="[1, 2] as i">a<!-- b</p><p>c</p>'];
+        yield 'tag without an end'                 => ['<p t:if="on">a<b title="c"</p>d</p>'];
+        yield 'less-than sign before a letter'     => ['<p t:if="on">a <b</p><p>c</p>'];
+        yield 'attribute without a value'          => ['<p t:if="on"><b title=</p>a</p>'];
+        yield 'value without quotes and an end'    => ['<p t:if="on"><a href=/{{ on }}</p>b</p>'];
+        yield 'start of a closing tag'             => ['<p t:if="on">a</</p>b</p>'];
         yield 'tag of its name that another cuts'  => ['<p t:if="on"><p <b>a</b></p>c</p>'];
         yield 'tag that one of its name cuts'      => ['<p t:if="on"><b <p>a</p></p>'];
         yield 'one of two scripts'                 => ['<div t:if="on"><{% if on %}script{% else %}style{% endif %}>f("</div>")</script>a</div>'];

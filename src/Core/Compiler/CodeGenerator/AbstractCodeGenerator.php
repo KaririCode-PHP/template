@@ -90,6 +90,9 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     /** In an expression that ExpressionCompiler wrote: the call of a function, a macro or a method. */
     private const string CALL = '/\$__(?:fns|macros)\[|\], \[\d+ => \[/';
 
+    /** More conditions than a page asks again after an `if` with that many branches. Each branch keeps those of the branches before it. */
+    private const int MOST_CONDITIONS = 64;
+
     protected ExpressionCompiler $expressions;
 
     private string $code = '';
@@ -239,6 +242,17 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     }
 
     /**
+     * Called before an output, before what goes to a buffer or is written on some way only, and at the end of each part:
+     * with a `&` in front, a value could complete a character reference.
+     *
+     * @return bool whether no reference stands open here now; no text ends a `&#`
+     */
+    protected function closeAmpersand(): bool
+    {
+        return true;
+    }
+
+    /**
      * Called before each part; a part that $repeats is the body of a loop.
      *
      * @param array<array-key, bool> $conditions what is known of the conditions, in PHP, when the render writes the part
@@ -248,8 +262,8 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
         $this->place?->enterAlternative($conditions);
     }
 
-    /** Called after each part. */
-    protected function leaveAlternative(bool $repeats): void
+    /** Called after each part; $loop is the line of the loop whose body it is, null for other parts. */
+    protected function leaveAlternative(?int $loop): void
     {
         $this->place?->leaveAlternative();
     }
@@ -347,7 +361,10 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
             $condition = $this->expressions->compile($branch['condition'], $node->line);
             $this->line(($index === 0 ? 'if' : '} elseif') . " ({$condition}) {");
             $this->visitAlternative($branch['body'], conditions: self::decided($condition, true) + $conditions);
-            $conditions = self::decided($condition, false) + $conditions;
+
+            if (count($conditions) < self::MOST_CONDITIONS) {
+                $conditions = self::decided($condition, false) + $conditions;
+            }
         }
 
         if ($node->elseBranch !== null) {
@@ -368,7 +385,7 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
         $scope = $this->assign(...array_filter([$node->valueVar, $node->keyVar, 'loop'], is_string(...)), ...$this->assignedVariables->in($node));
         $this->openAlternatives();
         $loop = $this->openLoop(collection: $node->collection, key: $node->keyVar, value: $node->valueVar, line: $node->line);
-        $this->visitAlternative($node->body, repeats: true);
+        $this->visitAlternative($node->body, loop: $node->line);
         $this->closeLoop($loop, $node->elseBody);
         $this->closeAlternatives(unless: $node->elseBody === null ? [] : null, line: $node->line);
         $this->endScope($scope);
@@ -389,6 +406,7 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     public function visitSpaceless(SpacelessNode $node): ?Node
     {
         $this->markTag('spaceless');
+        $this->closeAmpersand();
         $keepsStart = $this->needsSpace();
         $this->line('ob_start();');
         $this->enterBuffer();
@@ -587,7 +605,7 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
 
         $this->enterAlternative(repeats: $loop !== null, conditions: []);
         $this->emitDirectiveElement($node);
-        $this->leaveAlternative(repeats: $loop !== null);
+        $this->leaveAlternative(loop: $loop === null ? null : $node->line);
 
         if ($isConditional) {
             $this->line('}');
@@ -715,14 +733,15 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
     }
 
     /**
-     * @param list<Node>          $nodes      a branch of a condition, the body of a loop ($repeats) or its `else`
+     * @param list<Node>          $nodes      a branch of a condition, the body of a loop or its `else`
+     * @param int|null            $loop       the line of the loop when it is the body
      * @param array<array-key, bool> $conditions see enterAlternative()
      */
-    private function visitAlternative(array $nodes, bool $repeats = false, array $conditions = []): void
+    private function visitAlternative(array $nodes, ?int $loop = null, array $conditions = []): void
     {
-        $this->enterAlternative(repeats: $repeats, conditions: $conditions);
+        $this->enterAlternative(repeats: $loop !== null, conditions: $conditions);
         $this->visitAll($nodes);
-        $this->leaveAlternative(repeats: $repeats);
+        $this->leaveAlternative(loop: $loop);
     }
 
     /**
@@ -847,6 +866,7 @@ abstract class AbstractCodeGenerator extends AbstractAstVisitor
             return;
         }
 
+        $this->closeAmpersand();
         $scope = $this->assign();
         $this->line('ob_start();');
         $this->enterCapture();

@@ -82,10 +82,11 @@ Rules:
   segments (`/users/{{ id }}`) are plain attribute text (Latte's rule). Literal text the
   URL parser strips (spaces and C0 controls, written plainly or as references) does not
   end the start, and neither does an output, which may print nothing: in
-  `href="{{ a }}{{ b }}"` both values are checked. A value there that starts with `:` is
-  refused like a scheme outside the list: the output before it may have written
-  `javascript`. A scheme split anywhere else leaves the colon in a part that starts with a
-  letter, which the allow-list refuses.
+  `href="{{ a }}{{ b }}"` both values are checked. What stands before the first `:` of a
+  value counts as a scheme when it has only the characters of one, also when it is empty or
+  starts with a digit, `+`, `-` or `.`: the output before it may have written `javascript`,
+  or the `ms` of `ms-word:`. So the part with the colon is refused wherever a scheme is split,
+  unless that part is itself a scheme of the list: `s` and `ftp:` give `sftp:`.
 - **Text of a branch counts only when it is written.** Each branch of a condition, the
   body of a loop and its `else`, the default content of a `{% slot %}` and an element with
   `t:if` or `t:foreach` are read from the place where the construct stands, not one after
@@ -143,6 +144,18 @@ Rules:
   around them, so their `to`, `from` and `by` are checked like a URL, and so is each part of
   `values`, which is a list with `;` between its parts. Numbers, colors, lengths and times pass
   the check: none of them has a colon behind a name.
+- **A `&` of the template can take the value with it.** A browser decodes an attribute before it
+  reads the URL, the document or the code in it. So `&` and a value such as `Tab;javascript:…` are a
+  tab, which a URL loses at its start, and then the scheme; in a `srcdoc` or a `style`, `&` and
+  `quot` are a quote. There the page gets `&amp;` for a `&` in front of an output, as in
+  `href="{{ base }}&{{ query }}"`: a browser reads the same text, and the reference has ended. A `&`
+  in front of a condition, a loop, a `{% set %}` or a `{% spaceless %}` block gets it too, and so
+  does one at the end of a branch or of the body of a loop, because an output may follow there.
+  Behind more of a reference, as in `&#x{{ code }}`, compilation fails with `TM_7070`. Where a URL
+  may start only a number and six names count: `&colon;`, `&period;`, `&plus;` and `&fjlig;` give
+  characters of a scheme, and a browser leaves out those of `&Tab;` and `&NewLine;`. So
+  `{{ base }}&page{{ number }}` compiles. In an event handler only a number counts, because a value
+  is JSON there. At all other places the character is a part of the value.
 - **Values in JavaScript are JSON literals, so they belong in code position.** A
   `JavaScriptScanner` follows `<script>` bodies (unless their `type` names a data block)
   and decoded `on*` values; an escaped output inside a string, template literal or

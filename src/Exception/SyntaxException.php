@@ -135,7 +135,7 @@ final class SyntaxException extends CompilationException
     /** A browser does not end an element with a directive at its closing tag, so more or less would be hidden than what it shows as the element. */
     public static function closingTagMisplaced(string $element, int $line): self
     {
-        $exception = new self(code: TmCode::UnclosedBlock, message: self::at(message: 'Unclosed block or element (a browser does not end it at its closing tag: what stands in it leaves open a comment, a script, a quoted value or an element, or closes one that it has not opened)', line: $line), subject: $element);
+        $exception = new self(code: TmCode::UnclosedBlock, message: self::at(message: 'Unclosed block or element (a browser does not end it at its closing tag: what stands in it leaves open a tag, a comment, a script, a quoted value or an element, or closes one that it has not opened)', line: $line), subject: $element);
         $exception->position = self::position($line);
 
         return $exception;
