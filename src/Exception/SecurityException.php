@@ -67,7 +67,7 @@ final class SecurityException extends ValidationException implements TemplateExc
     public private(set) ?string $ruleName = null;
 
     /**
-     * @deprecated 5.1.0 Removed in 6.0.0: a custom policy names its rule with customRuleBroken(), and the built-in rules have their named constructors, such as disallowedFunction() (Specification 4.8.1 §8.4; ADR-012).
+     * @deprecated 5.1.0 Removed in 7.0.0: a custom policy names its rule with customRuleBroken(), and the built-in rules have their named constructors, such as disallowedFunction() (Specification 4.8.1 §8.4; ADR-012).
      */
     public static function policyViolation(string $detail): self
     {

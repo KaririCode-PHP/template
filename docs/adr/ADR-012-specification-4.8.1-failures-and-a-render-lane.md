@@ -2,6 +2,7 @@
 
 **Status:** Accepted  
 **Date:** 2026-12-17  
+**Amended:** 2026-12-30 (6.0.0 keeps what 5.1.0 deprecated; it waits for 7.0.0)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Component:** KaririCode\Template V5.1.0  
 **Amends:** ADR-011 (codes, families and the class tree stay as it set them)
@@ -78,21 +79,24 @@ had no lane.
    names, which the application chose, are quoted through
    `kariricode/exception`'s `quote()`; what a sandboxed template wrote stays
    out of the message.
-4. **Deprecated until 6.0.0, with their 5.0.0 behaviour:**
+4. **Deprecated until 7.0.0, with their 5.0.0 behaviour:**
    `SyntaxException::unexpectedTag()` and `invalidExpression()`;
    `CompilationException::importFailed()`, `unsafeOutputPosition()`,
    `markupOutsideText()` and `located()`; `ComponentException::invalidProps()`;
    `RenderException::contextValidationFailed()`; and
    `SecurityException::policyViolation()`, which custom policies called with
    their own text and now replace with `customRuleBroken()`.
-5. **What waits for 6.0.0.** `CompilationException` stays open, the base
+5. **What waits for 7.0.0.** `CompilationException` stays open, the base
    of `SyntaxException` and `TokenizationException`, so `catch
    (CompilationException $e)` keeps catching every compile-time failure;
    its protected constructor, which both inherit, is declared
-   `@deprecated 5.1.0 Private in 6.0.0`, and `psalm.xml` lets the two
+   `@deprecated 5.1.0 Private in 7.0.0`, and `psalm.xml` lets the two
    subclasses call it. A class for each failure, the private constructors
-   and the removal of the deprecated constructors also wait for 6.0.0.
-   `ExceptionShapeTest` lists them.
+   and the removal of the deprecated constructors also wait for 7.0.0.
+   `ExceptionShapeTest` lists them. The notes of 5.1.0 named 6.0.0 for
+   this. That version became the one that refuses some templates (ADR-014).
+   It removes no class, method or property of 5.2.0, so an upgrade asks for a
+   check of the templates and not for a change of every handler as well.
 6. **Inline overrides.** Removing all of them was tried, together and one
    by one: two `@var` tags of `ExpressionCompiler` change nothing and go;
    each of the others still hides a Psalm or PHPStan error and names the
@@ -150,7 +154,7 @@ had no lane.
 ### Negative
 
 - Thirty-six more named constructors in `SyntaxException`; the class
-  carries five codes until 6.0.0 splits it.
+  carries five codes until 7.0.0 splits it.
 
 ## ARFA 1.3
 

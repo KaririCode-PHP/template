@@ -210,9 +210,9 @@ final class RuleConstructorsTest extends TestCase
     public function theFactoriesThatTakeATextAreDeprecated(): void
     {
         foreach ([[CompilationException::class, 'importFailed'], [CompilationException::class, 'located'], [CompilationException::class, 'unsafeOutputPosition'], [CompilationException::class, 'markupOutsideText'], [SyntaxException::class, 'unexpectedTag'], [SyntaxException::class, 'invalidExpression'], [ComponentException::class, 'invalidProps'], [RenderException::class, 'contextValidationFailed'], [SecurityException::class, 'policyViolation']] as [$class, $method]) {
-            self::assertMatchesRegularExpression('/@deprecated 5\.1\.0 Removed in 6\.0\.0/', (string) new \ReflectionMethod($class, $method)->getDocComment(), $method);
+            self::assertMatchesRegularExpression('/@deprecated 5\.1\.0 Removed in 7\.0\.0/', (string) new \ReflectionMethod($class, $method)->getDocComment(), $method);
         }
 
-        self::assertMatchesRegularExpression('/@deprecated 5\.1\.0 Private in 6\.0\.0/', (string) new \ReflectionMethod(CompilationException::class, '__construct')->getDocComment());
+        self::assertMatchesRegularExpression('/@deprecated 5\.1\.0 Private in 7\.0\.0/', (string) new \ReflectionMethod(CompilationException::class, '__construct')->getDocComment());
     }
 }

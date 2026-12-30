@@ -5,7 +5,11 @@ All notable changes to this package are documented here. Format based on
 
 ## [Unreleased]
 
-**Target: 6.0.0.**
+## [6.0.0] — 2026-12-30
+
+This update needs a check of your templates. The PHP API of 5.2.0 is complete: no class, method or property is
+gone. In your own code, look at two things under *Changed*: a loader that you wrote, and uses of
+`kariricode/exception`.
 
 **Before you update**
 
@@ -18,8 +22,7 @@ All notable changes to this package are documented here. Format based on
 
 ### Security
 
-- **Some templates that 5.2.0 rendered no longer compile.** This is a major release under Specification §32.3; no minor-release
-  exception is made.
+- **Some templates that 5.2.0 rendered no longer compile**, which is why this is a major version.
   [ADR-014](docs/adr/ADR-014-templates-that-6.0.0-refuses.md) lists every refusal, its reason and
   what to write instead. The `CompileCommand` of 6.0.0 finds them in your templates, except for two: a tag that
   the sandbox policy forbids (7033), and a machine without a directory for the compiled files (7061).
@@ -63,8 +66,9 @@ All notable changes to this package are documented here. Format based on
   where conditions leave more than 64 places, the template fails to compile (7070). A condition that opens
   something and the same condition that closes it later count as one, so such pages keep their output. A
   `{% set %}` block that leaves a script, a quote or a tag open, or closes the one around it, is read like a
-  condition: an output, an include, a component or a slot after it can fail to compile (7070, 7071). Open and
-  close the markup in one block.
+  condition: an output, an include, a component or a slot after it can fail to compile (7070, 7071). Where an
+  output still compiles, the text after a block that closes a script, a style sheet or a URL can show the value as
+  a JSON literal or with CSS escapes, or leave it out. Open and close the markup in one block.
 - **A value without quotes that prints nothing is written as `""`.** Where `class={{ c }}` printed nothing, a
   browser took the next attribute for the value, and the words in it for attributes. **Update soon if a template
   leaves out the quotes of a value that can be empty and another attribute follows.** The same holds for a
@@ -192,6 +196,8 @@ All notable changes to this package are documented here. Format based on
   `kariricode/exception` may have to change: 3.0 replaces the last two by six classes, and every one is
   built by a named constructor. See its
   [upgrade guide](https://github.com/KaririCode-PHP/exception/blob/main/UPGRADE.md#upgrading-from-2x-to-30).
+- `kariricode/contract` 3.0 is accepted beside 2.x (`^2.11 || ^3.0`). This package uses nothing that 3.0 removed.
+- The named constructors that 5.1.0 deprecated stay until 7.0.0. The notes of 5.1.0 named 6.0.0 (ADR-012).
 - `TemplateSource::$cacheKey`, and `cacheKey()` of the loaders in this package,
   hash the format and the content, no longer the content alone. **In a loader of
   your own, `cacheKey()` must return `TemplateSource::$cacheKey` of the source
@@ -203,14 +209,14 @@ All notable changes to this package are documented here. Format based on
   under PHP-FPM, this adds some milliseconds for 15 KB of templates.
 - Tests that expect a refusal form the group `fail-closed`, which
   `composer security` runs.
-- The package declares KaririCode Specification 4.11.0 (`extra.kariricode.spec`), and its quality
-  record is [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md). CI runs the gates with
+- The package declares KaririCode Specification 4.12.0 (`extra.kariricode.spec`), and its quality
+  record is [QD-V4120-COMPLIANCE](docs/quality/QD-V4120-COMPLIANCE.md). CI runs the gates with
   KaririCode DevKit 1.15.0, pinned by version and SHA-256.
 
 ### Documentation
 
 - The README opens with what the library is for, its use cases and its feature
-  families (Specification 4.11.0 §17.2, E-101), and says before the first
+  families (Specification 4.12.0 §17.2), and says before the first
   production render who must own the directory of the compiled templates.
 - SECURITY.md and the README say that a sandboxed template can crash PHP below
   `memory_limit`, so untrusted templates need a process of their own, and name the

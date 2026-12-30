@@ -6,6 +6,7 @@
 **Amended:** 2026-12-07 (event handlers, JavaScript literals, srcdoc, URL start, markup compiled elsewhere)  
 **Amended:** 2026-12-28 (a value that starts with `:`; three limits of the URL check; comments, scripts and cut marks read by the HTML standard; values without a JSON form; arrays; every way through the conditions; values without quotes that print nothing; names that an output writes)  
 **Amended:** 2026-12-29 (what a `{% set %}` block leaves open; conditions that a loop changes; where a later round of a loop starts a URL)  
+**Amended:** 2026-12-30 (what the text after a capture that closes the markup shows)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Component:** KaririCode\Template V4.0
 
@@ -111,7 +112,10 @@ Rules:
 - **What a capture leaves open counts as open.** The content of a `{% set %}` block is read from
   the place where the block stands. When it leaves the markup at another place, as `<script>` or
   an open quote does, the outputs after the block get an escaping that is safe with the content
-  written there and without it. Of two that are safe, they take the one without it. Where none is
+  written there and without it. Of two that are safe, they take the one without it. So when the
+  block closes a script, a style sheet or a URL and is printed at once, a value in the text after
+  it can still get the escaping of the place that the block closed: it reads as a JSON literal or
+  as CSS escapes, or is left out when a scheme outside the list seems to start it. Where none is
   safe, compilation fails with `TM_7070`, and an include, a component or a slot fails with
   `TM_7071`. A place where the markup may be anyway, under the same conditions, adds nothing.
   A later block is read with the content of an earlier one before it and without it; that an

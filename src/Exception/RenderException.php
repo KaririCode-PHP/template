@@ -106,7 +106,7 @@ final class RenderException extends RuntimeException implements TemplateExceptio
     }
 
     /**
-     * @deprecated 5.1.0 Removed in 6.0.0: use requiredVariableMissing() or variableOfAnotherType() (Specification 4.8.1 §8.4; ADR-012).
+     * @deprecated 5.1.0 Removed in 7.0.0: use requiredVariableMissing() or variableOfAnotherType() (Specification 4.8.1 §8.4; ADR-012).
      */
     public static function contextValidationFailed(string $template, string $detail): self
     {

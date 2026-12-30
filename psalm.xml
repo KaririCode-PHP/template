@@ -52,7 +52,7 @@
             </errorLevel>
         </PropertyNotSetInConstructor>
         <!-- CompilationException's constructor is deprecated for callers outside the
-             package and private in 6.0.0 (ADR-012); until then SyntaxException and
+             package and private in 7.0.0 (ADR-012); until then SyntaxException and
              TokenizationException, which extend it, build through it. -->
         <DeprecatedMethod>
             <errorLevel type="suppress">

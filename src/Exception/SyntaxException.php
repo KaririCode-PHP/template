@@ -445,7 +445,7 @@ final class SyntaxException extends CompilationException
     }
 
     /**
-     * @deprecated 5.1.0 Removed in 6.0.0: use the named constructor of the rule, such as tagUnknown() (Specification 4.8.1 §8.4; ADR-012).
+     * @deprecated 5.1.0 Removed in 7.0.0: use the named constructor of the rule, such as tagUnknown() (Specification 4.8.1 §8.4; ADR-012).
      */
     public static function unexpectedTag(string $tag, int $line, string $detail = ''): self
     {
@@ -456,7 +456,7 @@ final class SyntaxException extends CompilationException
     }
 
     /**
-     * @deprecated 5.1.0 Removed in 6.0.0: use the named constructor of the rule, such as expressionEmpty() (Specification 4.8.1 §8.4; ADR-012).
+     * @deprecated 5.1.0 Removed in 7.0.0: use the named constructor of the rule, such as expressionEmpty() (Specification 4.8.1 §8.4; ADR-012).
      */
     public static function invalidExpression(string $expression, int $line, string $detail = ''): self
     {

@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![ARFA](https://img.shields.io/badge/ARFA-1.3%20level%201-blue)](#conformance)
 [![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%202-blue)](SECURITY.md)
-[![Spec](https://img.shields.io/badge/Spec-4.11.0-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.11.0)
+[![Spec](https://img.shields.io/badge/Spec-4.12.0-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.12.0)
 
 Component-driven template engine with a closed expression language and context-aware escaping.
 
@@ -155,7 +155,7 @@ logger, PSR-14 dispatcher or PSR-16 cache works.
   configure one outside the document root; on a read-only file system, name a
   subdirectory of a writable mount and let the engine create it ([Usage](#usage),
   [ADR-013](docs/adr/ADR-013-compiled-templates-run-from-files.md))
-- [kariricode/contract](https://github.com/KaririCode-PHP/contract) ^2.11
+- [kariricode/contract](https://github.com/KaririCode-PHP/contract) ^2.11 || ^3.0
 - [kariricode/exception](https://github.com/KaririCode-PHP/exception) ^3.0
 - [psr/event-dispatcher](https://packagist.org/packages/psr/event-dispatcher)
   ^1.0
@@ -641,7 +641,7 @@ Each failure has its own named constructor, which states its rule (`SyntaxExcept
 
 ## Conformance
 
-This revision declares KaririCode Specification 4.11.0, ARFA 1.3 level 1 and ASVS 5.0 level 2 (`composer.json`, `extra.kariricode`). Its quality record is [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md).
+This revision declares KaririCode Specification 4.12.0, ARFA 1.3 level 1 and ASVS 5.0 level 2 (`composer.json`, `extra.kariricode`). Its quality record is [QD-V4120-COMPLIANCE](docs/quality/QD-V4120-COMPLIANCE.md).
 
 The records of earlier versions stay in [docs/quality](docs/quality). The ASVS 5.0 requirements, one by one, with the tests behind them, are in [SECURITY.md](SECURITY.md#asvs-50-requirement-map).
 
@@ -656,19 +656,19 @@ The records of earlier versions stay in [docs/quality](docs/quality). The ASVS 5
 
 ## Compatibility
 
-The version number covers the types tagged `@api`: within 6.x, a release does not remove or rename one of them, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.11.0 §32.3). Types tagged `@internal` may change in any release; no type is experimental. Message texts, performance, cache formats, the generated PHP and the names and content of the compiled files are not part of the promise.
+The version number covers the types tagged `@api`: within 6.x, a release does not remove or rename one of them, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.12.0 §32.3). Types tagged `@internal` may change in any release; no type is experimental. Message texts, performance, cache formats, the generated PHP and the names and content of the compiled files are not part of the promise.
 
-**Upgrading from 5.x to 6.0.0 is intentionally breaking.** It refuses some templates that 5.2.0 rendered, because it cannot know what their author meant and the page showed what a template should hide, escaped a value for the wrong place, or could end the PHP process:
+**Upgrading from 5.x: check your templates.** 6.0.0 refuses some templates that 5.2.0 rendered, because it cannot know what their author meant and the page showed what a template should hide, escaped a value for the wrong place, or could end the PHP process:
 
 - a `t:*` attribute that cannot be applied, and an element with a directive that is not closed, or only inside a comment, a script or a quoted value (`TM_7011`, `TM_7012`, `TM_7013`);
 - nesting above 256 levels, and a chain of more than 256 operators or filters in one expression (`TM_7014`);
 - an output inside a JavaScript string, and an include outside text, where 5.2.0 misread the branches or the markup before it (`TM_7070`, `TM_7071`);
 - an output after branches that end at different places of the markup, such as inside a script and outside it, or after a `<` in a text right before another output, when no escaping is safe at each of the places, and conditions or outputs that leave more than 64 of them (`TM_7070`);
-- an output, an include, a component or a slot after a `{% set %}` block that leaves a script, a quote or a tag open, or closes the one around it (`TM_7070`, `TM_7071`);
+- an output, an include, a component or a slot after a `{% set %}` block that leaves a script, a quote or a tag open, or closes the one around it (`TM_7070`, `TM_7071`). Where such an output still compiles, the text after a block that closes a script, a style sheet or a URL can show the value as a JSON literal or with CSS escapes, or leave it out;
 - in the sandbox, an import inside a block that the policy does not allow (`TM_7033`);
 - every template, while no directory is safe for the compiled files (`TM_7061`).
 
-The major version follows Specification §32.3; no local compatibility exception is made. [ADR-014](docs/adr/ADR-014-templates-that-6.0.0-refuses.md) lists each case and what to write instead. [The template check](#checking-templates-before-a-deployment) of 6.0.0 finds them in your templates, except for the last two: they depend on the sandbox policy and on the machine.
+The PHP API of 5.2.0 is complete in 6.0.0: no class, method or property is gone, and what 5.1.0 deprecated stays until 7.0.0 ([ADR-012](docs/adr/ADR-012-specification-4.8.1-failures-and-a-render-lane.md)). [ADR-014](docs/adr/ADR-014-templates-that-6.0.0-refuses.md) lists each case and what to write instead. [The template check](#checking-templates-before-a-deployment) of 6.0.0 finds them in your templates, except for the last two: they depend on the sandbox policy and on the machine.
 
 ## Development
 
@@ -707,7 +707,7 @@ composer perf-cachegrind  # the render lane's instructions, where Valgrind is in
 | [ADR-012](docs/adr/ADR-012-specification-4.8.1-failures-and-a-render-lane.md) | Specification 4.8.1: one rule per named constructor, typed failure data, a render lane |
 | [ADR-013](docs/adr/ADR-013-compiled-templates-run-from-files.md) | Compiled templates run from verified files, never through `eval()` |
 | [ADR-014](docs/adr/ADR-014-templates-that-6.0.0-refuses.md) | Templates that 5.2.0 rendered and 6.0.0 refuses |
-| [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md) | Quality record for the 6.0.0 candidate |
+| [QD-V4120-COMPLIANCE](docs/quality/QD-V4120-COMPLIANCE.md) | Quality record of 6.0.0, measured |
 | [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md) | the gates of Specification 4.8.1, measured |
 | [QD-V460-COMPLIANCE](docs/quality/QD-V460-COMPLIANCE.md) | the gates of Specification 4.6.0, measured |
 | [QD-V433-COMPLIANCE](docs/quality/QD-V433-COMPLIANCE.md) | the gates of Specification 4.3.3, for 4.0.0 |
@@ -733,4 +733,4 @@ See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-[MIT](https://github.com/KaririCode-PHP/devkit/blob/main/LICENSE) © Walmir Silva / KaririCode Framework
+[MIT](LICENSE) © Walmir Silva / KaririCode Framework

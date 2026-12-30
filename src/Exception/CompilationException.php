@@ -60,7 +60,7 @@ class CompilationException extends ConfigurationException implements TemplateExc
     public protected(set) ?SourcePosition $position = null;
 
     /**
-     * @deprecated 5.1.0 Private in 6.0.0, when TokenizationException and SyntaxException stop extending it; build it through its named constructors (Specification 4.8.1 §8.4; ADR-012).
+     * @deprecated 5.1.0 Private in 7.0.0, when TokenizationException and SyntaxException stop extending it; build it through its named constructors (Specification 4.8.1 §8.4; ADR-012).
      */
     final protected function __construct(TmCode $code, string $message, public readonly ?string $subject = null, ?\Throwable $previous = null)
     {
@@ -196,7 +196,7 @@ class CompilationException extends ConfigurationException implements TemplateExc
     }
 
     /**
-     * @deprecated 5.1.0 Removed in 6.0.0: use outputInJavaScriptString(), outputInTemplateLiteral() or outputInRegularExpression(), which do not take a text (Specification 4.8.1 §8.4; ADR-012).
+     * @deprecated 5.1.0 Removed in 7.0.0: use outputInJavaScriptString(), outputInTemplateLiteral() or outputInRegularExpression(), which do not take a text (Specification 4.8.1 §8.4; ADR-012).
      */
     public static function unsafeOutputPosition(string $enclosure, int $line): static
     {
@@ -210,7 +210,7 @@ class CompilationException extends ConfigurationException implements TemplateExc
     }
 
     /**
-     * @deprecated 5.1.0 Removed in 6.0.0: use includeOutsideText(), componentOutsideText() or slotOutsideText(), which do not take a text (Specification 4.8.1 §8.4; ADR-012).
+     * @deprecated 5.1.0 Removed in 7.0.0: use includeOutsideText(), componentOutsideText() or slotOutsideText(), which do not take a text (Specification 4.8.1 §8.4; ADR-012).
      */
     public static function markupOutsideText(string $construct, int $line): static
     {
@@ -224,7 +224,7 @@ class CompilationException extends ConfigurationException implements TemplateExc
     }
 
     /**
-     * @deprecated 5.1.0 Removed in 6.0.0: use the named constructor of the rule, which does not take a text (Specification 4.8.1 §8.4; ADR-012).
+     * @deprecated 5.1.0 Removed in 7.0.0: use the named constructor of the rule, which does not take a text (Specification 4.8.1 §8.4; ADR-012).
      */
     public static function importFailed(string $template, string $reason): static
     {
@@ -251,7 +251,7 @@ class CompilationException extends ConfigurationException implements TemplateExc
     }
 
     /**
-     * @deprecated 5.1.0 Removed in 6.0.0: it built the exception for its caller, so the exception reported this line; build it in the named constructor (E-074; ADR-012).
+     * @deprecated 5.1.0 Removed in 7.0.0: it built the exception for its caller, so the exception reported this line; build it in the named constructor (E-074; ADR-012).
      */
     protected static function located(TmCode $code, string $message, int $line, ?string $subject = null): static
     {

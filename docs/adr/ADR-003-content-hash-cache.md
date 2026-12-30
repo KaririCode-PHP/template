@@ -2,7 +2,7 @@
 
 **Status:** Accepted  
 **Date:** 2026-03-07  
-**Revised:** 2026-09-29 (Deep Review R2 — dependency hashes, CachedLoader redesign); 2026-12-28 (6.0.0: the key covers the format)
+**Revised:** 2026-09-29 (Deep Review R2 — dependency hashes, CachedLoader redesign); 2026-12-28 (6.0.0: the key covers the format)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Component:** KaririCode\Template V4.0
 

@@ -2,9 +2,9 @@
 
 **Status:** Accepted  
 **Date:** 2026-12-28  
-**Revised:** 2026-12-29 (maintainer-approved major release)
+**Revised:** 2026-12-29 (the version is 6.0.0); 2026-12-30 (a value after a block that closes the markup)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
-**Component:** KaririCode\Template V6
+**Component:** KaririCode\Template V6  
 **Amends:** ADR-006 (which `t:*` attributes are directives, and how one is written)
 
 ---
@@ -28,12 +28,12 @@ which of two readings the author meant; it can only go on, or stop.
 ## Decision
 
 1. **6.0.0 refuses the templates of the table below, although 5.2.0 rendered
-   them.** The maintainer approved 6.0.0 as the major release on 2026-12-29.
-   This preserves Specification §32.3 without a local exception. The
-   changelog and README identify the incompatible behavior.
+   them.** That is an incompatible change, so it comes in a major version, as
+   §32.3 asks. The maintainer decided so on 2026-12-29. The changelog and the
+   README (section *Compatibility*) name it too.
 2. **Nothing else is narrowed.** Syntax that is accepted although it is
-   malformed, but hides nothing and escapes nothing wrongly, stays accepted in this candidate; any additional restriction requires a
-   separate decision.
+   malformed, but hides nothing and escapes nothing wrongly, stays accepted.
+   To refuse it needs a decision of its own and the next major version.
 3. **A refusal comes at compile time**, with a code, the template and the
    line, so `CompileCommand` finds it before a deployment. Two come when the
    template is rendered: 7033 depends on the sandbox policy, and 7061 on the
@@ -58,6 +58,12 @@ which of two readings the author meant; it can only go on, or stop.
 | An output inside a JavaScript string, or an include, a component or a slot outside text, after markup that 5.2.0 misread: an unusual comment or declaration, an escaped script, a mark that a template comment, a condition or an output cuts in two, a tag or an attribute that an output names (ADR-005) | 7070, 7071 | escaped the value for another place | the output in code position; the include in text |
 | In the sandbox, `import` and `from` inside a block, a loop or another tag, when the policy does not allow them | 7033 | ran the macros of the imported template | allow the tag, or leave it out |
 | Any template, on a machine without a directory that only the user of the process can write | 7061 | needed no directory | configure one (ADR-013) |
+
+One change shows on the page instead of stopping the compilation. When a
+`{% set %}` block closes a script, a style sheet or a URL and an output after it
+still compiles, the value can read as a JSON literal or as CSS escapes, or be
+left out (ADR-005). The remedy is the same: the opening and the closing mark in
+one block.
 
 ### How a directive is read
 

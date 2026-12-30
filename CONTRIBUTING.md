@@ -1,7 +1,7 @@
 # Contributing to KaririCode\Template
 
 Part of the KaririCode Framework. Contributions follow **ARFA 1.3 (Level 1)** and the
-**KaririCode Specification V4.11.0**. Every rule below is checked by a tool; a pull request is
+**KaririCode Specification V4.12.0**. Every rule below is checked by a tool; a pull request is
 mergeable only when `composer check` passes.
 
 ## Requirements
@@ -83,14 +83,14 @@ composer security    # validate, audit of both locks, secret scan, fail-closed t
 | 7052 | `ComponentException::alreadyRegistered()` | Configuration |
 | 7060 | `CacheException::writeFailed()` | Runtime |
 | 7061 | `CompiledFileException::directoryUnavailable()`, `directoryLinked()`, `directoryOfAnotherUser()`, `directoryWritableByOthers()`, `fileNotWritten()` | Runtime |
-| 7070 | `CompilationException::outputInJavaScriptString()`, `outputInTemplateLiteral()`, `outputInRegularExpression()` | Configuration |
+| 7070 | `CompilationException::outputInJavaScriptString()`, `outputInTemplateLiteral()`, `outputInRegularExpression()`, `outputInSeveralPlaces()`, `markupInTooManyPlaces()` | Configuration |
 | 7071 | `CompilationException::includeOutsideText()`, `componentOutsideText()`, `slotOutsideText()` | Configuration |
 
 The named constructors that took a text in 5.0 (`SyntaxException::unexpectedTag()` and
 `invalidExpression()`, `CompilationException::importFailed()`, `unsafeOutputPosition()` and
 `markupOutsideText()`, `RenderException::contextValidationFailed()`,
 `ComponentException::invalidProps()` and `SecurityException::policyViolation()`) keep their
-codes, deprecated until 6.0.0 (ADR-012).
+codes, deprecated until 7.0.0 (ADR-012).
 
 Free: 7004–7009, 7024–7029, 7035–7039, 7045–7049, 7053–7059, 7062–7069, 7072–7099.
 

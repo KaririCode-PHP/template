@@ -93,7 +93,7 @@ final class ComponentException extends ConfigurationException implements Templat
     }
 
     /**
-     * @deprecated 5.1.0 Removed in 6.0.0: use requiredPropMissing() or propOfAnotherType() (Specification 4.8.1 §8.4; ADR-012).
+     * @deprecated 5.1.0 Removed in 7.0.0: use requiredPropMissing() or propOfAnotherType() (Specification 4.8.1 §8.4; ADR-012).
      */
     public static function invalidProps(string $name, string $detail): self
     {
