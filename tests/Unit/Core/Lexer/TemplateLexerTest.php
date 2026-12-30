@@ -151,26 +151,26 @@ final class TemplateLexerTest extends TestCase
     /** Each of these tags holds the text of a directive in a value, and only a search behind it can tell. */
     #[Test]
     #[Group('fail-closed')]
-    public function fourTimesTheTagsThatHoldTheTextOfADirectiveTakeAboutFourTimesTheTime(): void
+    public function aLongPageOfSuchTagsTakesAboutAsLongAsTheSameTagsOnShortPages(): void
     {
-        $seconds = [];
+        $shortest = [1 => INF, 64 => INF];
 
-        foreach ([4_000, 16_000] as $tags) {
-            $source = str_repeat("<p a=\"t:if x\">b</p>\n", $tags);
-            $times  = [];
+        // The two sides take turns and do the same work, so a busy machine slows both down.
+        foreach ([1, 64, 1, 64, 1, 64] as $pages) {
+            $source = str_repeat("<p a=\"t:if x\">b - c</p>\n", intdiv(16_000, $pages));
+            $types  = [];
+            $start  = hrtime(true);
 
-            foreach (range(1, 5) as $_) {
-                $start  = hrtime(true);
-                $tokens = (new TemplateLexer())->tokenize($source);
-
-                $times[] = hrtime(true) - $start;
-                self::assertSame([TokenType::Text, TokenType::Eof], array_map(static fn(Token $token): TokenType => $token->type, $tokens));
+            for ($page = 0; $page < $pages; ++$page) {
+                $types[] = array_map(static fn(Token $token): TokenType => $token->type, (new TemplateLexer())->tokenize($source));
             }
 
-            $seconds[] = min($times);
+            $shortest[$pages] = min($shortest[$pages], hrtime(true) - $start);
+            self::assertSame(array_fill(0, $pages, [TokenType::Text, TokenType::Eof]), $types);
         }
 
-        self::assertLessThan(8.0, $seconds[1] / $seconds[0]);
+        // The long page would take about 20 times as long if each tag were followed by a search to the end of the source.
+        self::assertLessThan(5.0, $shortest[1] / $shortest[64]);
     }
 
     #[Test]
