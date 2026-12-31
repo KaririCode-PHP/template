@@ -8,16 +8,18 @@ use KaririCode\Template\Core\AST\Node;
 use KaririCode\Template\Core\AST\Node\CommentNode;
 use KaririCode\Template\Core\AST\Node\ImportNode;
 use KaririCode\Template\Core\AST\Node\MacroNode;
+use KaririCode\Template\Core\AST\Node\NullsafeFilterNode;
 use KaririCode\Template\Core\AST\Node\SetNode;
 use KaririCode\Template\Core\AST\Node\TemplateNode;
 use KaririCode\Template\Core\AST\Node\TextNode;
+use KaririCode\Template\Core\AST\Node\VariableNode;
 use KaririCode\Template\Core\AST\Visitor\AbstractAstTransformer;
 use KaririCode\Template\Core\Lexer\TagOutline;
 use KaririCode\Template\Core\Lexer\TagReader;
 use KaririCode\Template\Core\Lexer\TemplateLexer;
 
 /**
- * Finds literal markup fragments whose boundaries cannot be resolved independently.
+ * Finds literal markup fragments and potential boundary problems around opaque output expressions.
  *
  * Preconditions: the AST was parsed from an HTML or email template.
  * Thread-safety: one visitor per inspection.
@@ -35,7 +37,7 @@ use KaririCode\Template\Core\Lexer\TemplateLexer;
  * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation.
- * Spec V4.3.3 §28 #1 (Single Responsibility): literal fragment diagnostics only.
+ * Spec V4.3.3 §28 #1 (Single Responsibility): fragment diagnostics only, no evaluation or rendering.
  * @see https://html.spec.whatwg.org/multipage/syntax.html#optional-tags
  * @internal
  */
@@ -81,18 +83,19 @@ final class MarkupDiagnostics extends AbstractAstTransformer
     /** @param list<Node> $body */
     private function inspect(array $body, int $line): void
     {
-        $text = self::literal($body);
-        if ($text === null) {
+        $projection = self::projection($body);
+        if ($projection === null) {
             return;
         }
 
+        [$text, $dynamic] = $projection;
         $outline = TagOutline::of($text);
         $reader = new TagReader($outline);
         $open = [];
         $offset = 0;
         while (\preg_match('/<\/?[a-zA-Z]/', $outline, $match, PREG_OFFSET_CAPTURE, $offset) === 1) {
             $start = $match[0][1];
-            $this->inspectOutsideTag(substr($outline, $offset, $start - $offset), $line);
+            $this->inspectOutsideTag(text: substr($outline, $offset, $start - $offset), line: $line, dynamic: $dynamic);
             $tag = $reader->tagAt($start);
             if (!$tag->isReadable()) {
                 return;
@@ -107,31 +110,46 @@ final class MarkupDiagnostics extends AbstractAstTransformer
             $offset = $tag->end;
         }
 
-        $this->inspectOutsideTag(substr($outline, $offset), $line);
+        $this->inspectOutsideTag(text: substr($outline, $offset), line: $line, dynamic: $dynamic);
         if (array_sum($open) > 0) {
-            $this->warnings[] = [$line, 'Fragment opens an element without closing it'];
+            $this->reportUnclosed($line, $dynamic);
         }
     }
 
-    private function inspectOutsideTag(string $text, int $line): void
+    private function reportUnclosed(int $line, bool $dynamic): void
+    {
+        $this->warnings[] = [$line, $dynamic ? 'Dynamic fragment may open an element without closing it' : 'Fragment opens an element without closing it'];
+    }
+
+    private function inspectOutsideTag(string $text, int $line, bool $dynamic): void
     {
         if (\preg_match('/(?<![\w.:@#-])t:(?:if|foreach|class)\s*=/i', $text) === 1) {
-            $this->warnings[] = [$line, 'Fragment contains a directive outside a tag'];
+            $this->warnings[] = [$line, $dynamic ? 'Dynamic fragment may contain a directive outside a tag' : 'Fragment contains a directive outside a tag'];
         }
     }
 
-    /** @param list<Node> $body */
-    private static function literal(array $body): ?string
+    /**
+     * Project straight-line markup without guessing the value of an output.
+     * Control flow and includes are deliberately left unresolved.
+     *
+     * @param list<Node> $body
+     * @return array{string, bool}|null markup outline source and whether it contains opaque output
+     */
+    private static function projection(array $body): ?array
     {
         $text = '';
+        $dynamic = false;
         foreach ($body as $node) {
             if ($node instanceof TextNode && !$node->verbatim) {
                 $text .= $node->content;
+            } elseif ($node instanceof VariableNode || $node instanceof NullsafeFilterNode) {
+                $text .= '{{ diagnostic }}';
+                $dynamic = true;
             } elseif (!$node instanceof CommentNode && !$node instanceof SetNode && !$node instanceof MacroNode && !$node instanceof ImportNode) {
                 return null;
             }
         }
 
-        return $text;
+        return [$text, $dynamic];
     }
 }

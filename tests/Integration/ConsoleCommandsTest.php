@@ -93,6 +93,32 @@ final class ConsoleCommandsTest extends TestCase
     }
 
     #[Test]
+    public function independentOutputErrorsAreReportedTogetherWithoutRecoveryInTheCompiler(): void
+    {
+        $loader = new ArrayLoader(['broken' => "{{ 1 + }}\n{{ }}\n{{ 2 * }}"]);
+        self::assertSame(1, $this->command($loader)->run(['--diagnostics' => true]));
+        $warnings = array_values(array_filter($this->lines, static fn(string $line): bool => str_starts_with($line, '  ! broken:')));
+        self::assertCount(3, $warnings);
+        foreach ($warnings as $index => $warning) {
+            self::assertStringContainsString('line ' . ($index + 1) . ': [TM_', $warning);
+        }
+        self::assertContains('Compiled: 0  Errors: 1', $this->lines);
+    }
+
+    #[Test]
+    public function independentOutputDiagnosticsDeferInheritanceAndMacroResolution(): void
+    {
+        $loader = new ArrayLoader([
+            'layout' => '{% block main %}original{% endblock %}',
+            'child' => '{% extends "layout" %}{% block main %}{{ parent() }}{% endblock %}',
+            'macro' => '{% macro m() %}ok{% endmacro %}{{ _self.m() }}',
+            'plain' => '{{ "parent()" }} {{ value|upper }}',
+        ]);
+        self::assertSame(0, $this->command($loader)->run(['--diagnostics' => true]));
+        self::assertSame([], array_values(array_filter($this->lines, static fn(string $line): bool => str_starts_with($line, '  ! '))));
+    }
+
+    #[Test]
     public function markupDiagnosticsWarnAboutIndependentLiteralFragments(): void
     {
         $loader = new ArrayLoader([
@@ -112,7 +138,22 @@ final class ConsoleCommandsTest extends TestCase
     }
 
     #[Test]
-    public function markupDiagnosticsDoNotClassifyNonHtmlOrDynamicFragments(): void
+    public function markupDiagnosticsWarnConservativelyAroundOpaqueOutput(): void
+    {
+        $loader = new ArrayLoader([
+            'macro' => '{% macro m(name) %}<section>{{ name }}{% endmacro %}',
+            'capture' => '{% set part %}t:class="active" {{ value }}{% endset %}',
+            'valid' => '<section title="{{ title }}">{{ name }}</section>',
+        ]);
+        self::assertSame(0, $this->command($loader)->run(['--diagnostics' => true]));
+        $warnings = array_values(array_filter($this->lines, static fn(string $line): bool => str_starts_with($line, '  ! ')));
+        self::assertCount(2, $warnings);
+        self::assertContains('  ! macro: line 1: Dynamic fragment may open an element without closing it', $warnings);
+        self::assertContains('  ! capture: line 1: Dynamic fragment may contain a directive outside a tag', $warnings);
+    }
+
+    #[Test]
+    public function markupDiagnosticsDoNotClassifyNonHtmlOrUnresolvedControlFlow(): void
     {
         $loader = new ArrayLoader(['plain' => '<div> t:if="active"'], FormatType::Text);
         self::assertSame(0, $this->command($loader)->run(['--diagnostics' => true]));

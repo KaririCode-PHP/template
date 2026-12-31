@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Core\Console;
 
+use KaririCode\Template\Core\AST\Node\NullsafeFilterNode;
+use KaririCode\Template\Core\AST\Node\VariableNode;
+use KaririCode\Template\Core\Expression\ExpressionCompiler;
 use KaririCode\Template\Core\Expression\ExpressionLexer;
 use KaririCode\Template\Core\Lexer\TemplateLexer;
 use KaririCode\Template\Core\Lexer\Token;
 use KaririCode\Template\Core\Lexer\TokenType;
+use KaririCode\Template\Core\Parser\TemplateParser;
 use KaririCode\Template\Exception\TemplateException;
 
 /**
- * Reports ignored legacy tag headers and repeated literal hash keys without changing rendering.
+ * Reports ignored legacy tag headers, repeated literal hash keys and independent output syntax errors without changing rendering.
  *
  * Preconditions: a template source in the 6.x grammar.
  * Thread-safety: no state is retained between scans.
@@ -41,6 +45,7 @@ final class SyntaxDiagnostics
                 if ($token->type === TokenType::Tag) {
                     yield from $this->inspectTag($token, $blocks);
                 } elseif (in_array($token->type, [TokenType::Output, TokenType::RawOutput], true)) {
+                    yield from $this->outputWarnings($token);
                     yield from $this->hashWarnings($token->value, $token->line);
                 }
             } catch (TemplateException) {
@@ -214,6 +219,59 @@ final class SyntaxDiagnostics
         }
 
         return $found;
+    }
+
+    /**
+     * Inspect an independent output expression without resolving application functions or macros.
+     * The ordinary compiler remains authoritative for the template and its context.
+     *
+     * @return iterable<array{int, string}>
+     */
+    private function outputWarnings(Token $token): iterable
+    {
+        try {
+            $node = (new TemplateParser())->parseOutput($token);
+            if ($node instanceof VariableNode || $node instanceof NullsafeFilterNode) {
+                $this->checkOutputExpression($node);
+            }
+        } catch (TemplateException $exception) {
+            yield [$token->line, $exception->getMessage()];
+        }
+    }
+
+    /** Skip context-dependent inheritance and macro calls; do not guess the surrounding scope. */
+    private function checkOutputExpression(VariableNode|NullsafeFilterNode $node): void
+    {
+        if ($this->hasContextCall($node->expression, $node->line)) {
+            return;
+        }
+
+        $compiler = new ExpressionCompiler();
+        $subject = $compiler->compile($node->expression, $node->line);
+        foreach ($node->filters as $filter) {
+            foreach ($filter->arguments as $argument) {
+                if ($this->hasContextCall($argument, $filter->line)) {
+                    return;
+                }
+            }
+            $subject = $compiler->compileFilter(name: $filter->name, subject: $subject, arguments: $filter->arguments, line: $filter->line);
+        }
+    }
+
+    /** Check names, not string literals or unrelated identifiers. */
+    private function hasContextCall(string $expression, int $line): bool
+    {
+        $tokens = (new ExpressionLexer())->tokenize($expression, $line);
+        foreach ($tokens as $index => $token) {
+            if ($token->is(TokenType::Name, 'parent') && ($tokens[$index + 1] ?? null)?->is(TokenType::Punctuation, '(')) {
+                return true;
+            }
+            if ($token->is(TokenType::Name, '_self') && ($tokens[$index + 1] ?? null)?->is(TokenType::Punctuation, '.')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** @return iterable<array{int, string}> */
