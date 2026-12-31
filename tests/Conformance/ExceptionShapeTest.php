@@ -35,13 +35,13 @@ final class ExceptionShapeTest extends TestCase
 
     /** Exceptions that other exceptions of the package extend until the next major release makes them final: class => why. */
     private const array OPEN_UNTIL_NEXT_MAJOR = [
-        // ADR-012: TokenizationException and SyntaxException extend it, so `catch (CompilationException)` catches every compile-time failure; 6.0.0 makes it final.
-        \KaririCode\Template\Exception\CompilationException::class => 'the base of the compile-time failures until 6.0.0',
+        // ADR-012: TokenizationException and SyntaxException extend it, so `catch (CompilationException)` catches every compile-time failure; 7.0.0 makes it final.
+        \KaririCode\Template\Exception\CompilationException::class => 'the base of the compile-time failures until 7.0.0',
     ];
 
     /** Exceptions whose public constructor stays, deprecated, until the next major release. */
     private const array PUBLIC_CONSTRUCTORS = [
-        // ADR-012: CompilationException's protected constructor, which its two subclasses inherit; private in 6.0.0.
+        // ADR-012: CompilationException's protected constructor, which its two subclasses inherit; private in 7.0.0.
         \KaririCode\Template\Exception\CompilationException::class,
         \KaririCode\Template\Exception\SyntaxException::class,
         \KaririCode\Template\Exception\TokenizationException::class,
@@ -49,7 +49,7 @@ final class ExceptionShapeTest extends TestCase
 
     /** Exceptions that carry several codes until the next major release gives each its own class: class => codes. */
     private const array SEVERAL_CODES = [
-        // ADR-012: 6.0.0 gives each failure its own class.
+        // ADR-012: 7.0.0 gives each failure its own class.
         \KaririCode\Template\Exception\CompilationException::class => [7015, 7016, 7019, 7070, 7071],
         \KaririCode\Template\Exception\ComponentException::class => [7050, 7051, 7052],
         \KaririCode\Template\Exception\ExtensionException::class => [7040, 7041, 7042, 7043, 7044],

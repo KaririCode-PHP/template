@@ -18,15 +18,31 @@ use KaririCode\Template\Core\AST\Visitor\AbstractAstTransformer;
  *
  * Preconditions: applied to html and email output only.
  *
+ * Thread-safety: tracks open <pre> and <textarea>; one instance per template.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     $ast = (new WhitespaceOptimizer())->visit($ast);
+ * ```php
+ * use KaririCode\Template\Core\AST\Node\TemplateNode;
+ * use KaririCode\Template\Core\AST\Node\TextNode;
+ * use KaririCode\Template\Core\Compiler\Optimizer\WhitespaceOptimizer;
+ * use KaririCode\Template\Core\Parser\TemplateParser;
+ *
+ * $ast = (new TemplateParser())->parse("{{ sku }}\n        {{ price }}");
+ *
+ * $compact = (new WhitespaceOptimizer())->visit($ast);
+ *
+ * assert($compact instanceof TemplateNode);
+ * assert($compact->body[1] instanceof TextNode && $compact->body[1]->content === "\n");
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — returns a new tree; applied to html/email only.
  *
  * Spec V4.3.3 §28 #7 (Keep It Simple): collapses indentation only, never inside <pre>/<textarea>.
+ *
+ * References: SPEC-001 §3.
  *
  * @see https://html.spec.whatwg.org/multipage/dom.html#inter-element-whitespace
  *

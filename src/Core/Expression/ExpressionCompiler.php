@@ -7,6 +7,7 @@ namespace KaririCode\Template\Core\Expression;
 use KaririCode\Template\Core\Extension\ExtensionRegistry;
 use KaririCode\Template\Core\Lexer\Token;
 use KaririCode\Template\Core\Lexer\TokenType;
+use KaririCode\Template\Core\Security\ValueText;
 use KaririCode\Template\Exception\SyntaxException;
 
 /**
@@ -27,15 +28,33 @@ use KaririCode\Template\Exception\SyntaxException;
  * Preconditions: with an ExtensionRegistry, filter and function names are validated at
  * compile time (TM_7017, TM_7018).
  *
+ * Thread-safety: mutable while compiling; one instance per thread.
+ *
  * Side effects: records the names it compiles as metadata for the security policy.
  *
  * Example:
  *
- *     $php = (new ExpressionCompiler($extensions))->compile('user.name|upper', line: 3);
+ * ```php
+ * use KaririCode\Template\Core\Expression\ExpressionCompiler;
+ * use KaririCode\Template\Core\Extension\CoreExtension;
+ * use KaririCode\Template\Core\Extension\ExtensionRegistry;
+ *
+ * $extensions = new ExtensionRegistry();
+ * $extensions->register(new CoreExtension());
+ * $compiler = new ExpressionCompiler($extensions);
+ *
+ * $php = $compiler->compile('customer.name|upper', line: 3);
+ *
+ * assert(str_contains($php, "\$__filters['upper']"));
+ * assert($compiler->usedFilters === ['upper']);
+ * assert($compiler->literalString('"footer"') === 'footer');
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — generated PHP is a pure function of the source.
  *
  * Spec V4.3.3 §28 #13 (Fail Fast): invalid expressions fail at compile time with line info.
+ *
+ * References: ADR-008; SPEC-001 §4.2.
  *
  * @see https://twig.symfony.com/doc/3.x/templates.html#expressions
  *
@@ -60,8 +79,10 @@ final class ExpressionCompiler
     ];
 
     private const string IN_HELPER = '(static fn(mixed $needle, mixed $haystack): bool => is_array($haystack)'
-        . ' ? in_array($needle, $haystack) : (is_string($haystack) ? str_contains($haystack, (string) $needle)'
+        . ' ? in_array($needle, $haystack) : (is_string($haystack) ? !is_array($needle) && str_contains($haystack, (string) $needle)'
         . ' : ($haystack instanceof \Traversable && in_array($needle, iterator_to_array($haystack, false)))))';
+
+    private const string NUMBER_HELPER = '(static fn(mixed $v): bool => is_int($v) || is_float($v))';
 
     private const string EMPTY_HELPER = '(static fn(mixed $v): bool => $v === null || $v === \'\''
         . ' || $v === false || $v === [] || ($v instanceof \Countable && count($v) === 0))';
@@ -85,6 +106,8 @@ final class ExpressionCompiler
     /** @var array<string, string> compiled lookup → variable name (for `is defined`) */
     private array $plainLookups = [];
     private string $namespace = '';
+    /** @var array<string, string> macros of the partial being compiled → their keys in `$__macros` */
+    private array $ownMacros = [];
 
     /** @var list<string> functions referenced so far */
     public array $usedFunctions {
@@ -98,7 +121,7 @@ final class ExpressionCompiler
 
     /** @var list<string> explicitly called method names */
     public array $usedMethods {
-        get => array_keys($this->methodNames);
+        get => array_map('strval', array_keys($this->methodNames));
     }
 
     /**
@@ -121,13 +144,15 @@ final class ExpressionCompiler
         }
     }
 
-    /** @throws SyntaxException on invalid syntax, unknown filters or unknown functions */
+    /** @throws SyntaxException on invalid syntax, nesting deeper than NestingLimit::LEVELS, unknown filters or unknown functions */
     public function compile(string $expression, int $line = 0): string
     {
         $this->source = $expression;
         $this->line   = $line;
         $this->tokens = $this->lexer->tokenize($expression, $line);
         $this->pos    = 0;
+
+        NestingLimit::check(tokens: $this->tokens, expression: $expression, line: $line);
 
         if ($this->current()->type === TokenType::End) {
             throw SyntaxException::expressionEmpty(expression: $expression, line: $line);
@@ -180,12 +205,36 @@ final class ExpressionCompiler
         return count($tokens) === 2 && $tokens[0]->type === TokenType::String ? $tokens[0]->value : null;
     }
 
-    /** Resolve macro calls relative to $namespace until reset with enterNamespace(''). */
-    public function enterNamespace(string $namespace): void
+    /** Resolve macro calls relative to $namespace, until the one before, which is returned, is entered again. */
+    public function enterNamespace(string $namespace): string
     {
+        $outer           = $this->namespace;
         $this->namespace = $namespace;
+
+        return $outer;
     }
 
+    /**
+     * From here on the macros of a partial come before all others with the same name, until those before, which
+     * are returned, are entered again.
+     *
+     * @param array<string, string> $macros name → key in `$__macros`
+     *
+     * @return array<string, string>
+     */
+    public function enterPartial(array $macros): array
+    {
+        $outer           = $this->ownMacros;
+        $this->ownMacros = $macros;
+
+        return $outer;
+    }
+
+    /** The key in `$__macros` of a macro that is defined here. */
+    public function macroKey(string $name): string
+    {
+        return $this->ownMacros[$name] ?? $name;
+    }
 
     // ── Precedence climbing ──────────────────────────────────────────────
 
@@ -262,13 +311,19 @@ final class ExpressionCompiler
         return match ($symbol) {
             'or', '||'  => "({$left} || {$right})",
             'and', '&&' => "({$left} && {$right})",
-            '~'         => "({$left} . {$right})",
+            '~'         => '(' . self::text($left) . ' . ' . self::text($right) . ')',
             '//'        => "((int) floor(({$left}) / ({$right})))",
             '..'        => "range({$left}, {$right})",
             'in'        => self::IN_HELPER . "({$left}, {$right})",
             'not in'    => '!' . self::IN_HELPER . "({$left}, {$right})",
             default     => "({$left} {$symbol} {$right})",
         };
+    }
+
+    /** PHP for the text of an operand. The code of a string literal, the only one that starts with a quote, is that text. */
+    private static function text(string $operand): string
+    {
+        return str_starts_with($operand, "'") ? $operand : ValueText::expression($operand);
     }
 
     private function parseUnary(): string
@@ -302,7 +357,7 @@ final class ExpressionCompiler
             case TokenType::Number:
                 ++$this->pos;
 
-                return $token->value;
+                return $this->number($token->value);
 
             case TokenType::String:
                 ++$this->pos;
@@ -330,6 +385,16 @@ final class ExpressionCompiler
             default:
                 throw SyntaxException::tokenUnexpected(expression: $this->source, line: $this->line, found: $this->current()->type);
         }
+    }
+
+    /** The literal as PHP reads it. After a leading 0 that is octal, and PHP cannot parse a file that has `08` in it. */
+    private function number(string $literal): string
+    {
+        if ($literal[0] === '0' && ctype_digit($literal) && strpbrk($literal, '89') !== false) {
+            throw SyntaxException::numberNotOctal(expression: $this->source, line: $this->line);
+        }
+
+        return $literal;
     }
 
     private function parseName(): string
@@ -383,22 +448,16 @@ final class ExpressionCompiler
         $calls = [];
 
         while (true) {
+            if ($this->atDottedNumber()) {
+                $code     = $this->dottedNumber($this->flushAccess(code: $code, segments: $segments, calls: $calls));
+                $segments = [];
+                $calls    = [];
+
+                continue;
+            }
+
             if ($this->isPunct('.')) {
-                ++$this->pos;
-                $member = $this->current();
-
-                if ($member->type !== TokenType::Name && $member->type !== TokenType::Number) {
-                    throw SyntaxException::tokenUnexpected(expression: $this->source, line: $this->line, found: $this->current()->type);
-                }
-
-                ++$this->pos;
-
-                if ($this->isPunct('(')) {
-                    $this->methodNames[$member->value] = true;
-                    $calls[count($segments)]           = $this->arrayArguments($this->parseArguments());
-                }
-
-                $segments[] = var_export($member->value, true);
+                $this->parseMemberAccess($segments, $calls);
 
                 continue;
             }
@@ -412,24 +471,71 @@ final class ExpressionCompiler
             }
 
             if ($this->isPunct('|')) {
-                $code     = $this->flushAccess(code: $code, segments: $segments, calls: $calls);
+                $code     = $this->parseFilter($this->flushAccess(code: $code, segments: $segments, calls: $calls));
                 $segments = [];
                 $calls    = [];
-                ++$this->pos;
-                $filter = $this->current();
-
-                if ($filter->type !== TokenType::Name) {
-                    throw SyntaxException::tokenUnexpected(expression: $this->source, line: $this->line, found: $this->current()->type);
-                }
-
-                ++$this->pos;
-                $code = $this->filterCall(name: $filter->value, subject: $code, arguments: $this->isPunct('(') ? $this->parseArguments() : []);
 
                 continue;
             }
 
             return $this->flushAccess(code: $code, segments: $segments, calls: $calls);
         }
+    }
+
+    private function parseFilter(string $subject): string
+    {
+        ++$this->pos;
+        $filter = $this->current();
+
+        if ($filter->type !== TokenType::Name) {
+            throw SyntaxException::tokenUnexpected(expression: $this->source, line: $this->line, found: $filter->type);
+        }
+
+        ++$this->pos;
+
+        return $this->filterCall(name: $filter->value, subject: $subject, arguments: $this->isPunct('(') ? $this->parseArguments() : []);
+    }
+
+    /** Whether the members `.0.1` come next, which the lexer reads as the number 0.1. What is called has a name. */
+    private function atDottedNumber(): bool
+    {
+        return $this->isPunct('.')
+            && $this->peek(1)->type === TokenType::Number
+            && str_contains($this->peek(1)->value, '.')
+            && $this->peek(2)->value !== '(';
+    }
+
+    /** `.0.1` is the item 1 of the item 0. An array that has the key "0.1" gives that one. */
+    private function dottedNumber(string $code): string
+    {
+        $number     = $this->peek(1)->value;
+        $items      = implode(', ', array_map(static fn(string $key): string => var_export($key, true), explode('.', $number)));
+        $this->pos += 2;
+
+        return "(\$__access(\$__m = {$code}, [" . var_export($number, true) . "]) ?? \$__access(\$__m, [{$items}]))";
+    }
+
+    /**
+     * @param list<string>       $segments
+     * @param array<int, string> $calls
+     */
+    private function parseMemberAccess(array &$segments, array &$calls): void
+    {
+        ++$this->pos;
+        $member = $this->current();
+
+        if ($member->type !== TokenType::Name && $member->type !== TokenType::Number) {
+            throw SyntaxException::tokenUnexpected(expression: $this->source, line: $this->line, found: $this->current()->type);
+        }
+
+        ++$this->pos;
+
+        if ($this->isPunct('(')) {
+            $this->methodNames[$member->value] = true;
+            $calls[count($segments)]           = $this->arrayArguments($this->parseArguments());
+        }
+
+        $segments[] = var_export($member->value, true);
     }
 
     /**
@@ -510,8 +616,10 @@ final class ExpressionCompiler
             ++$this->pos;
             $key = var_export($token->value, true);
         } elseif ($this->isPunct('(')) {
+            // Through a call: PHP reads a constant key while it compiles the file, and an array
+            // there is a fatal error that nothing can catch.
             ++$this->pos;
-            $key = $this->parseExpression();
+            $key = '(static fn(mixed $key): mixed => $key)(' . $this->parseExpression() . ')';
             $this->expectPunct(')');
         } else {
             throw SyntaxException::tokenUnexpected(expression: $this->source, line: $this->line, found: $this->current()->type);
@@ -628,7 +736,7 @@ final class ExpressionCompiler
             'odd'          => "(((int) {$subject}) % 2 !== 0)",
             'iterable'     => "is_iterable({$subject})",
             'string'       => "is_string({$subject})",
-            'number'       => "(is_int({$subject}) || is_float({$subject}))",
+            'number'       => self::NUMBER_HELPER . "({$subject})",
             'divisible by' => "(((int) {$subject}) % ((int) {$argument}) === 0)",
             'same as'      => "({$subject} === {$argument})",
             default        => throw SyntaxException::testUnknown(expression: $this->source, line: $this->line),
@@ -661,6 +769,10 @@ final class ExpressionCompiler
 
     private function resolveMacro(string $key): ?string
     {
+        if (isset($this->ownMacros[$key])) {
+            return $this->ownMacros[$key];
+        }
+
         if ($this->namespace !== '' && isset($this->macros[$this->namespace . '.' . $key])) {
             return $this->namespace . '.' . $key;
         }

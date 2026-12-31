@@ -12,8 +12,8 @@ namespace KaririCode\Template\Enum;
  * Context determines the correct escaping function. Applying the wrong
  * function (e.g., htmlspecialchars inside <script>) creates exploitable XSS.
  *
- * State machine transitions are managed by EscapeContextDetector.
- * HtmlCodeGenerator queries the detector before emitting each VariableNode.
+ * HtmlTokenizer follows the markup, and HtmlCodeGenerator asks
+ * EscapeContextDetector for the context before emitting each VariableNode.
  *
  * Context → escaping (EscaperService):
  *   Text, HtmlComment    → htmlspecialchars; SafeString passes through
@@ -28,15 +28,28 @@ namespace KaririCode\Template\Enum;
  *
  * Preconditions: none.
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     (new EscaperService())->escapeForContext($value, HtmlContext::Attribute);
+ * ```php
+ * use KaririCode\Template\Core\Security\EscaperService;
+ * use KaririCode\Template\Enum\HtmlContext;
+ *
+ * $escaper = new EscaperService();
+ * $name = 'Ana "Bia"';
+ *
+ * assert($escaper->escapeForContext($name, HtmlContext::Attribute) === 'Ana &quot;Bia&quot;');
+ * assert($escaper->escapeForContext($name, HtmlContext::Script) === '"Ana \u0022Bia\u0022"');
+ * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — HTML output contexts drive encoding at the edge.
  *
  * Spec V4.3.3 §10 (Enums, E-003): pure enum for an internal choice.
+ *
+ * References: ADR-005; SPEC-001 §8.
  *
  * @see https://html.spec.whatwg.org/multipage/parsing.html#tokenization
  *

@@ -19,14 +19,14 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  KCODE_VERSION: 1.9.0
-  KCODE_SHA256: a60e91f4e53086d371afae19967cfca9de83092665de304c2cfe7f8d24176d4b
+  KCODE_VERSION: 1.15.0
+  KCODE_SHA256: 27d68088e0d467b7c1f2a3349dab10608198415d88ef086192c7b56169a1bc9a
 
 jobs:
   gates:
     name: Gates (PHP 8.4)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       COMPOSER_ROOT_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'dev-main' }}
     steps:

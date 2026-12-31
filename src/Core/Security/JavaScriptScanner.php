@@ -28,17 +28,31 @@ namespace KaririCode\Template\Core\Security;
  *
  * Preconditions: source is fed in order; valueEmitted() is called after each output.
  *
+ * Thread-safety: mutable; use one per script being read.
+ *
  * Side effects: mutates only its own state.
  *
  * Example:
  *
- *     $scanner = new JavaScriptScanner();
- *     $scanner->feed('let name = "');
- *     $scanner->enclosure(); // 'string'
+ * ```php
+ * use KaririCode\Template\Core\Security\JavaScriptScanner;
+ *
+ * $scanner = new JavaScriptScanner();
+ * $scanner->feed('let greeting = "Hello, ');
+ * assert($scanner->enclosure() === 'string');   // an output here would be refused
+ *
+ * $scanner->reset();
+ * $scanner->feed('const half = ');
+ * $scanner->valueEmitted();                     // an output: the "/" after it divides
+ * $scanner->feed(' / ');
+ * assert($scanner->enclosure() === null);
+ * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — JavaScript lexing stays inside the HTML adapter.
  *
  * Spec V4.3.3 §28 #13 (Fail Fast): positions no escaper makes safe are found at compile time.
+ *
+ * References: ADR-005; SPEC-001 §8.
  *
  * @see https://go.googlesource.com/go/+/HEAD/src/html/template/js.go
  *
@@ -112,6 +126,16 @@ final class JavaScriptScanner
             'slash'          => $this->regexMayStart() ? 'regular expression' : null,
             default          => null,
         };
+    }
+
+    /**
+     * What the reading of the source that follows depends on: equal for two scanners that read it alike.
+     *
+     * @return list<mixed>
+     */
+    public function place(): array
+    {
+        return [$this->state, $this->substitutions, $this->escaped, $this->lineStart, $this->lastToken()];
     }
 
     /** An output was written here; in code it is a complete value. */
@@ -338,6 +362,19 @@ final class JavaScriptScanner
         if ($char !== ' ' || !str_ends_with($this->tail, ' ')) {
             $this->tail = substr($this->tail . $char, -self::TAIL);
         }
+    }
+
+    /** The part of the tail that regexMayStart() can look at, now or after more characters. */
+    private function lastToken(): string
+    {
+        if (preg_match('/([\w$.\x80-\xff]++) ?\z/', $this->tail, $m) !== 1) {
+            return preg_match('/(?:[+]++|-++|.)? ?\z/s', $this->tail, $m) === 1 ? $m[0] : $this->tail;
+        }
+
+        $mayBeKeyword = array_any(self::REGEX_KEYWORDS, static fn(string $keyword): bool => str_starts_with($keyword, $m[1]));
+
+        // Every other word or number reads alike, except for a digit at its end: the point after one is part of a number.
+        return $mayBeKeyword ? $m[0] : (string) preg_replace(['/\A.*?(\d?\.? ?)\z/s', '/\d/'], ['x$1', '0'], $m[0]);
     }
 
     /** Whether a `/` here starts a regular expression rather than a division (Go html/template, nextJSCtx). */

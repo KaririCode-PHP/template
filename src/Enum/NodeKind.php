@@ -12,15 +12,29 @@ namespace KaririCode\Template\Enum;
  *
  * Preconditions: none.
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     $isText = $node->kind === NodeKind::Text;
+ * ```php
+ * use KaririCode\Template\Core\AST\Node;
+ * use KaririCode\Template\Core\Parser\TemplateParser;
+ * use KaririCode\Template\Enum\NodeKind;
+ *
+ * $ast = (new TemplateParser())->parse('Hi {{ name }}{% if vip %}!{% endif %}');
+ * $kinds = array_map(static fn(Node $node): NodeKind => $node->kind, $ast->body);
+ *
+ * assert($ast->kind === NodeKind::Root);
+ * assert($kinds === [NodeKind::Text, NodeKind::Variable, NodeKind::If]);
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — discriminator of immutable AST nodes.
  *
  * Spec V4.3.3 §10 (Enums, E-003): pure enum: the kind never leaves the process.
+ *
+ * References: SPEC-001 §3.
  *
  * @see \KaririCode\Template\Core\AST\Node
  *

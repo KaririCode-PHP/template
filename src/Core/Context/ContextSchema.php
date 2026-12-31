@@ -16,16 +16,33 @@ namespace KaririCode\Template\Core\Context;
  *
  * Preconditions: types are PHP type names; defaults fill only absent keys.
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     $schema = new ContextSchema(required: ['user'], types: ['page' => 'int'], defaults: ['page' => 1]);
- *     $context = TemplateContext::of(['user' => $user], $schema);
+ * ```php
+ * use KaririCode\Template\Core\Context\ContextSchema;
+ * use KaririCode\Template\Core\Context\TemplateContext;
+ *
+ * $schema = new ContextSchema(
+ *     required: ['customer'],
+ *     types: ['page' => 'int'],
+ *     defaults: ['page' => 1],
+ * );
+ *
+ * $context = TemplateContext::of(['customer' => 'Ana'], $schema);
+ *
+ * assert($context->get('page') === 1);
+ * assert(ContextSchema::matches('2', 'int') === false);
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — schemas are immutable values.
  *
  * Spec V4.3.3 §5.2 (Value Object, E-008): declarative validation; failures raise TM_7021.
+ *
+ * References: SPEC-001 §5.
  *
  * @see \KaririCode\Template\Core\Context\TemplateContext
  *

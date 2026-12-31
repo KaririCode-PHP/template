@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace KaririCode\Template\Core\Extension;
 
 use KaririCode\Template\Contract\Extension;
+use KaririCode\Template\Core\Renderer\TraversedItems;
 use KaririCode\Template\Core\Security\EscaperService;
+use KaririCode\Template\Core\Security\JsonLiteral;
 use KaririCode\Template\Enum\EscapeStrategy;
 use KaririCode\Template\ValueObject\SafeString;
 use League\CommonMark\CommonMarkConverter;
@@ -35,17 +37,30 @@ use League\CommonMark\CommonMarkConverter;
  *
  * Preconditions: registered by TemplateEngine by default.
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: filters are pure, except that random() reads the CSPRNG and date() reads
  * the system clock.
  *
  * Example:
  *
- *     $upper = (new CoreExtension())->filters['upper'];
- *     $upper('ação'); // AÇÃO
+ * ```php
+ * use KaririCode\Template\Core\Extension\CoreExtension;
+ *
+ * $core = new CoreExtension();
+ *
+ * $upper = $core->filters['upper'];
+ * $truncate = $core->filters['truncate'];
+ *
+ * assert($upper('ação') === 'AÇÃO');
+ * assert(str_starts_with($truncate('Wireless keyboard', 8), 'Wireless'));
+ * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — filters are format-independent values.
  *
  * Spec V4.3.3 §28 #11 (Immutability by Default): pure closures, no shared mutable state.
+ *
+ * References: SPEC-001 §4.
  *
  * @see https://twig.symfony.com/doc/3.x/filters/index.html
  *
@@ -170,8 +185,8 @@ final class CoreExtension implements Extension
                 $v === null      => 0,
                 default          => mb_strlen(self::str($v)),
             },
-            'first'   => static fn(mixed $v): mixed => is_string($v) ? mb_substr($v, 0, 1) : (self::arr($v)[array_key_first(self::arr($v)) ?? 0] ?? null),
-            'last'    => static fn(mixed $v): mixed => is_string($v) ? mb_substr($v, -1) : (self::arr($v)[array_key_last(self::arr($v)) ?? 0] ?? null),
+            'first'   => static fn(mixed $v): mixed => is_string($v) ? mb_substr($v, 0, 1) : self::first($v),
+            'last'    => static fn(mixed $v): mixed => is_string($v) ? mb_substr($v, -1) : (($items = self::arr($v)) === [] ? null : $items[array_key_last($items)]),
             'keys'    => static fn(mixed $v): array => array_keys(self::arr($v)),
             'values'  => static fn(mixed $v): array => array_values(self::arr($v)),
         ];
@@ -214,8 +229,8 @@ final class CoreExtension implements Extension
     {
         return [
             'default' => static fn(mixed $v, mixed $default = ''): mixed => $v === null || $v === '' || $v === [] ? $default : $v,
-            'json'    => static fn(mixed $v, bool $pretty = false): string => (string) json_encode(
-                $v instanceof \Stringable ? (string) $v : $v,
+            'json'    => static fn(mixed $v, bool $pretty = false): string => JsonLiteral::of(
+                $v,
                 JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | ($pretty ? JSON_PRETTY_PRINT : 0),
             ),
             'markdown'  => static fn(mixed $v): SafeString => new SafeString(self::markdown(self::str($v))),
@@ -231,9 +246,10 @@ final class CoreExtension implements Extension
             'random'    => static fn(int $min = 0, int $max = PHP_INT_MAX): int => random_int($min, $max),
             'max'       => static fn(mixed ...$values): mixed => ($list = self::spread($values)) === [] ? null : max($list),
             'min'       => static fn(mixed ...$values): mixed => ($list = self::spread($values)) === [] ? null : min($list),
+            // The remainder of a negative number is negative in PHP; -1 is the last value.
             'cycle'     => static fn(mixed $values, int $position): mixed => ($list = array_values(self::arr($values))) === []
                 ? null
-                : $list[$position % count($list)],
+                : $list[($position % count($list) + count($list)) % count($list)],
             'attribute' => static fn(mixed $subject, string|int $key): mixed => match (true) {
                 is_array($subject) || $subject instanceof \ArrayAccess => $subject[$key] ?? null,
                 is_object($subject)                                    => $subject->{$key} ?? null,
@@ -261,12 +277,30 @@ final class CoreExtension implements Extension
         };
     }
 
+    /** The first item, or null. A generator is read no further, so a loop after it still gets every item. */
+    private static function first(mixed $value): mixed
+    {
+        while ($value instanceof \IteratorAggregate) {
+            $value = $value->getIterator();
+        }
+
+        if (!$value instanceof \Iterator) {
+            $items = self::arr($value);
+
+            return $items === [] ? null : $items[array_key_first($items)];
+        }
+
+        $value->rewind();
+
+        return $value->valid() ? $value->current() : null;
+    }
+
     /** @return array<array-key, mixed> */
     private static function arr(mixed $value): array
     {
         return match (true) {
             is_array($value)                => $value,
-            $value instanceof \Traversable => iterator_to_array($value),
+            $value instanceof \Traversable => TraversedItems::of($value)->asArray(),
             $value === null                 => [],
             default                         => [$value],
         };

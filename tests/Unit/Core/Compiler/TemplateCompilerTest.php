@@ -17,6 +17,7 @@ use KaririCode\Template\ValueObject\TemplateName;
 use KaririCode\Template\ValueObject\TemplateSource;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -49,7 +50,15 @@ final class TemplateCompilerTest extends TestCase
     {
         yield 'inheritance'     => [['main' => '{% extends "base" %}{% block b %}c{% endblock %}', 'base' => '<{% block b %}p{% endblock %}>'], ['base'], ['base'], ['block', 'extends']];
         yield 'import'          => [['main' => '{% import "lib" as l %}{{ l.m() }}', 'lib' => '{% macro m() %}M{% endmacro %}'], ['lib'], ['lib'], ['macro', 'import']];
+        yield 'import in a block' => [['main' => '{% block b %}{% import "lib" as l %}{% endblock %}{{ l.m() }}', 'lib' => '{% macro m() %}M{% endmacro %}'], ['lib'], ['lib'], ['macro', 'block', 'import']];
+        yield 'library that imports' => [['main' => '{% if a %}{% from "lib" import m %}{% endif %}', 'lib' => '{% import "sub" as s %}{% macro m() %}M{% endmacro %}', 'sub' => ''], ['lib', 'sub'], ['lib', 'sub'], ['macro', 'if', 'import']];
         yield 'repeated tag'    => [['main' => '{% if a %}1{% endif %}{% if b %}2{% endif %}'], [], [], ['if']];
+        yield 'other tags'      => [
+            ['main' => '{% set a %}{% spaceless %}{% block b %}{% endblock %}{% endspaceless %}{% endset %}<x-c></x-c>{% slot s %}{% endslot %}<p t:foreach="l as i" t:if="a" t:class="{b: a}"></p>{% macro m() %}{% endmacro %}'],
+            [],
+            [],
+            ['macro', 'set', 'spaceless', 'block', 'component', 'slot', 't:foreach', 't:if', 't:class'],
+        ];
         yield 'inlined partial' => [['main' => '{% include "p" %}{% include "p" %}', 'p' => 'P'], ['p'], ['p'], ['include']];
         yield 'missing partial' => [['main' => 'a{% include "nope" %}'], ['nope'], [], ['include']];
         yield 'layout partial'  => [['main' => '{% include "p" %}', 'p' => '{% extends "base" %}', 'base' => 'B'], ['p'], [], ['include']];
@@ -109,6 +118,7 @@ final class TemplateCompilerTest extends TestCase
 
     /** @param array<string, string> $templates */
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('cycles')]
     public function cyclesAreReportedWithTheirChain(array $templates, string $chain): void
     {
@@ -123,6 +133,7 @@ final class TemplateCompilerTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function inheritanceStopsAtSixteenLevels(): void
     {
         $templates = ['t15' => 'end'];
@@ -165,6 +176,59 @@ final class TemplateCompilerTest extends TestCase
         }
     }
 
+    /** @return iterable<string, array{string}> */
+    public static function importsOfALibrary(): iterable
+    {
+        yield 'import' => ['{% import "lib" as l %}'];
+        yield 'from' => ['{% from "lib" import m %}'];
+        yield 'import in a block' => ['{% block b %}{% import "lib" as l %}{% endblock %}'];
+    }
+
+    #[Test]
+    #[DataProvider('importsOfALibrary')]
+    public function anImportNeedsALoader(string $template): void
+    {
+        try {
+            self::compile(['main' => $template], withLoader: false);
+            self::fail('no compilation error');
+        } catch (CompilationException $e) {
+            self::assertSame(7019, $e->getCode());
+            self::assertSame('lib', $e->subject);
+            self::assertSame('[TM_7019] Cannot import macros (imports require a Loader) in "main"', $e->getMessage());
+        }
+    }
+
+    #[Test]
+    public function macrosOfTheTemplateItselfNeedNoLoader(): void
+    {
+        $result = self::compile(['main' => '{% import _self as own %}{% macro m() %}M{% endmacro %}{{ own.m() }}'], withLoader: false);
+
+        self::assertSame([], $result->dependencies);
+        self::assertSame(['macro', 'import'], $result->usedTags);
+    }
+
+    /** @return iterable<string, array{string}> what merges the template `part` */
+    public static function merges(): iterable
+    {
+        yield 'parent' => ['{% extends "part" %}'];
+        yield 'library' => ['{% import "part" as l %}'];
+        yield 'partial' => ['{% include "part" %}'];
+    }
+
+    #[Test]
+    #[DataProvider('merges')]
+    public function aSyntaxErrorInAMergedTemplateNamesThatTemplateAndItsLine(string $merge): void
+    {
+        try {
+            self::compile(['main' => $merge, 'part' => "first line\n\n{% nope %}"]);
+            self::fail('no syntax error');
+        } catch (SyntaxException $e) {
+            self::assertSame(7012, $e->getCode());
+            self::assertSame('nope', $e->subject);
+            self::assertStringEndsWith(' at line 3 in "part" in "main"', $e->getMessage());
+        }
+    }
+
     #[Test]
     public function aMissingImportedMacroIsReported(): void
     {
@@ -175,6 +239,25 @@ final class TemplateCompilerTest extends TestCase
             self::assertSame(7019, $e->getCode());
             self::assertSame('lib', $e->subject);
         }
+    }
+
+    /** What a branch knows of the conditions before it does not grow with their number: with all of them, these 4,000 branches took 400 MB. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function theMemoryForTheBranchesOfAConditionGrowsWithTheirNumber(): void
+    {
+        $used = [];
+
+        foreach ([1_000, 4_000] as $branches) {
+            $source = '{% if a %}x' . implode('', array_map(static fn(int $i): string => "{% elseif b == {$i} %}x", range(1, $branches))) . '{% endif %}';
+            $before = memory_get_usage();
+            memory_reset_peak_usage();
+            self::compile(['main' => $source]);
+
+            $used[] = memory_get_peak_usage() - $before;
+        }
+
+        self::assertLessThan(6.0, $used[1] / $used[0]);
     }
 
     /** @return iterable<string, array{0: string}> */
@@ -257,6 +340,8 @@ final class TemplateCompilerTest extends TestCase
     #[DataProvider('formats')]
     public function everyFormatCompilesAndOnlyMarkupCollapsesBlankLines(FormatType $format, bool $collapsed): void
     {
+        self::assertTrue((new TemplateCompiler())->supportsFormat($format));
+
         $result = self::compile(['main' => "{{ a }}\n\t\t\n{{ b }}"], format: $format);
 
         self::assertSame($format, $result->format);

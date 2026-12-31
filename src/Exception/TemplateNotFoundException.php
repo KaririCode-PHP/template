@@ -16,19 +16,33 @@ use KaririCode\Exception\NotFoundException;
  * Preconditions: thrown only through the named factories; the rejected identifier stays
  * in $subject for programmatic handling and never enters the message (E-047).
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     try {
- *         $engine->render('missing');
- *     } catch (TemplateNotFoundException $e) {
- *         $missing = $e->subject;
- *     }
+ * ```php
+ * use KaririCode\Template\Core\Loader\ArrayLoader;
+ * use KaririCode\Template\Core\TemplateEngine;
+ * use KaririCode\Template\Exception\TemplateNotFoundException;
+ *
+ * $engine = new TemplateEngine(new ArrayLoader());
+ *
+ * try {
+ *     $engine->render('emails/refund');
+ * } catch (TemplateNotFoundException $e) {
+ *     $refused = $e->subject;
+ * }
+ *
+ * assert(isset($refused) && $refused === 'emails/refund');
+ * ```
  *
  * ARFA 1.3 P5: Continuous Observability — explicit, coded failure.
  *
  * Spec V4.3.3 §8.4 (Exception Families): NotFound family.
+ *
+ * References: ADR-011; SPEC-001 §6.
  *
  * @see \KaririCode\Template\Contract\Loader
  *

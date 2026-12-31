@@ -1,20 +1,21 @@
 # Contributing to KaririCode\Template
 
 Part of the KaririCode Framework. Contributions follow **ARFA 1.3 (Level 1)** and the
-**KaririCode Specification V4.3.3**. Every rule below is checked by a tool; a pull request is
+**KaririCode Specification V4.12.0**. Every rule below is checked by a tool; a pull request is
 mergeable only when `composer check` passes.
 
 ## Requirements
 
 - PHP 8.4+ with `ext-mbstring` and `ext-ctype`; Composer 2
-- [KaririCode Devkit](https://github.com/KaririCode-PHP/devkit) (`kcode`) 1.3.1, checked
-  against its published SHA-256; pcov or Xdebug for mutation testing
+- [KaririCode Devkit](https://github.com/KaririCode-PHP/devkit) (`kcode`): the
+  release that [ci.yml](.github/workflows/ci.yml) pins by version and SHA-256, installed
+  once; pcov or Xdebug for mutation testing
 
 ```bash
 composer install     # the runtime, from composer.lock
 kcode init           # the toolchain pinned in devkit.php, into .kcode/ (ADR-010)
 composer check       # cs-check, phpstan, psalm, complexity, the three suites, mutation
-composer security    # validate, audit of both locks, secret scan
+composer security    # validate, audit of both locks, secret scan, fail-closed tests
 ```
 
 | Gate | Command | Must report |
@@ -26,7 +27,8 @@ composer security    # validate, audit of both locks, secret scan
 | PER Coding Style | `composer cs-check` | 0 files to fix |
 | Complexity (§13) | `composer complexity` | cyclomatic ≤ 10, nesting ≤ 3, parameters ≤ 4; `tools/complexity-baseline.json` may only shrink |
 | Mutation testing | `composer mutation` | MSI ≥ 80 and covered MSI ≥ 80 |
-| Core\Security | `composer security` | valid manifest, no advisories in either lock, no secrets |
+| Core\Security | `composer security` | valid manifest, no advisories in either lock, no secrets, the fail-closed tests pass |
+| Fail-closed tests: faults and hostile input in a security path end in a refusal | `kcode test --group=fail-closed` | OK, at least one test |
 | SBOM | `composer sbom` | CycloneDX 1.5 written to `sbom.cdx.json` |
 
 ## Code rules (enforced by the conformance suite)
@@ -44,6 +46,7 @@ composer security    # validate, audit of both locks, secret scan
 - **Exceptions (§8.4, E-047)** — named factories only; each class extends the kariricode/exception base of exactly one `KaririCode\Contract\Exception` family, implements `TemplateException` and passes a `TmCode` case (ADR-011); messages carry code, template and line but never the rejected value, which goes to `$subject`.
 - **Integration (§31)** — only `kariricode/contract` and PSR interfaces. No `object` parameters guarded by `method_exists()`, no dependency on sibling components (ADR-009).
 - **Coverage** — a unit test names the class it tests in `#[CoversClass]`; an integration test names none, so every line it runs through the engine counts as covered and Infection mutates it.
+- **Time** — PHPUnit fails a test that takes more than 10 seconds (`defaultTimeLimit` in `phpunit.xml.dist`; needs ext-pcntl), so a loop that never ends does not hold up the suite or a mutation run. A test class with `#[Large]` has 60 seconds.
 
 ## Error-code allocation (7000–7099)
 
@@ -53,9 +56,9 @@ composer security    # validate, audit of both locks, secret scan
 | 7002 | `InvalidTemplateNameException::forName()` | Validation |
 | 7003 | `UnsupportedFormatException::forFormat()` | Validation |
 | 7010 | `TokenizationException::unclosedDelimiter()` | Configuration |
-| 7011 | `TokenizationException::malformedTag()` | Configuration |
-| 7012 | `SyntaxException::tagUnexpected()`, `extendsNotFirst()`, `tagUnknown()` | Configuration |
-| 7013 | `SyntaxException::unclosedBlock()` | Configuration |
+| 7011 | `TokenizationException::malformedTag()`, `directiveTagMalformed()`, `directiveWithoutQuotes()`, `nameInterrupted()` | Configuration |
+| 7012 | `SyntaxException::tagUnexpected()`, `extendsNotFirst()`, `tagUnknown()`, `directiveUnknown()`, `directiveRepeated()`, `directiveMisplaced()`, `blockConditional()` | Configuration |
+| 7013 | `SyntaxException::unclosedBlock()`, `branchesOpposed()`, `closingTagMisplaced()` | Configuration |
 | 7014 | `SyntaxException::expressionInvalid()`, `tokenUnexpected()`, `openingParenthesisMissing()`, `closingParenthesisMissing()`, `closingBracketMissing()`, `closingBraceMissing()`, `colonMissing()` and one for each rule of the grammar, from `expressionEmpty()` to `parenthesesUnbalanced()` | Configuration |
 | 7015 | `CompilationException::inheritanceRequiresLoader()` | Configuration |
 | 7016 | `CompilationException::circularInheritance()` | Configuration |
@@ -80,16 +83,17 @@ composer security    # validate, audit of both locks, secret scan
 | 7051 | `ComponentException::requiredPropMissing()`, `propOfAnotherType()` | Configuration |
 | 7052 | `ComponentException::alreadyRegistered()` | Configuration |
 | 7060 | `CacheException::writeFailed()` | Runtime |
-| 7070 | `CompilationException::outputInJavaScriptString()`, `outputInTemplateLiteral()`, `outputInRegularExpression()` | Configuration |
+| 7061 | `CompiledFileException::directoryUnavailable()`, `directoryLinked()`, `directoryOfAnotherUser()`, `directoryWritableByOthers()`, `fileNotWritten()` | Runtime |
+| 7070 | `CompilationException::outputInJavaScriptString()`, `outputInTemplateLiteral()`, `outputInRegularExpression()`, `outputInSrcDoc()`, `outputInReference()`, `outputInSeveralPlaces()`, `markupInTooManyPlaces()` | Configuration |
 | 7071 | `CompilationException::includeOutsideText()`, `componentOutsideText()`, `slotOutsideText()` | Configuration |
 
 The named constructors that took a text in 5.0 (`SyntaxException::unexpectedTag()` and
 `invalidExpression()`, `CompilationException::importFailed()`, `unsafeOutputPosition()` and
 `markupOutsideText()`, `RenderException::contextValidationFailed()`,
 `ComponentException::invalidProps()` and `SecurityException::policyViolation()`) keep their
-codes, deprecated until 6.0.0 (ADR-012).
+codes, deprecated until 7.0.0 (ADR-012).
 
-Free: 7004–7009, 7024–7029, 7035–7039, 7045–7049, 7053–7059, 7061–7069, 7072–7099.
+Free: 7004–7009, 7024–7029, 7035–7039, 7045–7049, 7053–7059, 7062–7069, 7072–7099.
 
 **Adding a code:** choose the contract family first (it decides the HTTP mapping), take the
 next free number in the matching range, add one named constructor per rule, with a fixed

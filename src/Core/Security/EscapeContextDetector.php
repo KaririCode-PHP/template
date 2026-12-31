@@ -10,37 +10,60 @@ use KaririCode\Template\Enum\HtmlContext;
  * Tracks the HTML context of the template stream at compile time (ADR-005).
  *
  * HtmlCodeGenerator feeds every literal text fragment through process() and
- * asks currentContext() before emitting an output expression. States:
- *
- *   text ──"<!--"──▶ comment ──"-->"──▶ text
- *   text ──"<name"──▶ tag ──name="──▶ value ──quote──▶ tag ──">"──▶ text
- *   tag(script|style) ──">"──▶ script|style ──"</script|</style"──▶ text
+ * asks for the context before emitting an output expression. HtmlTokenizer
+ * reads the fragments as a browser reads the page.
  *
  * URL attributes (href, src, action, …) report HtmlContext::Url (or
  * UrlUnquoted) only while the output is at the start of the attribute value
  * — the position where a `javascript:` scheme could be injected; later
  * segments of the same value are plain attribute text (same rule as Latte's
- * checkUrl). Attribute names may span several literal fragments.
+ * checkUrl).
  *
  * `<script>` bodies (unless their type names a data block) and `on*` values,
  * with character references decoded, also go through a JavaScriptScanner:
  * javaScriptEnclosure() reports an output that would sit inside a JavaScript
- * string, template literal or regular expression.
+ * string, template literal or regular expression. The value of `srcdoc` is
+ * read as a document of its own: isUnsafeInSrcDoc() reports an output that
+ * would stand in it neither in a text nor in a quoted value.
  *
- * Preconditions: literal text is fed in document order, and markValueEmitted() is called
- * after each output.
+ * Where the render writes one of several parts (the branches of a condition), a clone
+ * of the detector reads each part from the same place, and afterOneOf() joins them. From
+ * there on the detector follows every way that a render may take: an output gets the
+ * escaping that is safe at the place where each of them comes. Ways that come to the
+ * same place are one again. A value without quotes that an output may have left empty
+ * makes two ways as well, unless the compiled code writes `""` for it (completeValue()).
+ *
+ * An output may also write a name. Right after `<` that is the name of an element, and
+ * between two attributes the name of one: what follows is read as in any other tag.
+ *
+ * Preconditions: literal text is fed in the order it is written, and markValueEmitted() is
+ * called after each output.
+ *
+ * Thread-safety: mutable; one instance per template being compiled.
  *
  * Side effects: mutates only its own state.
  *
  * Example:
  *
- *     $detector = new EscapeContextDetector();
- *     $detector->process('<a href="');
- *     $detector->currentContext(); // HtmlContext::Url
+ * ```php
+ * use KaririCode\Template\Core\Security\EscapeContextDetector;
+ * use KaririCode\Template\Enum\HtmlContext;
+ *
+ * $detector = new EscapeContextDetector();
+ * $detector->process('<a href="');
+ * assert($detector->currentContext() === HtmlContext::Url);
+ *
+ * $detector->process('/orders"><script>let id = "');
+ *
+ * assert($detector->currentContext() === HtmlContext::Script);
+ * assert($detector->javaScriptEnclosure() === 'string');
+ * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — HTML encoding decisions confined to the HTML adapter.
  *
  * Spec V4.3.3 §28 #14 (Type Safety over Runtime Checks): contexts are resolved at compile time, not per render.
+ *
+ * References: ADR-005; SPEC-001 §8.
  *
  * @see https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
  *
@@ -48,44 +71,348 @@ use KaririCode\Template\Enum\HtmlContext;
  */
 final class EscapeContextDetector
 {
-    private const array URL_ATTRIBUTES = [
-        'href', 'src', 'action', 'formaction', 'data', 'poster', 'manifest', 'cite',
-        'background', 'longdesc', 'profile', 'codebase', 'classid', 'usemap', 'icon',
-        'srcset', 'ping', 'xlink:href',
-    ];
+    /** More places than the conditions of a page leave open; it keeps the time to compile a hostile template short. */
+    private const int MOST_WAYS = 64;
 
-    private HtmlContext $context = HtmlContext::Text;
-    private string $state = 'text';
-    private string $quote = '';
-    private string $attribute = '';
-    private string $rawTextTag = '';
-    private bool $valueStart = false;
+    /** @var non-empty-list<HtmlReading> one for each way that ends at a place of its own */
+    private array $ways;
 
-    /** The `type` of the `<script>` tag being read; null once an output wrote part of it. */
-    private ?string $scriptType = '';
+    private bool $isXml = false;
 
-    /** Whether the current `<script>` body is JavaScript or JSON, so its literals are tracked. */
-    private bool $scriptIsCode = false;
+    /** Whether the conditions leave a way to this place; without one, the ways before them are read on. */
+    private bool $isPossible = true;
 
-    private readonly JavaScriptScanner $javaScript;
+    /** Where the last text completed the prefix `t:` at the start of an attribute name. */
+    private ?int $directive = null;
 
     public function __construct()
     {
-        $this->javaScript = new JavaScriptScanner();
+        $this->ways = [new HtmlReading()];
+    }
+
+    /** For a format without scripts, styles and other elements whose text HTML reads in a way of its own. */
+    public static function forXml(): self
+    {
+        $detector        = new self();
+        $detector->isXml = true;
+        $detector->reset();
+
+        return $detector;
     }
 
     public function __clone()
     {
-        $this->javaScript = clone $this->javaScript;
+        $this->ways = array_map(static fn(HtmlReading $way): HtmlReading => clone $way, $this->ways);
     }
 
+    /** The context whose escaping is safe here; Style, whose escaping keeps only letters and digits, where commonContext() is null. */
     public function currentContext(): HtmlContext
     {
-        return match (true) {
-            $this->context === HtmlContext::Url && !$this->valueStart         => HtmlContext::Attribute,
-            $this->context === HtmlContext::UrlUnquoted && !$this->valueStart => HtmlContext::AttrUnquoted,
-            default                                                           => $this->context,
-        };
+        return $this->commonContext() ?? HtmlContext::Style;
+    }
+
+    /**
+     * The context whose escaping is safe at every place where the render may be: $preferred when it is one of them
+     * and safe at all, or else that of text or of an attribute, where a value reads the same, or else that of a place
+     * which a capture leaves open. Null when none is safe.
+     */
+    public function commonContext(?HtmlContext $preferred = null): ?HtmlContext
+    {
+        $places = $this->places();
+
+        if (count($places) === 1) {
+            return $places[0];
+        }
+
+        $contexts = [HtmlContext::Text, HtmlContext::Attribute, HtmlContext::AttrUnquoted, HtmlContext::Url, HtmlContext::UrlUnquoted];
+
+        foreach ($this->ways as $way) {
+            if ($way->isCaptured) {
+                $contexts[] = $way->markup->context();
+            }
+        }
+
+        foreach (in_array($preferred, $places, true) ? [$preferred, ...$contexts] : $contexts as $context) {
+            if (EscaperService::isSafeAt($context, ...$places)) {
+                return $context;
+            }
+        }
+
+        return null;
+    }
+
+    /** Whether every way comes to the same place, as after conditions that change nothing in the markup. */
+    public function isOnePlace(): bool
+    {
+        return count($this->ways) === 1;
+    }
+
+    /** Whether the ways have come to more places than a page has a reason for. */
+    public function hasTooManyPlaces(): bool
+    {
+        return count($this->ways) > self::MOST_WAYS;
+    }
+
+    /** Whether an output here is at the start of a URL value: null when only the render can tell, false outside URLs. */
+    public function urlStart(): ?bool
+    {
+        if (count($this->ways) === 1) {
+            return $this->ways[0]->markup->urlStart() === true;
+        }
+
+        $starts  = $this->urlStarts();
+        $isStart = in_array(true, $starts, true);
+
+        return $isStart && in_array(false, $starts, true) ? null : $isStart;
+    }
+
+    /** Whether a URL is being written here on some way. */
+    public function isInUrl(): bool
+    {
+        return array_any($this->ways, static fn(HtmlReading $way): bool => $way->markup->urlStart() !== null);
+    }
+
+    /** Whether a list of URLs is being written here on some way, as in the `values` of an SVG animation. */
+    public function isInUrlList(): bool
+    {
+        return array_any($this->ways, static fn(HtmlReading $way): bool => $way->markup->isInUrlList());
+    }
+
+    /**
+     * Whether an output here would stand in the document of a `srcdoc` attribute where the escaping of text is not
+     * enough, such as a script, a URL, a value without quotes or a comment.
+     */
+    public function isUnsafeInSrcDoc(): bool
+    {
+        return array_any($this->ways, static function (HtmlReading $way): bool {
+            $document = $way->markup->document();
+
+            return $document !== null && $document->placeOfText() === null;
+        });
+    }
+
+    /**
+     * What stands open here of a character reference that an output could complete to more than a part of its value.
+     * `&` when it is only that on every way, so that `&amp;` can be written for it; null when it is more; empty when
+     * nothing matters.
+     */
+    public function openReference(): ?string
+    {
+        if (!array_any($this->ways, static fn(HtmlReading $way): bool => $way->mayReadReference())) {
+            return '';
+        }
+
+        $isAmpersand = array_all($this->ways, static fn(HtmlReading $way): bool => $way->openReference() === '&' && $way->markup->document()?->mayReadReference() !== true);
+
+        return $isAmpersand ? '&' : null;
+    }
+
+    /** Whether an output here would stand in the value of an attribute in such a document. Markup that is safe as text could end the value. */
+    public function isValueInSrcDoc(): bool
+    {
+        return array_any($this->ways, static fn(HtmlReading $way): bool => $way->markup->document()?->placeOfText() === HtmlContext::Attribute);
+    }
+
+    /**
+     * The offset, in the last text read, of the colon of an attribute whose name starts with `t:` in any
+     * letter case; null when there is none. HTML has no such attribute: it is a directive that nobody applied.
+     */
+    public function directiveAt(): ?int
+    {
+        return $this->directive;
+    }
+
+    /**
+     * Whether a value without quotes starts here on every way. Then the compiled code is to note how much was
+     * written so far: from that it sees later whether the value is missing.
+     */
+    public function noteValueStart(): bool
+    {
+        foreach ($this->ways as $way) {
+            if (!$way->markup->isValueExpected()) {
+                return false;
+            }
+        }
+
+        foreach ($this->ways as $way) {
+            $way->isStartNoted = true;
+        }
+
+        return true;
+    }
+
+    /** What the compiled code has noted is of no use from here on, as in a buffer of its own. */
+    public function forgetValueStart(): void
+    {
+        foreach ($this->ways as $way) {
+            $way->isStartNoted = false;
+        }
+    }
+
+    /** What stands here, such as a condition, may write nothing, also where a value is expected. */
+    public function allowNoValue(): void
+    {
+        foreach ($this->ways as $way) {
+            $way->allowNoValue();
+        }
+    }
+
+    /** Whether an output or a condition may have written nothing where a value is expected, and the compiled code can tell. */
+    public function mayLackValue(): bool
+    {
+        foreach ($this->ways as $way) {
+            if ($way->isStartNoted && $way->markup->isValueOptional()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Whether a space here separates two parts of a tag on some way: without it they would be one. */
+    public function needsSpace(): bool
+    {
+        return array_any($this->ways, static fn(HtmlReading $way): bool => $way->markup->endsAtSpace());
+    }
+
+    /** The compiled code writes `""` here if the value is missing. If it is not, what follows without a space belongs to it. */
+    public function completeValue(): void
+    {
+        foreach ($this->ways as $way) {
+            if ($way->isStartNoted && $way->markup->isValueOptional()) {
+                $with = clone $way;
+                $with->goOnInValue();
+                $this->ways[] = $with;
+            }
+
+            if ($way->isStartNoted) {
+                $way->completeValue('""');
+            }
+        }
+
+        $this->ways = self::distinct($this->ways);
+    }
+
+    /** From here on $start holds, where a URL is being written: null when only the render can tell. */
+    public function assumeUrlStart(?bool $start): void
+    {
+        $ways = [];
+
+        foreach ($this->ways as $way) {
+            foreach ($start === null ? [true, false] : [$start] as $isStart) {
+                $next = clone $way;
+                $next->assumeUrlStart($isStart);
+                $ways[] = $next;
+            }
+        }
+
+        $this->ways = self::distinct($ways);
+    }
+
+    /**
+     * From here on each condition has the value given for it: a way for which it had the other value ends here.
+     *
+     * @param array<array-key, bool> $conditions
+     */
+    public function assume(array $conditions): void
+    {
+        if ($conditions === []) {
+            return;
+        }
+
+        $possible = [];
+
+        foreach ($this->ways as $way) {
+            if (array_diff_assoc(array_intersect_key($way->conditions, $conditions), $conditions) === []) {
+                $way->conditions = $conditions + $way->conditions;
+                $possible[]      = $way;
+            }
+        }
+
+        $this->isPossible = $this->isPossible && $possible !== [];
+        $this->ways       = $possible === [] ? $this->ways : $possible;
+    }
+
+    /** What was known of the conditions that contain $part no longer holds. */
+    public function forget(string $part): void
+    {
+        foreach ($this->ways as $way) {
+            $way->conditions = array_filter($way->conditions, static fn(int|string $condition): bool => !str_contains((string) $condition, $part), ARRAY_FILTER_USE_KEY);
+        }
+    }
+
+    /** Behind the opening tag of an element that a directive shows, hides or repeats. */
+    public function startElement(string $name): void
+    {
+        foreach ($this->ways as $way) {
+            $way->startElement($name);
+        }
+    }
+
+    /**
+     * Before the closing tag of the element that started last: whether a browser takes that tag for its end. It does not
+     * where the content leaves open a tag, a comment, a script, a value or an element, or closes one that it has not opened.
+     */
+    public function endElement(): bool
+    {
+        $ends = true;
+
+        foreach ($this->ways as $way) {
+            $ends = ($way->endElement() || $way->isCaptured) && $ends;
+        }
+
+        return $ends;
+    }
+
+    /**
+     * The detector after parts of which the render writes one: it goes on from the end of each.
+     *
+     * @param non-empty-list<self> $ends the detector after each part; the one before them where none may be written.
+     *                                   They are used up: the next one takes their readings
+     *
+     * @return self|null null when they end at more places than a page has a reason for
+     */
+    public static function afterOneOf(array $ends): ?self
+    {
+        $possible = array_values(array_filter($ends, static fn(self $end): bool => $end->isPossible));
+        $possible = $possible === [] ? $ends : $possible;
+        $next     = $possible[0];
+
+        $next->ways = self::distinct(array_merge(...array_map(static fn(self $end): array => $end->ways, $possible)), areAllTaken: true);
+
+        return $next->hasTooManyPlaces() ? null : $next;
+    }
+
+    /**
+     * After a capture, whose content ends at $end. The content is not written here, but an output such as `{!! … !!}`
+     * may write it next: what it leaves open, such as a script or a quote, may be open from here on. So the detector
+     * goes on from both places. An end counts as known only where a way is there under the same conditions, or fewer.
+     *
+     * @return bool false when that makes more places than a page has a reason for
+     */
+    public function mayGoOnFrom(self $end): bool
+    {
+        $here = clone $this;
+        $here->forgetValueStart();
+        $known = [];
+        $ways  = array_filter($this->ways, static fn(HtmlReading $way): bool => !$way->isCaptured);
+
+        foreach ($here->ways as $way) {
+            if (!$way->isCaptured) {
+                $known[$way->place()][] = $way->conditions;
+            }
+        }
+
+        foreach ($end->ways as $way) {
+            if (!array_any($known[$way->place()] ?? [], static fn(array $conditions): bool => array_diff_assoc($conditions, $way->conditions) === [])) {
+                $way->isCaptured = true;
+                $ways[]          = $way;
+            }
+        }
+
+        $this->ways = $ways === [] ? $this->ways : self::distinct(array_values($ways));
+
+        return !$this->hasTooManyPlaces();
     }
 
     /**
@@ -96,13 +423,15 @@ final class EscapeContextDetector
      */
     public function javaScriptEnclosure(): ?string
     {
-        $tracked = match ($this->context) {
-            HtmlContext::Script                                          => $this->scriptIsCode,
-            HtmlContext::EventHandler, HtmlContext::EventHandlerUnquoted => true,
-            default                                                      => false,
-        };
+        foreach ($this->ways as $way) {
+            $enclosure = $way->markup->javaScriptEnclosure();
 
-        return $tracked ? $this->javaScript->enclosure() : null;
+            if ($enclosure !== null) {
+                return $enclosure;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -111,305 +440,148 @@ final class EscapeContextDetector
      */
     public function markValueEmitted(): void
     {
-        if ($this->state === 'beforeValue') {
-            $this->state = 'unquoted';
+        foreach ($this->ways as $way) {
+            $way->valueEmitted();
         }
 
-        if ($this->readsScriptType()) {
-            $this->scriptType = null;
-        }
-
-        $this->javaScript->valueEmitted();
+        $this->ways = self::distinct($this->ways);
     }
 
     public function reset(): void
     {
-        $this->context    = HtmlContext::Text;
-        $this->state      = 'text';
-        $this->quote      = '';
-        $this->attribute  = '';
-        $this->rawTextTag = '';
+        $this->ways       = [new HtmlReading($this->isXml)];
+        $this->isPossible = true;
+        $this->directive  = null;
     }
 
     public function process(string $text): void
     {
-        $length = strlen($text);
-        $i      = 0;
-
-        while ($i < $length) {
-            $i = match ($this->state) {
-                'text'        => $this->inText($text, $i),
-                'comment'     => $this->inComment($text, $i),
-                'tag'         => $this->inTag($text, $i),
-                'name'        => $this->inAttributeName($text, $i),
-                'afterName'   => $this->afterAttributeName($text, $i),
-                'beforeValue' => $this->beforeValue($text, $i),
-                'value'       => $this->inValue($text, $i),
-                'unquoted'    => $this->inUnquoted($text, $i),
-                default       => $this->inRawText($text, $i),
-            };
-        }
-    }
-
-    // ── States (WHATWG tokenizer, reduced) ───────────────────────────────
-
-    private function inText(string $text, int $i): int
-    {
-        if (substr_compare($text, '<!--', $i, 4) === 0) {
-            $this->enter('comment', HtmlContext::HtmlComment);
-
-            return $i + 4;
+        if (strspn($text, " \t\n\r\f\"'") > 0) {
+            $this->followMissingValues();
+        } elseif (strspn($text, '-!>') > 0) {
+            $this->followOpenComments($text);
         }
 
-        if (preg_match('/\G<(\/?)([a-zA-Z][a-zA-Z0-9:-]*)/', $text, $m, 0, $i) === 1) {
-            $tag              = strtolower($m[2]);
-            $this->rawTextTag = $m[1] === '' && in_array($tag, ['script', 'style'], true) ? $tag : '';
-            $this->scriptType = '';
-            $this->enter('tag', HtmlContext::Text);
-
-            return $i + strlen($m[0]);
+        if (str_contains($text, '<')) {
+            $this->followMissingNames();
         }
 
-        return $i + 1;
-    }
+        $starts          = count($this->ways) > 1 ? $this->urlStarts() : [];
+        $this->directive = null;
 
-    private function inComment(string $text, int $i): int
-    {
-        if (substr_compare($text, '-->', $i, 3) === 0) {
-            $this->enter('text', HtmlContext::Text);
-
-            return $i + 3;
+        foreach ($this->ways as $way) {
+            $colon = $way->read($text);
+            $this->directive ??= $colon;
         }
 
-        return $i + 1;
-    }
-
-    /** Before attribute name. */
-    private function inTag(string $text, int $i): int
-    {
-        $char = $text[$i];
-
-        if ($char === '>') {
-            $this->closeTag();
-        } elseif (!ctype_space($char) && $char !== '/') {
-            $this->attribute = $char;
-            $this->state     = 'name';
+        if ($starts !== [] && $this->urlStart() === null && $this->urlStarts() !== $starts) {
+            // The render knows whether the start of the URL was written before this text, not what the text did on each way.
+            $this->assumeUrlStart(true);
         }
 
-        return $i + 1;
-    }
-
-    private function inAttributeName(string $text, int $i): int
-    {
-        $char = $text[$i];
-
-        match (true) {
-            $char === '='      => $this->enterValue(),
-            $char === '>'      => $this->closeTag(),
-            ctype_space($char) => $this->state = 'afterName',
-            $char === '/'      => $this->state = 'tag',
-            default            => $this->attribute .= $char,
-        };
-
-        return $i + 1;
-    }
-
-    private function afterAttributeName(string $text, int $i): int
-    {
-        $char = $text[$i];
-
-        if ($char === '=') {
-            $this->enterValue();
-        } elseif ($char === '>') {
-            $this->closeTag();
-        } elseif ($char === '/') {
-            $this->state = 'tag';
-        } elseif (!ctype_space($char)) {
-            $this->attribute = $char;
-            $this->state     = 'name';
-        }
-
-        return $i + 1;
-    }
-
-    private function beforeValue(string $text, int $i): int
-    {
-        $char = $text[$i];
-
-        if (ctype_space($char)) {
-            return $i + 1;
-        }
-
-        if ($char === '"' || $char === "'") {
-            $this->quote      = $char;
-            $this->valueStart = true;
-            $this->enter('value', $this->attributeContext(strtolower($this->attribute), $char));
-
-            return $i + 1;
-        }
-
-        if ($char === '>') {
-            $this->closeTag();
-
-            return $i + 1;
-        }
-
-        $this->state = 'unquoted';
-
-        return $i;
-    }
-
-    private function inValue(string $text, int $i): int
-    {
-        $end  = strpos($text, $this->quote, $i);
-        $stop = $end === false ? strlen($text) : $end;
-
-        $this->consumeValue(substr($text, $i, $stop - $i));
-
-        if ($end === false) {
-            return $stop;
-        }
-
-        $this->enter('tag', HtmlContext::Text);
-
-        return $end + 1;
-    }
-
-    private function inUnquoted(string $text, int $i): int
-    {
-        $length = strcspn($text, " \t\n\r\v\f>", $i);
-
-        if ($length > 0) {
-            $this->consumeValue(substr($text, $i, $length));
-
-            return $i + $length;
-        }
-
-        if ($text[$i] === '>') {
-            $this->closeTag();
-        } else {
-            $this->enter('tag', HtmlContext::Text);
-        }
-
-        return $i + 1;
-    }
-
-    private function inRawText(string $text, int $i): int
-    {
-        $found = preg_match('/<\/' . $this->state . '(?=[\s>\/])/i', $text, $m, PREG_OFFSET_CAPTURE, $i);
-        $end   = $found === 1 ? $m[0][1] : strlen($text);
-
-        if ($this->state === 'script') {
-            $this->javaScript->feed(substr($text, $i, $end - $i));
-        }
-
-        if ($found !== 1) {
-            return $end;
-        }
-
-        $this->enter('tag', HtmlContext::Text);
-
-        return $end + strlen($m[0][0]);
-    }
-
-    // ── Helpers ──────────────────────────────────────────────────────────
-
-    /** Enter "before attribute value": an output here is an unquoted value start. */
-    private function enterValue(): void
-    {
-        $this->valueStart = true;
-        $this->javaScript->reset();
-        $this->enter('beforeValue', $this->attributeContext(strtolower($this->attribute), ''));
+        $this->ways = self::distinct($this->ways);
     }
 
     /**
-     * Literal text of an attribute value. Only text the URL parser keeps ends the value start:
-     * it strips leading C0 controls and spaces, written plainly or as references.
+     * Where a value may be missing and nobody can tell, there are two ways: with it, and without. They differ when a
+     * space or a quote follows: a browser takes what comes after the one for the value, and the other begins it.
      */
-    private function consumeValue(string $value): void
+    private function followMissingValues(): void
     {
-        if (trim(self::decoded($value), "\x00..\x20") !== '') {
-            $this->valueStart = false;
+        foreach ($this->ways as $way) {
+            if ($way->markup->isValueOptional()) {
+                $without = clone $way;
+                $without->completeValue('');
+                $this->ways[] = $without;
+            }
         }
-
-        if ($this->context === HtmlContext::EventHandler || $this->context === HtmlContext::EventHandlerUnquoted) {
-            $this->javaScript->feed(self::decoded($value));
-        } elseif ($this->scriptType !== null && $this->readsScriptType()) {
-            $this->scriptType .= $value;
-        }
-    }
-
-    private function readsScriptType(): bool
-    {
-        return $this->rawTextTag === 'script' && strtolower($this->attribute) === 'type'
-            && in_array($this->state, ['beforeValue', 'value', 'unquoted'], true);
-    }
-
-    private function closeTag(): void
-    {
-        $this->attribute = '';
-
-        if ($this->rawTextTag === '') {
-            $this->enter('text', HtmlContext::Text);
-
-            return;
-        }
-
-        $this->scriptIsCode = $this->rawTextTag === 'script' && self::runsAsCode($this->scriptType);
-        $this->javaScript->reset();
-        $this->enter($this->rawTextTag, $this->rawTextTag === 'script' ? HtmlContext::Script : HtmlContext::Style);
-        $this->rawTextTag = '';
-    }
-
-    private function enter(string $state, HtmlContext $context): void
-    {
-        $this->state   = $state;
-        $this->context = $context;
-    }
-
-    private function attributeContext(string $name, string $quote): HtmlContext
-    {
-        $isUrl = in_array($name, self::URL_ATTRIBUTES, true);
-
-        return match (true) {
-            str_starts_with($name, 'on') => $quote === '' ? HtmlContext::EventHandlerUnquoted : HtmlContext::EventHandler,
-            $name === 'style'            => HtmlContext::Style,
-            $name === 'srcdoc'           => HtmlContext::SrcDoc,
-            $isUrl && $quote === ''      => HtmlContext::UrlUnquoted,
-            $isUrl                       => HtmlContext::Url,
-            $quote === ''                => HtmlContext::AttrUnquoted,
-            default                      => HtmlContext::Attribute,
-        };
     }
 
     /**
-     * Whether a `<script>` body runs as JavaScript or is read as JSON: any type but a data
-     * block's (WHATWG HTML §4.12.1); a type an output wrote counts as code.
+     * Where `>` stands after an output in a comment, there are two ways: the output wrote the dashes before it, which
+     * ends the comment, or it did not, and the comment goes on.
      */
-    private static function runsAsCode(?string $type): bool
+    private function followOpenComments(string $text): void
     {
-        if ($type === null) {
-            return true;
+        foreach ($this->ways as $way) {
+            if ($way->mayEndComment($text)) {
+                $open = clone $way;
+                $open->goOnInComment();
+                $this->ways[] = $open;
+            }
         }
-
-        $type = strtolower(trim($type));
-
-        return $type === '' || in_array($type, ['module', 'importmap', 'speculationrules'], true)
-            || preg_match('/javascript|ecmascript|jscript|livescript|json/', $type) === 1;
     }
 
     /**
-     * Attribute text as the parser hands it on: character references decoded, including numeric
-     * ones and `&quot` without the semicolon, which the HTML parser also decodes.
+     * Where an output after `<` wrote no name but a number, as in `a <{{ b }}`, no tag was opened. What an output gets in a
+     * tag is safe in text too, but the next `<` opens another one there: from it on there are two ways.
      */
-    private static function decoded(string $value): string
+    private function followMissingNames(): void
     {
-        $value = (string) preg_replace(
-            ['/&(#[0-9]++|#[xX][0-9a-fA-F]++)(?!;)/', '/&(quot|QUOT)(?![0-9a-zA-Z=;])/'],
-            '&$1;',
-            $value,
-        );
+        foreach ($this->ways as $way) {
+            if ($way->markup->isTagOfOutput()) {
+                $text = clone $way;
+                $text->goOnInText();
+                $this->ways[] = $text;
+            }
+        }
+    }
 
-        return html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    /**
+     * The contexts at the ends of the ways, each of them once. A comment does not count beside another place:
+     * nobody reads it, and every escaping is safe in it.
+     *
+     * @return non-empty-list<HtmlContext>
+     */
+    private function places(): array
+    {
+        if (count($this->ways) === 1) {
+            return [$this->ways[0]->markup->context()];
+        }
+
+        $shown  = array_filter($this->ways, static fn(HtmlReading $way): bool => $way->markup->context() !== HtmlContext::HtmlComment);
+        $isText = array_all($shown, static fn(HtmlReading $way): bool => $way->markup->context() === HtmlContext::Text);
+        $places = [];
+
+        foreach ($shown as $way) {
+            // An output that writes the names of a tag gets the escaping of text. Where it may be a value instead, it must stay one word.
+            $place                = !$isText && $way->markup->isInTag() ? HtmlContext::AttrUnquoted : $way->markup->context();
+            $places[$place->name] = $place;
+        }
+
+        return $places === [] ? [HtmlContext::HtmlComment] : array_values($places);
+    }
+
+    /** @return list<bool|null> for each way, whether an output here is at the start of the URL being written; null outside a URL */
+    private function urlStarts(): array
+    {
+        return array_map(static fn(HtmlReading $way): ?bool => $way->markup->urlStart(), $this->ways);
+    }
+
+    /**
+     * @param non-empty-list<HtmlReading> $ways
+     * @param bool                        $areAllTaken whether there is a render for each way; otherwise one may be there only because
+     *                                                 nobody can tell what an output wrote
+     *
+     * @return non-empty-list<HtmlReading> one for those that have come to the same place, with the conditions that
+     *                                     were the same for them
+     */
+    private static function distinct(array $ways, bool $areAllTaken = false): array
+    {
+        if (count($ways) === 1) {
+            return $ways;
+        }
+
+        $distinct = [];
+
+        foreach ($ways as $way) {
+            $same = $distinct[$way->place()] ??= $way;
+
+            if ($same !== $way) {
+                $same->join($way, $areAllTaken);
+            }
+        }
+
+        return array_values($distinct);
     }
 }

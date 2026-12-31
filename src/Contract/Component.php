@@ -16,23 +16,39 @@ use KaririCode\Template\Core\Context\TemplateContext;
  *
  * Preconditions: render() receives props already validated against $definition.
  *
+ * Thread-safety: an interface; an implementation should keep no state per
+ * render.
+ *
  * Side effects: none required; implementations document their own.
  *
  * Example:
  *
- *     final class Badge implements Component
- *     {
- *         public ComponentDefinition $definition { get => new ComponentDefinition('badge'); }
+ * ```php
+ * use KaririCode\Template\Contract\Component;
+ * use KaririCode\Template\Core\Component\ComponentDefinition;
+ * use KaririCode\Template\Core\Context\TemplateContext;
+ * use KaririCode\Template\Core\Loader\ArrayLoader;
+ * use KaririCode\Template\Core\TemplateEngine;
  *
- *         public function render(TemplateContext $context, array $props, array $slots): string
- *         {
- *             return '<span>' . ($slots['default'] ?? '') . '</span>';
- *         }
+ * $badge = new class implements Component {
+ *     public ComponentDefinition $definition { get => new ComponentDefinition('badge'); }
+ *
+ *     public function render(TemplateContext $context, array $props, array $slots): string
+ *     {
+ *         return '<span class="badge">' . ($slots['default'] ?? '') . '</span>';
  *     }
+ * };
+ * $engine = new TemplateEngine(new ArrayLoader(['order' => '<x-badge>Paid</x-badge>']));
+ * $engine->addComponent($badge);
+ *
+ * assert($engine->render('order')->output === '<span class="badge">Paid</span>');
+ * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — class and template components share one port.
  *
  * Spec V4.3.3 §18 (Prohibited Antipatterns): contract named by role, without an `Interface` suffix.
+ *
+ * References: SPEC-001 §4.
  *
  * @see \KaririCode\Template\Core\Component\TemplateBackedComponent
  *

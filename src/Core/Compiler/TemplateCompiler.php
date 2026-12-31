@@ -9,6 +9,9 @@ use KaririCode\Template\Contract\Compiler;
 use KaririCode\Template\Contract\Loader;
 use KaririCode\Template\Core\AST\Node;
 use KaririCode\Template\Core\AST\Node\BlockNode;
+use KaririCode\Template\Core\AST\Node\DirectiveNode;
+use KaririCode\Template\Core\AST\Node\ForNode;
+use KaririCode\Template\Core\AST\Node\IfNode;
 use KaririCode\Template\Core\AST\Node\ImportNode;
 use KaririCode\Template\Core\AST\Node\MacroNode;
 use KaririCode\Template\Core\AST\Node\SetNode;
@@ -29,6 +32,7 @@ use KaririCode\Template\Core\Parser\TemplateParser;
 use KaririCode\Template\Enum\FormatType;
 use KaririCode\Template\Exception\CompilationException;
 use KaririCode\Template\Exception\ExtensionException;
+use KaririCode\Template\Exception\SyntaxException;
 use KaririCode\Template\ValueObject\CompilationResult;
 use KaririCode\Template\ValueObject\TemplateName;
 use KaririCode\Template\ValueObject\TemplateSource;
@@ -49,24 +53,41 @@ use KaririCode\Template\ValueObject\TemplateSource;
  *     → CompilationResult          (code + metadata + dependency hashes)
  *
  * Every template merged at compile time (parents, macro libraries, inlined
- * partials) is recorded with its content hash, so CacheStrategy::Smart can
+ * partials) is recorded with its cache key, so CacheStrategy::Smart can
  * invalidate a child when its layout changes (ADR-003).
  *
  * Preconditions: templates that extend, import or include literal partials need a
  * Loader; an AST processor, when configured, must return a TemplateNode (TM_7043).
+ *
+ * Thread-safety: reuses one parser; do not enter an instance twice at once.
  *
  * Side effects: reads parents, macro libraries and partials through the Loader and calls
  * the optional AST processor.
  *
  * Example:
  *
- *     $compiler = new TemplateCompiler(loader: $loader);
- *     $compiled = $compiler->compile(TemplateSource::fromString('page', 'Hi {{ name|upper }}'));
- *     $compiled->usedFilters; // ['upper']
+ * ```php
+ * use KaririCode\Template\Core\Compiler\TemplateCompiler;
+ * use KaririCode\Template\Core\Loader\ArrayLoader;
+ * use KaririCode\Template\ValueObject\TemplateSource;
+ *
+ * $loader = new ArrayLoader(['layout' => '<main>{% block body %}{% endblock %}</main>']);
+ * $compiler = new TemplateCompiler(loader: $loader);
+ *
+ * $compiled = $compiler->compile(TemplateSource::fromString(
+ *     'order',
+ *     '{% extends "layout" %}{% block body %}Hi {{ name|upper }}{% endblock %}',
+ * ));
+ *
+ * assert($compiled->usedFilters === ['upper']);
+ * assert($compiled->dependencies === ['layout']);
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — every pass returns a new tree (synchronous composition, Level 1).
  *
  * Spec V4.3.3 §28 #13 (Fail Fast): failures carry the template name and line.
+ *
+ * References: ADR-003; ADR-007; SPEC-001 §3.
  *
  * @see https://twig.symfony.com/doc/3.x/tags/extends.html
  *
@@ -95,11 +116,11 @@ final class TemplateCompiler implements Compiler
         $dependencies = [];
 
         try {
-            $ast        = $this->parser->parse($source->content);
-            $extends    = $ast->parent !== null;
-            $ast        = $this->resolveInheritance(ast: $ast, dependencies: $dependencies, chain: [$name]);
-            $hasImports = self::containsImports($ast->body);
-            $ast        = $this->resolveImports(ast: $ast, dependencies: $dependencies, chain: [$name]);
+            $ast             = $this->parser->parse($source->content, $name);
+            $extends         = $ast->parent !== null;
+            $ast             = $this->resolveInheritance(ast: $ast, dependencies: $dependencies, chain: [$name]);
+            [$ast, $imports] = self::detachImports($ast);
+            $ast             = $this->resolveImports(ast: $ast, imports: $imports, dependencies: $dependencies, chain: [$name]);
 
             if ($this->optimize) {
                 $ast = $this->optimizeAst(ast: $ast, format: $source->format, dependencies: $dependencies);
@@ -118,7 +139,7 @@ final class TemplateCompiler implements Compiler
             $tags[] = 'extends';
         }
 
-        if ($hasImports) {
+        if ($imports !== []) {
             $tags[] = 'import';
         }
 
@@ -126,7 +147,7 @@ final class TemplateCompiler implements Compiler
             compiledCode: $code,
             sourceHash: $source->cacheKey,
             format: $source->format,
-            dependencies: array_values(array_unique([...array_keys($dependencies), ...$generator->dependencies])),
+            dependencies: array_values(array_unique([...array_map('strval', array_keys($dependencies)), ...$generator->dependencies])),
             usedTags: $tags,
             usedFunctions: $generator->usedFunctions,
             compiledAt: microtime(true),
@@ -173,19 +194,48 @@ final class TemplateCompiler implements Compiler
             static fn(Node $node): bool => $node instanceof MacroNode || $node instanceof ImportNode || $node instanceof SetNode,
         );
 
-        return new TemplateNode(body: [...$preamble, ...$merged->body], parent: null, line: $ast->line);
+        return new TemplateNode(body: [...$preamble, ...$merged->body], parent: null, line: $ast->line, origin: $merged->origin);
     }
 
     /**
-     * @param list<Node> $nodes
+     * @param list<Node> $nodes the content of a template that extends another one
      *
      * @return array<string, BlockNode>
+     *
+     * @throws SyntaxException when a condition or a loop stands around a block: the block applies at its place in the parent, whatever they say
      */
     private static function collectBlocks(array $nodes): array
     {
         $collector = new class extends AbstractAstTransformer {
             /** @var array<string, BlockNode> */
             public array $blocks = [];
+
+            /** Whether a condition or a loop stands around the current node; null inside a block, where it does not matter. */
+            private ?bool $isConditional = false;
+
+            #[\Override]
+            public function visit(Node $node): ?Node
+            {
+                $around = $this->isConditional;
+
+                if ($around === true && $node instanceof BlockNode) {
+                    $refused = SyntaxException::blockConditional($node->name, $node->line);
+
+                    throw $node->origin === null ? $refused : $refused->withTemplate($node->origin);
+                }
+
+                $this->isConditional = match (true) {
+                    $around === null, $node instanceof BlockNode      => null,
+                    $node instanceof IfNode, $node instanceof ForNode => true,
+                    $node instanceof DirectiveNode                    => $around || isset($node->directives['if']) || isset($node->directives['foreach']),
+                    default                                           => $around,
+                };
+
+                $visited             = parent::visit($node);
+                $this->isConditional = $around;
+
+                return $visited;
+            }
 
             #[\Override]
             public function visitBlock(BlockNode $node): Node
@@ -217,10 +267,8 @@ final class TemplateCompiler implements Compiler
                     return $node;
                 }
 
-                $parentBody = $node->body;
-                $replacer   = new class ($parentBody) extends AbstractAstTransformer {
-                    /** @param list<Node> $parentBody */
-                    public function __construct(private readonly array $parentBody) {}
+                $replacer = new class (new TemplateNode(body: $node->body, origin: $node->origin)) extends AbstractAstTransformer {
+                    public function __construct(private readonly TemplateNode $parentBody) {}
 
                     #[\Override]
                     public function visitVariable(VariableNode $node): Node
@@ -228,13 +276,19 @@ final class TemplateCompiler implements Compiler
                         $isParentCall = $node->filters === []
                             && preg_match('/^parent\(\s*\)$/', $node->expression) === 1;
 
-                        return $isParentCall ? new TemplateNode($this->parentBody) : $node;
+                        return $isParentCall ? $this->parentBody : $node;
                     }
                 };
 
-                $body = $replacer->visit(new TemplateNode($this->overrides[$node->name]->body));
+                $override = $this->overrides[$node->name];
+                $body     = $replacer->visit(new TemplateNode($override->body));
 
-                return new BlockNode(name: $node->name, body: $body instanceof TemplateNode ? $body->body : [], line: $node->line);
+                return new BlockNode(
+                    name: $node->name,
+                    body: $body instanceof TemplateNode ? $body->body : [],
+                    line: $node->line,
+                    origin: $override->origin,
+                );
             }
         };
 
@@ -246,10 +300,12 @@ final class TemplateCompiler implements Compiler
     // ── Imports ──────────────────────────────────────────────────────────
 
     /**
-     * @param array<string, string> $dependencies
-     * @param list<string>          $chain
+     * Takes the imports out of the tree, at any depth: all of them are resolved, so all of
+     * them must reach the `import` tag that a SecurityPolicy checks.
+     *
+     * @return array{0: TemplateNode, 1: list<ImportNode>} the tree without imports, the imports
      */
-    private function resolveImports(TemplateNode $ast, array &$dependencies, array $chain): TemplateNode
+    private static function detachImports(TemplateNode $ast): array
     {
         $remover = new class extends AbstractAstTransformer {
             /** @var list<ImportNode> */
@@ -266,43 +322,62 @@ final class TemplateCompiler implements Compiler
 
         $stripped = $remover->visit($ast);
 
-        if ($remover->imports === [] || !$stripped instanceof TemplateNode) {
+        return [$stripped instanceof TemplateNode ? $stripped : new TemplateNode([]), $remover->imports];
+    }
+
+    /**
+     * @param list<ImportNode>      $imports      detached from $ast
+     * @param array<string, string> $dependencies
+     * @param list<string>          $chain
+     */
+    private function resolveImports(TemplateNode $ast, array $imports, array &$dependencies, array $chain): TemplateNode
+    {
+        if ($imports === []) {
             return $ast;
         }
 
-        $local    = self::topLevelMacros($stripped->body);
+        $local    = self::topLevelMacros($ast->body);
         $imported = [];
         $hidden   = 0;
 
-        foreach ($remover->imports as $import) {
+        foreach ($imports as $import) {
             $library = $import->template === '_self'
                 ? $local
                 : $this->importLibrary(template: $import->template, dependencies: $dependencies, chain: $chain);
 
             if ($import->alias !== '') {
-                foreach ($library as $name => $macro) {
-                    $imported[] = self::renameMacro(macro: $macro, name: $import->alias . '.' . $name, namespace: $import->alias);
-                }
+                self::appendNamespacedMacros(library: $library, namespace: $import->alias, imported: $imported);
 
                 continue;
             }
 
             $namespace = '__from' . (++$hidden) . '_' . count($chain);
 
-            foreach ($library as $name => $macro) {
-                $imported[] = self::renameMacro(macro: $macro, name: $namespace . '.' . $name, namespace: $namespace);
-            }
+            self::appendNamespacedMacros(library: $library, namespace: $namespace, imported: $imported);
 
             foreach ($import->names as $source => $alias) {
                 if (!isset($library[$source])) {
-                    throw CompilationException::importedMacroMissing($import->template);
+                    $missing = CompilationException::importedMacroMissing($import->template);
+
+                    throw $import->origin === null ? $missing : $missing->withTemplate($import->origin);
                 }
 
                 $imported[] = self::renameMacro(macro: $library[$source], name: $alias, namespace: $namespace);
             }
         }
 
-        return new TemplateNode(body: [...$imported, ...$stripped->body], parent: $stripped->parent, line: $stripped->line);
+        return new TemplateNode(body: [...$imported, ...$ast->body], parent: $ast->parent, line: $ast->line, origin: $ast->origin);
+    }
+
+    /**
+     * @param array<string, MacroNode> $library
+     * @param list<MacroNode>           $imported
+     */
+    private static function appendNamespacedMacros(array $library, string $namespace, array &$imported): void
+    {
+        foreach ($library as $name => $macro) {
+            $imported[] = self::renameMacro(macro: $macro, name: $namespace . '.' . $name, namespace: $namespace);
+        }
     }
 
     /**
@@ -321,7 +396,8 @@ final class TemplateCompiler implements Compiler
             throw CompilationException::circularInheritance(implode(' → ', [...$chain, $template]));
         }
 
-        $ast = $this->resolveImports(ast: $this->loadAst($template, $dependencies), dependencies: $dependencies, chain: [...$chain, $template]);
+        [$ast, $imports] = self::detachImports($this->loadAst($template, $dependencies));
+        $ast             = $this->resolveImports(ast: $ast, imports: $imports, dependencies: $dependencies, chain: [...$chain, $template]);
 
         return self::topLevelMacros($ast->body);
     }
@@ -348,19 +424,14 @@ final class TemplateCompiler implements Compiler
     {
         $inner = $macro->namespace === '' ? $namespace : $namespace . '.' . $macro->namespace;
 
-        return new MacroNode(name: $name, parameters: $macro->parameters, body: $macro->body, line: $macro->line, namespace: $inner);
-    }
-
-    /** @param list<Node> $nodes */
-    private static function containsImports(array $nodes): bool
-    {
-        foreach ($nodes as $node) {
-            if ($node instanceof ImportNode) {
-                return true;
-            }
-        }
-
-        return false;
+        return new MacroNode(
+            name: $name,
+            parameters: $macro->parameters,
+            body: $macro->body,
+            line: $macro->line,
+            namespace: $inner,
+            origin: $macro->origin,
+        );
     }
 
     // ── Optimisation ─────────────────────────────────────────────────────
@@ -410,18 +481,16 @@ final class TemplateCompiler implements Compiler
         }
 
         try {
-            $ast = $this->parser->parse($source->content);
+            $ast = $this->parser->parse($source->content, $name);
         } catch (CompilationException $exception) {
             throw $exception->withTemplate($name);
         }
 
-        foreach ($ast->body as $node) {
-            if ($node instanceof MacroNode || $node instanceof ImportNode) {
-                return null;
-            }
-        }
+        $isCompiledAlone = $ast->parent !== null
+            || self::detachImports($ast)[1] !== []
+            || array_any($ast->body, static fn(Node $node): bool => $node instanceof MacroNode);
 
-        if ($ast->parent !== null) {
+        if ($isCompiledAlone) {
             return null;
         }
 
@@ -452,7 +521,7 @@ final class TemplateCompiler implements Compiler
         $dependencies[$name] = $source->cacheKey;
 
         try {
-            return $this->parser->parse($source->content);
+            return $this->parser->parse($source->content, $name);
         } catch (CompilationException $exception) {
             throw $exception->withTemplate($name);
         }

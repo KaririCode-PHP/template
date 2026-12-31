@@ -6,14 +6,21 @@ namespace KaririCode\Template\Tests\Unit\Core\Lexer;
 
 use KaririCode\Template\Exception\SyntaxException;
 use KaririCode\Template\Exception\TokenizationException;
+use KaririCode\Template\Core\Lexer\Delimiter;
+use KaririCode\Template\Core\Lexer\DirectiveReader;
+use KaririCode\Template\Core\Lexer\TagReader;
 use KaririCode\Template\Core\Lexer\TemplateLexer;
 use KaririCode\Template\Core\Lexer\Token;
 use KaririCode\Template\Core\Lexer\TokenType;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(TemplateLexer::class)]
+#[CoversClass(Delimiter::class)]
+#[CoversClass(DirectiveReader::class)]
+#[CoversClass(TagReader::class)]
 final class TemplateLexerTest extends TestCase
 {
     /** @return list<array{0: string, 1: string}> [type name, value] */
@@ -109,6 +116,69 @@ final class TemplateLexerTest extends TestCase
         $this->expectExceptionCode(7010);
 
         (new TemplateLexer())->tokenize('a {{ b');
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function directivesAreFoundInAndAfterATagWithThousandsOfAttributes(): void
+    {
+        $attributes = str_repeat('b=1 ', 20_000);
+        $tokens     = (new TemplateLexer())->tokenize(
+            "<a {$attributes}>q</a><p {$attributes} t:if=\"a\"><p {$attributes}>x</p>y</p><x-card {$attributes}/>z",
+        );
+
+        self::assertSame(
+            ['Text', 'DirectiveOpen', 'Text', 'DirectiveClose', 'ComponentOpen', 'Text', 'Eof'],
+            array_map(static fn(Token $t): string => $t->type->name, $tokens),
+        );
+        self::assertSame(['if' => 'a'], $tokens[1]->meta['directives'] ?? null);
+        self::assertStringEndsWith('</p>y', $tokens[2]->value);
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function noTagIsTooLongToSearchForDirectives(): void
+    {
+        $tokens = (new TemplateLexer())->tokenize('<p ' . str_repeat('b ', 100_000) . 't:if="a">x</p>');
+
+        self::assertSame(
+            ['DirectiveOpen', 'Text', 'DirectiveClose', 'Eof'],
+            array_map(static fn(Token $t): string => $t->type->name, $tokens),
+        );
+        self::assertSame(['if' => 'a'], $tokens[0]->meta['directives'] ?? null);
+    }
+
+    /** Each of these tags holds the text of a directive in a value, and only a search behind it can tell. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function aLongPageOfSuchTagsTakesAboutAsLongAsTheSameTagsOnShortPages(): void
+    {
+        $shortest = [1 => INF, 64 => INF];
+
+        // The two sides take turns and do the same work, so a busy machine slows both down.
+        foreach ([1, 64, 1, 64, 1, 64] as $pages) {
+            $source = str_repeat("<p a=\"t:if x\">b - c</p>\n", intdiv(16_000, $pages));
+            $types  = [];
+            $start  = hrtime(true);
+
+            for ($page = 0; $page < $pages; ++$page) {
+                $types[] = array_map(static fn(Token $token): TokenType => $token->type, (new TemplateLexer())->tokenize($source));
+            }
+
+            $shortest[$pages] = min($shortest[$pages], hrtime(true) - $start);
+            self::assertSame(array_fill(0, $pages, [TokenType::Text, TokenType::Eof]), $types);
+        }
+
+        // The long page would take about 20 times as long if each tag were followed by a search to the end of the source.
+        self::assertLessThan(5.0, $shortest[1] / $shortest[64]);
+    }
+
+    #[Test]
+    public function aTagOfAnyLengthIsTextWhenTheTemplateHasNoDirective(): void
+    {
+        $source = '<a ' . str_repeat('b=1 ', 500_000) . '>q</a>';
+
+        self::assertSame([['Text', $source], ['Eof', '']], $this->lex($source));
     }
 
     #[Test]

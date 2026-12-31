@@ -14,15 +14,36 @@ namespace KaririCode\Template\Enum;
  *
  * Preconditions: none.
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     new TemplateEngine($loader, new EngineOptions(mode: RenderMode::Sandbox));
+ * ```php
+ * use KaririCode\Template\Core\EngineOptions;
+ * use KaririCode\Template\Core\Loader\ArrayLoader;
+ * use KaririCode\Template\Core\TemplateEngine;
+ * use KaririCode\Template\Enum\RenderMode;
+ * use KaririCode\Template\Exception\SecurityException;
+ *
+ * $loader = new ArrayLoader(['bio' => '{{ bio|raw }}']);
+ * $sandbox = new TemplateEngine($loader, new EngineOptions(mode: RenderMode::Sandbox));
+ *
+ * try {
+ *     $sandbox->render('bio', ['bio' => '<script>']);
+ * } catch (SecurityException $e) {
+ *     $refused = $e->subject;
+ * }
+ *
+ * assert(isset($refused) && $refused === 'raw');
+ * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — selects the renderer adapter per engine.
  *
  * Spec V4.3.3 §10 (Enums, E-003): pure enum for an internal choice.
+ *
+ * References: SPEC-001 §2.
  *
  * @see \KaririCode\Template\Core\Renderer\SandboxRenderer
  *

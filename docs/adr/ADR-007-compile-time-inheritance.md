@@ -3,6 +3,7 @@
 **Status:** Accepted  
 **Date:** 2026-05-29  
 **Revised:** 2026-09-29 (Deep Review R2 — imports, macro namespaces, precise visitor types)  
+**Amended:** 2026-12-28 (nodes keep the template they come from; the macros of a partial stay in it); 2026-12-30 (a block of a child inside a condition is refused, ADR-014)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
 **Component:** KaririCode\Template V4.0
 
@@ -26,6 +27,11 @@ that *rewrite* the tree (optimizers, inheritance merge) and passes that only *re
      replaced by the parent's block body.
    - The child's top-level macros, imports and `{% set %}` are kept; any other content
      outside blocks is ignored, as in Twig.
+   - A block of the child inside a condition or a loop is refused (`TM_7012`), unless another
+     block stands around them. The merge would ignore the condition with the other content outside
+     blocks, and show what the author meant to hide.
+   - A block inside another block of the child is printed where it stands, and it also replaces the
+     block of its name elsewhere in the parent, whatever a condition around it says.
 2. **Imports are resolved at compile time.** Library macros are copied into the importing
    template with a *namespace*:
    - `{% import "forms" as f %}` → macros `f.input`, `f.label`;
@@ -39,6 +45,14 @@ that *rewrite* the tree (optimizers, inheritance merge) and passes that only *re
    depth-first before applying the node-level transform. Code generators extend the
    visitor; optimizers and compiler passes extend the transformer (depth ≤ 2).
 4. Every merged template's content hash is recorded for cache invalidation (ADR-003).
+5. **A merged node keeps the template it was read from** (`$origin` of the root, blocks, macros,
+   assignments and imports; an inlined partial has the name in its include). The nodes inside
+   have only a line, so the code generator names an error at the innermost of these borders.
+   Without the origin an error named the rendered template with a line of another one.
+6. **A macro in a block of an inlined partial stays in the partial.** An inlined partial also sees the
+   macros of the page, and its own come first. They get keys that begin with the include, which no
+   template can write, so they replace none of the page. A partial with an import, or with macros at
+   its top, is compiled by itself and sees only its own.
 
 ## Alternatives Considered
 

@@ -18,18 +18,33 @@ use KaririCode\Template\Core\Context\TemplateContext;
  * Preconditions: the renderer closure returns finished markup; slots arrive already
  * rendered.
  *
+ * Thread-safety: immutable; the renderer closure decides the rest.
+ *
  * Side effects: whatever the renderer closure does, normally one template render.
  *
  * Example:
  *
- *     $card = new TemplateBackedComponent(
- *         ComponentDefinition::named('card'),
- *         static fn(TemplateContext $context, array $props, array $slots): string => '<div>' . ($slots['default'] ?? '') . '</div>',
- *     );
+ * ```php
+ * use KaririCode\Template\Core\Component\ComponentDefinition;
+ * use KaririCode\Template\Core\Component\TemplateBackedComponent;
+ * use KaririCode\Template\Core\Context\TemplateContext;
+ *
+ * $card = new TemplateBackedComponent(
+ *     ComponentDefinition::named('card'),
+ *     static fn(TemplateContext $context, array $props, array $slots): string
+ *         => '<div class="card">' . ($slots['default'] ?? '') . '</div>',
+ * );
+ *
+ * $html = $card->render(TemplateContext::empty(), [], ['default' => 'Order #1042']);
+ *
+ * assert($html === '<div class="card">Order #1042</div>');
+ * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — template and class components share one port.
  *
  * Spec V4.3.3 §28 #12 (Composition over Inheritance, max 2 levels): the renderer closure is injected.
+ *
+ * References: SPEC-001 §4.
  *
  * @see https://laravel.com/docs/blade#anonymous-components
  *

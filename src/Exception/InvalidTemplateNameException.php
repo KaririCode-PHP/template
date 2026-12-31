@@ -13,15 +13,30 @@ use KaririCode\Exception\ValidationException;
  * Preconditions: thrown only through the named factories; the rejected identifier stays
  * in $subject for programmatic handling and never enters the message (E-047).
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     TemplateName::of('../etc/passwd');   // throws; $e->subject === '../etc/passwd'
+ * ```php
+ * use KaririCode\Template\Exception\InvalidTemplateNameException;
+ * use KaririCode\Template\ValueObject\TemplateName;
+ *
+ * try {
+ *     TemplateName::of('../etc/passwd');
+ * } catch (InvalidTemplateNameException $e) {
+ *     $refused = $e->subject;
+ * }
+ *
+ * assert(isset($refused) && $refused === '../etc/passwd');
+ * ```
  *
  * ARFA 1.3 P5: Continuous Observability — coded rejection of unsafe names.
  *
  * Spec V4.3.3 §8.4 (Exception Families): Validation family.
+ *
+ * References: ADR-011; SPEC-001 §6.
  *
  * @see https://owasp.org/www-community/attacks/Path_Traversal
  *

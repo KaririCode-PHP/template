@@ -27,19 +27,35 @@ use KaririCode\Contract\Exception\ExceptionInterface;
  * Preconditions: thrown only through the named factories; the rejected identifier stays
  * in $subject for programmatic handling and never enters the message (E-047).
  *
+ * Thread-safety: an interface; the exceptions that implement it are immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     try {
- *         $engine->render('pages/' . $slug);
- *     } catch (\KaririCode\Contract\Exception\NotFound $e) {
- *         // 404 — $e->subject holds the name that was not found
- *     }
+ * ```php
+ * use KaririCode\Contract\Exception\NotFound;
+ * use KaririCode\Template\Core\Loader\ArrayLoader;
+ * use KaririCode\Template\Core\TemplateEngine;
+ * use KaririCode\Template\Exception\TemplateException;
+ *
+ * $engine = new TemplateEngine(new ArrayLoader(['pages/about' => 'About us']));
+ *
+ * try {
+ *     $engine->render('pages/pricing');
+ * } catch (TemplateException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused) && $refused instanceof NotFound);   // the family: answer 404
+ * assert($refused->subject === 'pages/pricing');
+ * ```
  *
  * ARFA 1.3 P5: Continuous Observability — stable, machine-readable codes.
  *
  * Spec V4.3.3 §8.4 (Exception Families): one family per exception; messages without rejected values (E-047).
+ *
+ * References: ADR-011; SPEC-001 §6.
  *
  * @see https://www.rfc-editor.org/rfc/rfc9110#name-status-codes
  *

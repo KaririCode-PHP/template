@@ -17,16 +17,42 @@ use KaririCode\Template\ValueObject\CompilationResult;
  *
  * Preconditions: enforce() runs before any compiled code executes.
  *
+ * Thread-safety: an interface; a policy should be immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     $policy = new DefaultSecurityPolicy(allowedFilters: array_values(array_diff(DefaultSecurityPolicy::FILTERS, ['markdown'])));
- *     new TemplateEngine($loader, new EngineOptions(mode: RenderMode::Sandbox, securityPolicy: $policy));
+ * ```php
+ * use KaririCode\Template\Core\EngineOptions;
+ * use KaririCode\Template\Core\Loader\ArrayLoader;
+ * use KaririCode\Template\Core\Security\DefaultSecurityPolicy;
+ * use KaririCode\Template\Core\TemplateEngine;
+ * use KaririCode\Template\Enum\RenderMode;
+ * use KaririCode\Template\Exception\SecurityException;
+ *
+ * $loader = new ArrayLoader(['review' => '{{ body|markdown }}']);   // written by a user
+ * $policy = new DefaultSecurityPolicy(allowedFilters: ['upper', 'truncate']);
+ * $engine = new TemplateEngine($loader, new EngineOptions(
+ *     mode: RenderMode::Sandbox,
+ *     securityPolicy: $policy,
+ * ));
+ *
+ * try {
+ *     $engine->render('review', ['body' => '**great**']);
+ * } catch (SecurityException $exception) {
+ *     $refused = $exception->subject;
+ * }
+ *
+ * assert(isset($refused));
+ * assert($refused === 'markdown');
+ * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — policies are pluggable adapters evaluated before execution.
  *
  * Spec V4.3.3 §18 (Prohibited Antipatterns): contract named by role, without an `Interface` suffix.
+ *
+ * References: SPEC-001 §8.
  *
  * @see https://twig.symfony.com/doc/3.x/sandbox.html
  *

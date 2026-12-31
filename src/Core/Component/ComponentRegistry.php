@@ -18,16 +18,35 @@ use KaririCode\Template\Exception\ComponentException;
  * Preconditions: component names are unique (TM_7052); register components at boot,
  * before the first render.
  *
+ * Thread-safety: mutable; register at boot, one registry per thread.
+ *
  * Side effects: register() mutates the registry; render() runs the component's own code.
  *
  * Example:
  *
- *     $registry->register($badge);
- *     $html = $registry->render('badge', TemplateContext::empty(), ['label' => 'new'], []);
+ * ```php
+ * use KaririCode\Template\Core\Component\ComponentDefinition;
+ * use KaririCode\Template\Core\Component\ComponentRegistry;
+ * use KaririCode\Template\Core\Component\TemplateBackedComponent;
+ * use KaririCode\Template\Core\Context\TemplateContext;
+ *
+ * $registry = new ComponentRegistry();
+ * $registry->register(new TemplateBackedComponent(
+ *     ComponentDefinition::named('badge'),
+ *     static fn(TemplateContext $context, array $props, array $slots): string
+ *         => '<span>' . $props['label'] . '</span>',
+ * ));
+ *
+ * $html = $registry->render('badge', TemplateContext::empty(), ['label' => 'new'], []);
+ *
+ * assert($registry->count === 1 && $html === '<span>new</span>');
+ * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — components resolve by name; the engine never depends on their implementation.
  *
  * Spec V4.3.3 §28 #13 (Fail Fast): props validated before delegation; codes 7050–7059.
+ *
+ * References: SPEC-001 §4.
  *
  * @see https://laravel.com/docs/blade#components
  *

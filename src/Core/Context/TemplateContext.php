@@ -16,6 +16,10 @@ use KaririCode\Template\Exception\RenderException;
  * DPO integration: DPO/readonly objects are flattened into the context
  * automatically via DpoContextAdapter before validation.
  *
+ * Thread-safety: immutable.
+ *
+ * References: SPEC-001 §5.
+ *
  * @see DpoContextAdapter — bridges readonly/DPO objects into context
  * @see ContextSchema     — typed schema contract
  *
@@ -26,8 +30,16 @@ use KaririCode\Template\Exception\RenderException;
  *
  * Example:
  *
- *     $context = TemplateContext::of(['name' => 'Ana'])->with('page', 2);
- *     $context->get('page'); // 2
+ * ```php
+ * use KaririCode\Template\Core\Context\TemplateContext;
+ *
+ * $first = TemplateContext::of(['customer' => 'Ana']);
+ * $second = $first->with('page', 2);
+ *
+ * assert($second->get('page') === 2);
+ * assert($first->has('page') === false);
+ * assert($second->without('customer')->get('customer', 'guest') === 'guest');
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — derivations return new, re-validated instances.
  *
@@ -52,7 +64,7 @@ final readonly class TemplateContext
             return new self($variables);
         }
 
-        $context = new self([...$schema->defaults(), ...$variables], $schema);
+        $context = new self(array_replace($schema->defaults(), $variables), $schema);
         $context->validateAgainstSchema($schema);
 
         return $context;
@@ -80,13 +92,13 @@ final readonly class TemplateContext
 
     public function with(string $name, mixed $value): self
     {
-        return $this->derive([...$this->variables, $name => $value]);
+        return $this->derive(array_replace($this->variables, [$name => $value]));
     }
 
     /** @param array<string, mixed> $variables */
     public function merge(array $variables): self
     {
-        return $this->derive([...$this->variables, ...$variables]);
+        return $this->derive(array_replace($this->variables, $variables));
     }
 
     public function without(string ...$names): self
@@ -127,7 +139,11 @@ final readonly class TemplateContext
             }
         }
 
-        foreach ($schema->types() as $key => $type) {
+        $types = $schema->types();
+
+        foreach (array_map('strval', array_keys($types)) as $key) {
+            $type = $types[$key];
+
             if ($this->has($key) && !ContextSchema::matches($this->get($key), $type)) {
                 throw RenderException::variableOfAnotherType(template: 'context', variable: $key, expectedType: $type, givenType: get_debug_type($this->get($key)));
             }

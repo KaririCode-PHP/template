@@ -61,7 +61,7 @@ final class LifecycleEvents
 
     public function renderStarted(TemplateName $name, TemplateContext $context): void
     {
-        $this->dispatcher?->dispatch(new TemplateRenderStarted(array_keys($context->variables), $name->value));
+        $this->dispatcher?->dispatch(new TemplateRenderStarted(array_map('strval', array_keys($context->variables)), $name->value));
     }
 
     public function rendered(TemplateName $name, RenderResult $result): void

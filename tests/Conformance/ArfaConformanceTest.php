@@ -6,13 +6,16 @@ namespace KaririCode\Template\Tests\Conformance;
 
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Large;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Runs every KaririCode Specification V4.3.3 rule in Rules as one test case.
+ * Runs every KaririCode Specification V4.3.3 rule in Rules as one test case. Rule F05 starts a PHP process for each
+ * example, so on a slow machine it needs more than the ten seconds that other tests have.
  */
 #[CoversNothing]
+#[Large]
 final class ArfaConformanceTest extends TestCase
 {
     /** @return iterable<string, array{0: string}> */

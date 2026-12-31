@@ -12,23 +12,39 @@ use KaririCode\Template\Core\AST\Visitor\AbstractAstTransformer;
 /**
  * Pass 1 — folds pure numeric arithmetic into text: `{{ 2 * 3 + 1 }}` → "7".
  *
- * Only digits, whitespace, `+ - * / % ( ) .` qualify; `//` (floor division
- * in the template language, a comment in PHP) and `..` (range) are
- * excluded so folding can never diverge from runtime semantics. Nodes with
- * filters are left alone — folding would silently drop the filter chain.
+ * NumericExpression decides what qualifies and calculates it as PHP does.
+ * Everything else stays for the runtime, `//` (floor division in the
+ * template language) and `..` (range) included, and so does arithmetic
+ * without a result, such as a division by zero. Nodes with filters are left
+ * alone — folding would silently drop the filter chain.
  *
- * Preconditions: only filterless expressions made of digits and arithmetic operators are
- * folded.
+ * Preconditions: none: a node that does not qualify is returned as it is.
  *
- * Side effects: none: eval() runs only on that whitelisted numeric grammar.
+ * Thread-safety: keeps the depth of its walk; one instance per thread.
+ *
+ * Side effects: none.
  *
  * Example:
  *
- *     $ast = (new ConstantFoldingOptimizer())->visit($ast); // {{ 2 * 3 }} becomes the text 6
+ * ```php
+ * use KaririCode\Template\Core\AST\Node\TemplateNode;
+ * use KaririCode\Template\Core\AST\Node\TextNode;
+ * use KaririCode\Template\Core\Compiler\Optimizer\ConstantFoldingOptimizer;
+ * use KaririCode\Template\Core\Parser\TemplateParser;
+ *
+ * $ast = (new TemplateParser())->parse('Boxes: {{ 2 * 3 + 1 }}');
+ *
+ * $folded = (new ConstantFoldingOptimizer())->visit($ast);
+ *
+ * assert($folded instanceof TemplateNode);
+ * assert($folded->body[1] instanceof TextNode && $folded->body[1]->content === '7');
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — returns a new tree; never mutates its input.
  *
- * Spec V4.3.3 §28 #7 (Keep It Simple): eval() confined to a whitelisted numeric grammar.
+ * Spec V4.3.3 §23 (Injection): the expression is calculated, never run as code.
+ *
+ * References: SPEC-001 §3.
  *
  * @see https://en.wikipedia.org/wiki/Constant_folding
  *
@@ -39,26 +55,13 @@ final class ConstantFoldingOptimizer extends AbstractAstTransformer
     #[\Override]
     public function visitVariable(VariableNode $node): Node
     {
-        if ($node->filters !== [] || !self::isFoldable($node->expression)) {
+        if ($node->filters !== []) {
             return $node;
         }
 
-        try {
-            /** @var mixed $value whitelisted numeric grammar (isFoldable); Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
-            $value = eval('return ' . $node->expression . ';');
-        } catch (\Throwable) {
-            return $node;
-        }
+        $value = NumericExpression::evaluate($node->expression);
 
-        return is_int($value) || is_float($value) ? new TextNode((string) $value, $node->line) : $node;
-    }
-
-    private static function isFoldable(string $expression): bool
-    {
-        return preg_match('/^[\d\s+\-*\/%().]+$/', $expression) === 1
-            && preg_match('/\d/', $expression) === 1
-            && !str_contains($expression, '//')
-            && !str_contains($expression, '..')
-            && !str_contains($expression, '/*');
+        // Where the value stands decides what an infinite one becomes: null in JSON and in a script.
+        return $value === null || !is_finite($value) ? $node : new TextNode((string) $value, $node->line);
     }
 }

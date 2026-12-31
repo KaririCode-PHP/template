@@ -16,15 +16,27 @@ use KaririCode\Template\Exception\InvalidTemplateNameException;
  *
  * Preconditions: empty, absolute, traversing and illegal names are rejected (TM_7002).
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     TemplateName::of('emails/welcome')->namespace(); // emails
+ * ```php
+ * use KaririCode\Template\ValueObject\TemplateName;
+ *
+ * $name = TemplateName::of('emails\\welcome');
+ *
+ * assert($name->value === 'emails/welcome');
+ * assert($name->namespace() === 'emails');
+ * assert($name->withSuffix('.text')->value === 'emails/welcome.text');
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — invalid names never become instances.
  *
  * Spec V4.3.3 §5.2 (Value Object, E-004): private constructor plus named constructor `of()`.
+ *
+ * References: SPEC-001 §8.
  *
  * @see https://owasp.org/www-community/attacks/Path_Traversal
  *

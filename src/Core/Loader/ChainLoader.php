@@ -22,15 +22,32 @@ use KaririCode\Template\ValueObject\TemplateSource;
  *
  * Preconditions: loaders are asked in order; the first that has the name wins.
  *
+ * Thread-safety: immutable list; the chained loaders set the limit.
+ *
  * Side effects: delegates every read to the inner loaders.
  *
  * Example:
  *
- *     $loader = new ChainLoader([$themeOverrides, $defaults]);
+ * ```php
+ * use KaririCode\Template\Core\Loader\ArrayLoader;
+ * use KaririCode\Template\Core\Loader\ChainLoader;
+ * use KaririCode\Template\ValueObject\TemplateName;
+ *
+ * $theme = new ArrayLoader(['header' => 'Holiday sale']);
+ * $defaults = new ArrayLoader(['header' => 'Acme Store', 'footer' => 'Thanks']);
+ *
+ * $loader = new ChainLoader([$theme, $defaults]);
+ *
+ * assert($loader->load(TemplateName::of('header'))->content === 'Holiday sale');
+ * assert($loader->load(TemplateName::of('footer'))->content === 'Thanks');
+ * assert($loader->names() === ['header', 'footer']);
+ * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — combines adapters behind the Loader port.
  *
  * Spec V4.3.3 §28 #2 (Open/Closed): new sources are added without touching the engine.
+ *
+ * References: SPEC-001 §2.
  *
  * @see \KaririCode\Template\Contract\Loader
  *
@@ -88,6 +105,6 @@ final class ChainLoader implements Loader, TemplateCatalog
             }
         }
 
-        return array_keys($names);
+        return array_map('strval', array_keys($names));
     }
 }

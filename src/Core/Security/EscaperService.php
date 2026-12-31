@@ -18,7 +18,8 @@ use KaririCode\Template\ValueObject\SafeString;
  *   Text, HtmlComment → htmlspecialchars; SafeString passes through
  *   Attribute         → htmlspecialchars(ENT_HTML5)
  *   AttrUnquoted      → &#x..; for every non [A-Za-z0-9,.-_] code point
- *   Script            → json_encode with JSON_HEX_* (produces a JS literal)
+ *   Script            → json_encode with JSON_HEX_* (produces a JS literal);
+ *                       a part without a JSON form, such as NAN, is null
  *   EventHandler      → the JS literal, then attribute escaping: the HTML
  *                       parser decodes the value before the script engine
  *                       reads it, so quotes and spaces must stay encoded
@@ -26,7 +27,9 @@ use KaririCode\Template\ValueObject\SafeString;
  *   Style             → CSS \XXXXXX escapes per code point
  *   Url (value start) → scheme allow-list (http, https, mailto, tel, ftp, sms,
  *                       relative), then attribute escaping — never rawurlencode
- *                       of a whole URL, which would break every link
+ *                       of a whole URL, which would break every link. The end
+ *                       of a scheme, such as `:x` or `-word:x`, is refused too:
+ *                       the output before it may have written the start
  *   UrlUnquoted       → same allow-list, then unquoted-attribute escaping
  *   SrcDoc            → text escaping, then unquoted-attribute escaping: the
  *                       decoded value is parsed again as an HTML document
@@ -35,15 +38,29 @@ use KaririCode\Template\ValueObject\SafeString;
  *
  * Preconditions: none.
  *
+ * Thread-safety: stateless.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     (new EscaperService())->escape('<b>', EscapeStrategy::Html); // &lt;b&gt;
+ * ```php
+ * use KaririCode\Template\Core\Security\EscaperService;
+ * use KaririCode\Template\Enum\EscapeStrategy;
+ * use KaririCode\Template\Enum\HtmlContext;
+ *
+ * $escaper = new EscaperService();
+ *
+ * assert($escaper->escape('<b>', EscapeStrategy::Html) === '&lt;b&gt;');
+ * assert($escaper->escapeForContext('javascript:alert(1)', HtmlContext::Url) === '');
+ * assert($escaper->escapeForContext('/orders?id=7', HtmlContext::Url) === '/orders?id=7');
+ * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — encoding per output context at the edge.
  *
  * Spec V4.3.3 §28 #14 (Type Safety over Runtime Checks): code-point escaping, never byte-wise.
+ *
+ * References: ADR-005; SPEC-001 §8.
  *
  * @see https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
  *
@@ -52,9 +69,9 @@ use KaririCode\Template\ValueObject\SafeString;
 final class EscaperService
 {
     private const string SAFE_URL = '(static function (mixed $url, bool $unquoted = false): string {'
-        . ' $url = (string) $url;'
+        . ' $url = is_array($url) ? \'\' : (string) $url;'
         . ' $probe = strtolower((string) preg_replace(\'/[\x00-\x20]+/\', \'\', $url));'
-        . ' if (preg_match(\'/^[a-z][a-z0-9+.\-]*:/\', $probe) === 1'
+        . ' if (preg_match(\'/^[a-z0-9+.\-]*:/\', $probe) === 1'
         . ' && preg_match(\'/^(?:https?|mailto|tel|ftp|sms):/\', $probe) !== 1) { return \'\'; }'
         . ' return $unquoted ? (string) preg_replace_callback(\'/[^a-zA-Z0-9,.\-_]/u\','
         . ' static fn(array $m): string => \'&#x\' . dechex(mb_ord($m[0], \'UTF-8\')) . \';\', $url)'
@@ -66,6 +83,28 @@ final class EscaperService
     /** The flags of JSON_FLAGS, for run-time escaping. */
     private const int JSON = JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT
         | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE;
+
+    /**
+     * Whether a value escaped for $context stays what it is, one value, at each of $places too: for an output
+     * whose place only the render knows.
+     */
+    public static function isSafeAt(HtmlContext $context, HtmlContext ...$places): bool
+    {
+        $text   = [HtmlContext::Text, HtmlContext::HtmlComment];
+        $quoted = [...$text, HtmlContext::Attribute];
+        $bare   = [...$quoted, HtmlContext::AttrUnquoted];
+        $others = match ($context) {
+            HtmlContext::Text, HtmlContext::HtmlComment, HtmlContext::Attribute, HtmlContext::Script => $text,
+            HtmlContext::AttrUnquoted, HtmlContext::Url                                              => $quoted,
+            HtmlContext::EventHandler                                                                => [...$quoted, HtmlContext::Url, HtmlContext::SrcDoc],
+            HtmlContext::SrcDoc                                                                      => $bare,
+            HtmlContext::UrlUnquoted                                                                 => [...$bare, HtmlContext::Url],
+            HtmlContext::Style                                                                       => [...$bare, HtmlContext::Url, HtmlContext::UrlUnquoted, HtmlContext::SrcDoc],
+            HtmlContext::EventHandlerUnquoted                                                        => [...$bare, HtmlContext::Url, HtmlContext::UrlUnquoted, HtmlContext::SrcDoc, HtmlContext::EventHandler],
+        };
+
+        return array_all($places, static fn(HtmlContext $place): bool => in_array($place, [$context, ...$others], true));
+    }
 
     public function escape(mixed $value, EscapeStrategy $strategy): string
     {
@@ -102,20 +141,20 @@ final class EscaperService
     /**
      * Self-contained PHP expression escaping $valueExpr for $context.
      *
-     * Only `$__v` (a scratch variable) is referenced besides the expression
-     * itself, so the result can be inlined anywhere in compiled code.
+     * Only `$__v` and `$__j` (scratch variables) are referenced besides the
+     * expression itself, so the result can be inlined anywhere in compiled code.
      */
     public function phpEscapeExpression(string $valueExpr, HtmlContext $context): string
     {
         return match ($context) {
             HtmlContext::Text, HtmlContext::HtmlComment => self::textExpression($valueExpr),
-            HtmlContext::Attribute                      => self::attributeExpression("(string) ({$valueExpr})"),
-            HtmlContext::AttrUnquoted                   => self::unquotedExpression("(string) ({$valueExpr})"),
+            HtmlContext::Attribute                      => self::attributeExpression(ValueText::expression($valueExpr)),
+            HtmlContext::AttrUnquoted                   => self::unquotedExpression(ValueText::expression($valueExpr)),
             HtmlContext::Script                         => self::jsonExpression($valueExpr),
             HtmlContext::EventHandler                   => self::attributeExpression(self::jsonExpression($valueExpr)),
             HtmlContext::EventHandlerUnquoted           => self::unquotedExpression(self::jsonExpression($valueExpr)),
             HtmlContext::Style                          => "preg_replace_callback('/[^a-zA-Z0-9]/u', static fn(array \$m): string"
-                . " => sprintf('\\\\%06X', mb_ord(\$m[0], 'UTF-8')), (string) ({$valueExpr}))",
+                . " => sprintf('\\\\%06X', mb_ord(\$m[0], 'UTF-8')), " . ValueText::expression($valueExpr) . ')',
             HtmlContext::Url         => self::SAFE_URL . "({$valueExpr})",
             HtmlContext::UrlUnquoted => self::SAFE_URL . "({$valueExpr}, true)",
             HtmlContext::SrcDoc      => self::unquotedExpression(self::textExpression($valueExpr)),
@@ -125,7 +164,7 @@ final class EscaperService
     private static function textExpression(string $valueExpr): string
     {
         return "((\$__v = {$valueExpr}) instanceof \\" . SafeString::class . ' ? (string) $__v'
-            . " : htmlspecialchars((string) \$__v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'))";
+            . ' : htmlspecialchars(' . ValueText::expression('$__v') . ", ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'))";
     }
 
     private static function attributeExpression(string $stringExpr): string
@@ -141,8 +180,7 @@ final class EscaperService
 
     private static function jsonExpression(string $valueExpr): string
     {
-        return "(string) json_encode((\$__v = {$valueExpr}) instanceof \\Stringable ? (string) \$__v : \$__v, "
-            . self::JSON_FLAGS . ')';
+        return JsonLiteral::expression(value: $valueExpr, flags: self::JSON_FLAGS);
     }
 
     private function text(mixed $value): string
@@ -152,7 +190,7 @@ final class EscaperService
 
     private static function json(mixed $value): string
     {
-        return (string) json_encode($value instanceof \Stringable ? (string) $value : $value, self::JSON);
+        return JsonLiteral::of($value, self::JSON);
     }
 
     /** The scheme allow-list of SAFE_URL, then $strategy. */
@@ -161,7 +199,7 @@ final class EscaperService
         $url   = $this->escape($value, EscapeStrategy::None);
         $probe = strtolower((string) preg_replace('/[\x00-\x20]+/', '', $url));
 
-        if (preg_match('/^[a-z][a-z0-9+.\-]*:/', $probe) === 1 && preg_match('/^(?:https?|mailto|tel|ftp|sms):/', $probe) !== 1) {
+        if (preg_match('/^[a-z0-9+.\-]*:/', $probe) === 1 && preg_match('/^(?:https?|mailto|tel|ftp|sms):/', $probe) !== 1) {
             return '';
         }
 

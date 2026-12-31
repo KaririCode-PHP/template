@@ -26,15 +26,42 @@ use KaririCode\Template\ValueObject\RenderResult;
  * Preconditions: the policy is enforced before execution; method calls follow the
  * configured MemberAccess.
  *
+ * Thread-safety: keeps compiled templates in memory; one instance per thread.
+ *
  * Side effects: executes compiled code once the policy accepts it.
  *
  * Example:
  *
- *     $renderer = new SandboxRenderer($extensions, $components, new DefaultSecurityPolicy());
+ * ```php
+ * use KaririCode\Template\Core\Compiler\TemplateCompiler;
+ * use KaririCode\Template\Core\Component\ComponentRegistry;
+ * use KaririCode\Template\Core\Context\TemplateContext;
+ * use KaririCode\Template\Core\Extension\CoreExtension;
+ * use KaririCode\Template\Core\Extension\ExtensionRegistry;
+ * use KaririCode\Template\Core\Renderer\SandboxRenderer;
+ * use KaririCode\Template\Exception\SecurityException;
+ * use KaririCode\Template\ValueObject\TemplateSource;
+ *
+ * $extensions = new ExtensionRegistry();
+ * $extensions->register(new CoreExtension());
+ * $renderer = new SandboxRenderer($extensions, new ComponentRegistry());
+ * $compiler = new TemplateCompiler(extensions: $extensions);
+ *
+ * $unsafe = $compiler->compile(TemplateSource::fromString('user', '{{ bio|raw }}'));
+ * try {
+ *     $renderer->render($unsafe, TemplateContext::of(['bio' => '<script>']));
+ * } catch (SecurityException) {
+ *     $refused = true;
+ * }
+ *
+ * assert(isset($refused));
+ * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — same compiled code behind the Renderer port, stricter runtime.
  *
  * Spec V4.3.3 §28 #13 (Fail Fast): policy evaluated before execution — no partial output.
+ *
+ * References: ADR-013; SPEC-001 §8.
  *
  * @see https://twig.symfony.com/doc/3.x/sandbox.html
  *
@@ -42,7 +69,7 @@ use KaririCode\Template\ValueObject\RenderResult;
  */
 final class SandboxRenderer implements Renderer
 {
-    private readonly SyncRenderer $inner;
+    private SyncRenderer $inner;
 
     public function __construct(
         ExtensionRegistry $extensions,
@@ -54,6 +81,15 @@ final class SandboxRenderer implements Renderer
             components: $components,
             access: $policy->allowedMethods === [] ? MemberAccess::PropertiesOnly : MemberAccess::ExplicitMethodsOnly,
         );
+    }
+
+    /** Copy that keeps compiled PHP in $directory; null is a private directory under the system temporary directory. */
+    public function withCompiledDirectory(?string $directory): self
+    {
+        $copy        = clone $this;
+        $copy->inner = $this->inner->withCompiledDirectory($directory);
+
+        return $copy;
     }
 
     #[\Override]

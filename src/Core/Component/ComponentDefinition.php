@@ -17,16 +17,30 @@ use KaririCode\Template\Exception\ComponentException;
  * Preconditions: a prop type is a PHP type name (string, int, array or a class name)
  * checked with ContextSchema::matches().
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     $alert = new ComponentDefinition('alert', ['type' => ['type' => 'string', 'required' => true]]);
- *     $props = $alert->resolveProps(['type' => 'warning']);
+ * ```php
+ * use KaririCode\Template\Core\Component\ComponentDefinition;
+ *
+ * $alert = new ComponentDefinition('alert', [
+ *     'message' => ['type' => 'string', 'required' => true],
+ *     'level'   => ['type' => 'string', 'default' => 'info'],
+ * ]);
+ *
+ * $props = $alert->resolveProps(['message' => 'Payment received']);
+ *
+ * assert($props === ['message' => 'Payment received', 'level' => 'info']);
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — a component contract never changes after boot.
  *
  * Spec V4.3.3 §5.2 (Value Object, E-008): props validated before every render.
+ *
+ * References: SPEC-001 §4.
  *
  * @see \KaririCode\Template\Core\Component\ComponentRegistry
  *
@@ -63,7 +77,9 @@ final readonly class ComponentDefinition
     {
         $resolved = $props;
 
-        foreach ($this->propsSchema as $name => $schema) {
+        foreach (array_map('strval', array_keys($this->propsSchema)) as $name) {
+            $schema = $this->propsSchema[$name];
+
             if (!array_key_exists($name, $props)) {
                 if ($schema['required'] ?? false) {
                     throw ComponentException::requiredPropMissing(name: $this->name, prop: $name);

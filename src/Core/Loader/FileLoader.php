@@ -20,15 +20,35 @@ use KaririCode\Template\ValueObject\TemplateSource;
  * Preconditions: each path must be a readable directory; names cannot leave it, because
  * TemplateName rejects traversal.
  *
+ * Thread-safety: immutable; reads the filesystem on each call.
+ *
  * Side effects: reads template files from disk.
  *
  * Example:
  *
- *     $loader = new FileLoader([__DIR__ . '/templates'], '.html', FormatType::Html);
+ * ```php
+ * use KaririCode\Template\Core\Loader\FileLoader;
+ * use KaririCode\Template\ValueObject\TemplateName;
+ *
+ * $dir = sys_get_temp_dir() . '/templates-' . bin2hex(random_bytes(4));
+ * mkdir($dir);
+ * file_put_contents($dir . '/invoice.html', '<p>{{ total }}</p>');
+ *
+ * $loader = new FileLoader([$dir]);
+ * $source = $loader->load(TemplateName::of('invoice'));
+ * $names = iterator_to_array($loader->names(), false);
+ *
+ * unlink($dir . '/invoice.html');
+ * rmdir($dir);
+ *
+ * assert($source->content === '<p>{{ total }}</p>' && $names === ['invoice']);
+ * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — filesystem adapter behind the Loader port.
  *
  * Spec V4.3.3 §28 #13 (Fail Fast): traversal rejected by TemplateName before any filesystem access.
+ *
+ * References: ADR-003; SPEC-001 §2.
  *
  * @see https://owasp.org/www-community/attacks/Path_Traversal
  *
@@ -72,19 +92,7 @@ final class FileLoader implements Loader, TemplateCatalog
     #[\Override]
     public function cacheKey(TemplateName $name): string
     {
-        if (!$this->exists($name)) {
-            throw TemplateNotFoundException::forName($name->value);
-        }
-
-        foreach ($this->paths as $base) {
-            $file = rtrim($base, '/') . '/' . $name->value . $this->extension;
-
-            if (is_file($file)) {
-                return hash('xxh128', (string) file_get_contents($file));
-            }
-        }
-
-        return '';
+        return $this->load($name)->cacheKey;
     }
 
     /**

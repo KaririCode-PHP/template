@@ -13,15 +13,28 @@ namespace KaririCode\Template\Core\Lexer;
  *
  * Preconditions: none.
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     $isOutput = $token->is(TokenType::Output);
+ * ```php
+ * use KaririCode\Template\Core\Lexer\TemplateLexer;
+ * use KaririCode\Template\Core\Lexer\TokenType;
+ *
+ * $tokens = (new TemplateLexer())->tokenize('{{ total }}{!! receipt !!}');
+ *
+ * assert($tokens[0]->type === TokenType::Output);
+ * assert($tokens[1]->type === TokenType::RawOutput);
+ * assert($tokens[2]->type === TokenType::Eof);
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — discriminator of immutable tokens.
  *
  * Spec V4.3.3 §10 (Enums, E-003): pure enum for an internal choice.
+ *
+ * References: SPEC-001 §4.1.
  *
  * @see https://twig.symfony.com/doc/3.x/internals.html#the-lexer
  *

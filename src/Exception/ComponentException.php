@@ -13,19 +13,36 @@ use KaririCode\Exception\ConfigurationException;
  * Preconditions: thrown only through the named factories; the rejected identifier stays
  * in $subject for programmatic handling and never enters the message (E-047).
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     try {
- *         $engine->render('page-with-components');
- *     } catch (ComponentException $e) {
- *         $component = $e->subject;
- *     }
+ * ```php
+ * use KaririCode\Template\Core\Component\ComponentDefinition;
+ * use KaririCode\Template\Core\Loader\ArrayLoader;
+ * use KaririCode\Template\Core\TemplateEngine;
+ * use KaririCode\Template\Exception\ComponentException;
+ *
+ * $engine = new TemplateEngine(new ArrayLoader(['card' => '{{ total }}', 'page' => '<x-total />']));
+ * $props = ['total' => ['type' => 'int', 'required' => true]];
+ * $engine->addComponentTemplate('total', 'card', new ComponentDefinition('total', $props));
+ *
+ * try {
+ *     $engine->render('page');
+ * } catch (ComponentException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused) && $refused->subject === 'total' && $refused->prop === 'total');
+ * ```
  *
  * ARFA 1.3 P5: Continuous Observability — explicit, coded failures.
  *
  * Spec V4.3.3 §8.4 (Exception Families): Configuration family.
+ *
+ * References: ADR-012; SPEC-001 §6.
  *
  * @see \KaririCode\Template\Core\Component\ComponentRegistry
  *
@@ -76,7 +93,7 @@ final class ComponentException extends ConfigurationException implements Templat
     }
 
     /**
-     * @deprecated 5.1.0 Removed in 6.0.0: use requiredPropMissing() or propOfAnotherType() (Specification 4.8.1 §8.4; ADR-012).
+     * @deprecated 5.1.0 Removed in 7.0.0: use requiredPropMissing() or propOfAnotherType() (Specification 4.8.1 §8.4; ADR-012).
      */
     public static function invalidProps(string $name, string $detail): self
     {

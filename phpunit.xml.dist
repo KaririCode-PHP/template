@@ -11,7 +11,9 @@
          failOnNotice="true"
          failOnWarning="true"
          failOnDeprecation="true"
-         displayDetailsOnTestsThatTriggerWarnings="true">
+         displayDetailsOnTestsThatTriggerWarnings="true"
+         enforceTimeLimit="true"
+         defaultTimeLimit="10">
     <testsuites>
         <testsuite name="unit">
             <directory>tests/Unit</directory>

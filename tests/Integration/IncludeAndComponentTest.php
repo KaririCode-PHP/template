@@ -7,11 +7,14 @@ namespace KaririCode\Template\Tests\Integration;
 use KaririCode\Template\Core\Component\ComponentDefinition;
 use KaririCode\Template\Core\Context\TemplateContext;
 use KaririCode\Template\Contract\Component;
+use KaririCode\Template\Contract\Extension;
 use KaririCode\Template\Exception\CompilationException;
 use KaririCode\Template\Exception\ComponentException;
+use KaririCode\Template\Exception\InvalidTemplateNameException;
 use KaririCode\Template\Exception\TmCode;
 use KaririCode\Template\Exception\RenderException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 
 final class IncludeAndComponentTest extends EngineTestCase
@@ -40,6 +43,33 @@ final class IncludeAndComponentTest extends EngineTestCase
         self::assertSame('a=1 b=', $this->render('{% include "p" with {a: 1} only %}', ['b' => 2], ['p' => 'a={{ a }} b={{ b }}']));
     }
 
+    /** @return iterable<string, array{string, string}> the include, output of `[{{ a }}{{ b }}{{ site }}]` */
+    public static function variablesOfAnInclude(): iterable
+    {
+        foreach (['inlined' => '"p"', 'at run time' => 'name'] as $when => $template) {
+            yield "all, {$when}" => ["{% include {$template} %}", '[1-Kariri]'];
+            yield "all and more, {$when}" => ["{% include {$template} with {b: 2} %}", '[12Kariri]'];
+            yield "replaced, {$when}" => ["{% include {$template} with {a: 3} %}", '[3-Kariri]'];
+            yield "only the given, {$when}" => ["{% include {$template} with {b: 2} only %}", '[2Kariri]'];
+            yield "none, {$when}" => ["{% include {$template} only %}", '[Kariri]'];
+        }
+    }
+
+    #[Test]
+    #[DataProvider('variablesOfAnInclude')]
+    public function anIncludeSeesTheVariablesItIsGivenAndTheGlobals(string $include, string $output): void
+    {
+        $engine = $this->engine(['main' => $include, 'p' => '[{{ a }}{{ b }}{{ site }}]']);
+        $engine->addExtension(new class implements Extension {
+            public string $name = 'site';
+            public array $filters = [];
+            public array $functions = [];
+            public array $globals = ['site' => 'Kariri'];
+        });
+
+        self::assertSame($output, $engine->render('main', ['name' => 'p', 'a' => 1, 'b' => '-'])->output);
+    }
+
     #[Test]
     public function ignoreMissing(): void
     {
@@ -50,6 +80,7 @@ final class IncludeAndComponentTest extends EngineTestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function recursiveIncludesAreStopped(): void
     {
         $this->expectException(RenderException::class);
@@ -58,11 +89,57 @@ final class IncludeAndComponentTest extends EngineTestCase
         $this->engine(['loop' => '{% include "loop" %}'])->render('loop');
     }
 
+    #[Test]
+    #[Group('fail-closed')]
+    public function includesStopBelowTheSixtyFourthOne(): void
+    {
+        $engine = $this->engine(['part' => '{{ n }}{% if n > 0 %} {% include name with {n: n - 1} %}{% endif %}']);
+
+        self::assertSame(implode(' ', range(64, 0)), $engine->render('part', ['name' => 'part', 'n' => 64])->output);
+
+        try {
+            $engine->render('part', ['name' => 'part', 'n' => 65]);
+            self::fail('Rendered.');
+        } catch (RenderException $exception) {
+            self::assertSame(TmCode::IncludeDepthExceeded, $exception->errorCode);
+            self::assertSame(['part', 64], [$exception->subject, $exception->maxDepth]);
+        }
+
+        // The count starts again with the next render.
+        self::assertSame(implode(' ', range(64, 0)), $engine->render('part', ['name' => 'part', 'n' => 64])->output);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function includesOfAnyName(): iterable
+    {
+        yield 'include' => ['{% include name %}'];
+        yield 'include that may be missing' => ['{% include name ignore missing %}'];
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('includesOfAnyName')]
+    public function anIncludedNameFromAValueCannotLeaveTheLoader(string $template): void
+    {
+        $engine = $this->engine(['page' => $template]);
+
+        foreach (['../../etc/passwd', '/etc/passwd', 'a/../../b', '..\\secret', "page\0.txt"] as $name) {
+            try {
+                $engine->render('page', ['name' => $name]);
+                self::fail("Included: {$name}");
+            } catch (InvalidTemplateNameException $exception) {
+                self::assertSame([7002, $name], [$exception->getCode(), $exception->subject]);
+            }
+        }
+    }
+
     /** @return iterable<string, array{0: array<string, string>, 1: string}> templates, the construct named */
     public static function markupOutsideText(): iterable
     {
         yield 'runtime include in a script'  => [['page' => '<script>let x = {% include name %};</script>', 'part' => '{{ v }}'], 'Runtime include'];
         yield 'runtime include in an attribute' => [['page' => '<p title="{% include name %}">', 'part' => '{{ v }}'], 'Runtime include'];
+        yield 'runtime include where a branch leaves an attribute open' => [['page' => '{% if v %}{% else %}<p title="{% endif %}{% include name %}', 'part' => '{{ v }}'], 'Runtime include'];
+        yield 'runtime include in an attribute that an output names' => [['page' => '<p {{ v }}="{% include name %}">', 'part' => '{{ v }}'], 'Runtime include'];
         yield 'component in a script'        => [['page' => '<script><x-card/></script>', 'ui/card' => '<b>x</b>'], 'Component'];
         yield 'component with a slot in a script' => [['page' => '<script><x-card>body</x-card></script>', 'ui/card' => '<b>{{ slot("default") }}</b>'], 'Component'];
         yield 'slot in a script'             => [['page' => '<x-card/>', 'ui/card' => '<script>let s = {% slot footer %}x{% endslot %};</script>'], 'Slot'];
@@ -70,6 +147,7 @@ final class IncludeAndComponentTest extends EngineTestCase
 
     /** @param array<string, string> $templates */
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('markupOutsideText')]
     public function markupCompiledElsewhereMustLandInText(array $templates, string $construct): void
     {
@@ -95,6 +173,19 @@ final class IncludeAndComponentTest extends EngineTestCase
         $engine->addComponentTemplate('card', 'ui/card', new ComponentDefinition('card', []));
 
         self::assertSame('<!-- <a href="">x</a> -->', $engine->render('page', ['v' => 'javascript:x'])->output);
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function theDefaultContentOfASlotCountsOnlyWhereTheSlotIsNotGiven(): void
+    {
+        $engine = $this->engine([
+            'page'    => '<x-card :v="v"/>|<x-card :v="v"><x-slot name="s">given</x-slot></x-card>',
+            'ui/card' => '{% slot s %}<!-- {% endslot %}<a href="{{ v }}">',
+        ]);
+        $engine->addComponentTemplate('card', 'ui/card', new ComponentDefinition('card', ['v' => ['type' => 'string']]));
+
+        self::assertSame('<!-- <a href="">|given<a href="">', $engine->render('page', ['v' => 'javascript:x'])->output);
     }
 
     #[Test]
@@ -169,6 +260,32 @@ final class IncludeAndComponentTest extends EngineTestCase
                 ['items' => [1, 2, 3], 'show' => true],
             ),
         );
+    }
+
+    /** @return iterable<string, array{string, string}> template, output */
+    public static function elementsWithDirectives(): iterable
+    {
+        yield 'element without a closing tag' => ['<br t:if="show">a', '<br>a'];
+        yield 'its attributes stay' => ['<img t:if="show" src="{{ url }}">b', '<img src="/x">b'];
+        yield 'it is repeated' => ['<input t:foreach="items as i" name="{{ i }}">', '<input name="a"><input name="b">'];
+        yield 'it is left out' => ['a<br t:if="hide">b', 'ab'];
+        yield 'it takes classes' => ['<hr t:class="{wide: show}">', '<hr class="wide">'];
+        yield 'classes that apply' => ['<p t:class="{on: show, off: hide, new: show}">x</p>', '<p class="on new">x</p>'];
+        yield 'classes from a list' => ['<p t:class="names">x</p>', '<p class="m n&quot;">x</p>'];
+        yield 'classes after a written value' => ['<p t:class="{on: show}" class="card {{ url }}">x</p>', '<p class="card /x on">x</p>'];
+    }
+
+    #[Test]
+    #[DataProvider('elementsWithDirectives')]
+    public function anElementKeepsItsFormUnderDirectives(string $template, string $output): void
+    {
+        self::assertSame($output, $this->render($template, [
+            'show'  => true,
+            'hide'  => false,
+            'url'   => '/x',
+            'items' => ['a', 'b'],
+            'names' => ['m', null, '', false, 'n"'],
+        ]));
     }
 
     #[Test]

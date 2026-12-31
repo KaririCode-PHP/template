@@ -161,11 +161,16 @@ final class Rules
     private static function examplesCompile(): array
     {
         return self::eachSource(static function (array $s): array {
-            if (preg_match('/Example:\n\s*\*\n((?:\s*\*(?: {5}[^\n]*)?\n)+)/', $s['doc'] . "\n", $m) !== 1) {
+            // A fenced block, which kcode docs:examples:run also runs, or an indented sketch in an internal type.
+            $fenced   = '/Example:\n\s*\*\n\s*\* ```php\n((?:\s*\*(?: (?!```)[^\n]*)?\n)+)\s*\* ```\n/';
+            $indented = '/Example:\n\s*\*\n((?:\s*\*(?: {5}[^\n]*)?\n)+)/';
+            $doc      = $s['doc'] . "\n";
+
+            if (preg_match($fenced, $doc, $m) !== 1 && preg_match($indented, $doc, $m) !== 1) {
                 return ["{$s['path']} (no example)"];
             }
 
-            $snippet = (string) preg_replace('/^\s*\*(?: {5})?/m', '', rtrim($m[1]));
+            $snippet = (string) preg_replace('/^\s*\* ?/m', '', rtrim($m[1]));
             $file = (string) tempnam(sys_get_temp_dir(), 'example');
             file_put_contents($file, "<?php\n{$snippet}\n");
             exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($file) . ' 2>&1', $output, $status);
@@ -431,8 +436,8 @@ final class Rules
             $failures[] = 'extra.kariricode.asvs {version, level}';
         }
 
-        if (($k['spec'] ?? null) !== '4.8.1') {
-            $failures[] = 'extra.kariricode.spec = "4.8.1"';
+        if (($k['spec'] ?? null) !== '4.12.0') {
+            $failures[] = 'extra.kariricode.spec = "4.12.0"';
         }
 
         return $failures;
@@ -465,10 +470,26 @@ final class Rules
             $failures[] = 'devkit.php root_configs';
         }
 
-        foreach (['phpunit', 'phpstan', 'psalm', 'php-cs-fixer', 'infection/infection', 'tomasvotruba/cognitive-complexity'] as $tool) {
+        foreach (['phpunit', 'phpstan', 'psalm', 'php-cs-fixer', 'infection/infection'] as $tool) {
             if (!is_string($tools[$tool] ?? null) || preg_match('/\A\d+\.\d+\.\d+\z/', $tools[$tool]) !== 1) {
                 $failures[] = "devkit.php pins {$tool}";
             }
+        }
+
+        // E-099: the admitted DevKit ships the first-party rule, not a vendor tool.
+        if (array_key_exists('tomasvotruba/cognitive-complexity', $tools)) {
+            $failures[] = 'devkit.php contains the abandoned cognitive complexity package';
+        }
+
+        $lock = json_decode((string) file_get_contents(self::ROOT . '/devkit.lock'), true);
+        if (!is_array($lock)
+            || in_array('tomasvotruba/cognitive-complexity', array_column([...($lock['packages'] ?? []), ...($lock['packages-dev'] ?? [])], 'name'), true)) {
+            $failures[] = 'devkit.lock excludes the abandoned cognitive complexity package';
+        }
+
+        if (!str_contains($phpstan, '.kcode/cognitive/extension.neon')
+            || !is_file(self::ROOT . '/.kcode/cognitive/extension.neon')) {
+            $failures[] = 'phpstan.neon loads the first-party cognitive complexity rule';
         }
 
         if (array_keys(self::composer()['require-dev'] ?? []) !== ['league/commonmark']) {

@@ -200,4 +200,83 @@ final class JavaScriptScannerTest extends TestCase
 
         self::assertNull($scanner->enclosure());
     }
+
+    /** @return iterable<string, array{0: string, 1: string, 2: string|null}> two sources, what goes on differently after them; null when nothing does */
+    public static function places(): iterable
+    {
+        yield 'same end of other code'     => ['let a = (1)', '{ f(b, "c")', null];
+        yield 'same comment, other text'   => ['f(); // a', 'b(); // "', null];
+        yield 'same string, other text'    => ['f(); "a', "let b = 'c'; \"d", null];
+        yield 'same class of a character'  => ['/[a', '/b[c', null];
+        yield 'space after the same word'  => ["(a \t", '[a  ', null];
+        yield 'two words'                  => ['f(abc', '[x1y', null];
+        yield 'two numbers'                => ['a = 1', '(42', null];
+        yield 'code or a string'           => ['(', '("', ''];
+        yield 'one string or the other'    => ["'", '"', '"'];
+        yield 'escaped or not'             => ['"\\', '"', '"'];
+        yield 'word or keyword'            => ['a', 'return', '/"/ + "'];
+        yield 'part of a keyword or not'   => ['re', 'xre', 'turn /"/ + "'];
+        yield 'property or keyword'        => ['.in', ';in', ' /"/ + "'];
+        yield 'number or property'         => ['1.', 'a.', '/"'];
+        yield 'digit or letter at the end' => ['a1', 'ab', './"'];
+        yield 'one sign or two'            => ['a +', 'a ++', '/"/ + "'];
+        yield 'brace of a block or a part' => ['`${', '`${{', '}'];
+        yield 'a part, or code'            => ['`${', '{', '}'];
+        yield 'one part or two'            => ['`${`${', '`${', '}`}'];
+        yield 'start of a line or not'     => ["a;\n", 'a; ', '--> "'];
+    }
+
+    #[Test]
+    #[DataProvider('places')]
+    public function twoSourcesAreAtTheSamePlaceWhenAllThatFollowsReadsAlike(string $first, string $second, ?string $other): void
+    {
+        $one = new JavaScriptScanner();
+        $one->feed($first);
+        $two = new JavaScriptScanner();
+        $two->feed($second);
+
+        self::assertSame($other === null, $one->place() === $two->place());
+
+        $one->feed($other ?? ' /"/ + "');
+        $two->feed($other ?? ' /"/ + "');
+
+        self::assertSame($other === null, $one->enclosure() === $two->enclosure());
+    }
+
+    /** Two sources at the same place put an output inside the same thing, whatever part follows them and a `/` after it. */
+    #[Test]
+    public function sourcesAtTheSamePlaceGoOnAlike(): void
+    {
+        $parts   = ['', ' ', 'in', 'x', 'return', '1', '.', '+', '-', ')', '/', '"', "\n"];
+        $sources = $parts;
+
+        foreach (['second part', 'third part'] as $_) {
+            $sources = array_unique(array_merge(...array_map(
+                static fn(string $source): array => array_map(static fn(string $part): string => $source . $part, $parts),
+                $sources,
+            )));
+        }
+
+        $places = [];
+
+        foreach ($sources as $source) {
+            $scanner = new JavaScriptScanner();
+            $scanner->feed($source);
+            $places[serialize($scanner->place())][$source] = array_map(static fn(string $part): ?string => self::after($scanner, $part . '/"/ + "'), $parts);
+        }
+
+        self::assertGreaterThan(40, count($places));
+
+        foreach ($places as $alike) {
+            self::assertCount(1, array_unique($alike, SORT_REGULAR), implode(' | ', array_keys($alike)));
+        }
+    }
+
+    private static function after(JavaScriptScanner $scanner, string $source): ?string
+    {
+        $next = clone $scanner;
+        $next->feed($source);
+
+        return $next->enclosure();
+    }
 }

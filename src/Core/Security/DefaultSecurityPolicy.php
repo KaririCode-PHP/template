@@ -18,21 +18,45 @@ use KaririCode\Template\ValueObject\CompilationResult;
  * Methods:   none — templates read data, they do not call into objects.
  *
  * Constructor arguments replace the defaults, e.g. to allow `raw` for a
- * trusted editor role: `new DefaultSecurityPolicy(filters: [...DefaultSecurityPolicy::FILTERS, 'raw'])`.
+ * trusted editor role: `new DefaultSecurityPolicy(allowedFilters: [...DefaultSecurityPolicy::FILTERS, 'raw'])`.
  *
  * Preconditions: allow-lists name tags, filters, functions and methods exactly as the
  * compiler records them.
+ *
+ * Thread-safety: immutable.
  *
  * Side effects: none; enforce() throws SecurityException on the first violation.
  *
  * Example:
  *
- *     $policy = new DefaultSecurityPolicy(allowedFilters: [...DefaultSecurityPolicy::FILTERS, 'raw']);
- *     $policy->enforce($compiled);
+ * ```php
+ * use KaririCode\Template\Core\Compiler\TemplateCompiler;
+ * use KaririCode\Template\Core\Extension\CoreExtension;
+ * use KaririCode\Template\Core\Extension\ExtensionRegistry;
+ * use KaririCode\Template\Core\Security\DefaultSecurityPolicy;
+ * use KaririCode\Template\Exception\SecurityException;
+ * use KaririCode\Template\ValueObject\TemplateSource;
+ *
+ * $extensions = new ExtensionRegistry();
+ * $extensions->register(new CoreExtension());
+ * $compiled = (new TemplateCompiler(extensions: $extensions))
+ *     ->compile(TemplateSource::fromString('bio', '{{ bio|raw }}'));
+ *
+ * (new DefaultSecurityPolicy(allowedFilters: ['raw']))->enforce($compiled);
+ * try {
+ *     (new DefaultSecurityPolicy())->enforce($compiled);
+ * } catch (SecurityException) {
+ *     $refused = true;
+ * }
+ *
+ * assert(isset($refused));
+ * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — default adapter behind the SecurityPolicy port.
  *
  * Spec V4.3.3 §28 #13 (Fail Fast): deny by default; every rejection is a coded SecurityException.
+ *
+ * References: SPEC-001 §8.
  *
  * @see https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html#allow-list-vs-block-list
  *

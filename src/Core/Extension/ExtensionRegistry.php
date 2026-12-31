@@ -16,17 +16,30 @@ use KaririCode\Template\Exception\ExtensionException;
  * Preconditions: names are unique per registry (TM_7040); register before compiling
  * templates that use them.
  *
+ * Thread-safety: mutable; register at boot, one registry per thread.
+ *
  * Side effects: register(), addFilter() and addFunction() mutate the registry.
  *
  * Example:
  *
- *     $registry = new ExtensionRegistry();
- *     $registry->register(new CoreExtension());
- *     $registry->filter('upper')('x'); // X
+ * ```php
+ * use KaririCode\Template\Core\Extension\CoreExtension;
+ * use KaririCode\Template\Core\Extension\ExtensionRegistry;
+ *
+ * $registry = new ExtensionRegistry();
+ * $registry->register(new CoreExtension());
+ * $registry->addFilter('brl', static fn(int $cents): string
+ *     => 'R$ ' . number_format($cents / 100, 2, ',', '.'));
+ *
+ * assert($registry->hasFilter('upper'));
+ * assert(($registry->filter('brl'))(123450) === 'R$ 1.234,50');
+ * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — one registry serves every output format.
  *
  * Spec V4.3.3 §28 #13 (Fail Fast): names validated at compile time (TM_7017, TM_7018).
+ *
+ * References: ADR-008; SPEC-001 §4.
  *
  * @see \KaririCode\Template\Core\Expression\ExpressionCompiler
  *

@@ -18,16 +18,29 @@ use KaririCode\Template\Enum\FormatType;
  *
  * Preconditions: none.
  *
+ * Thread-safety: immutable.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     $result = $engine->render('page');
- *     $result->mimeType; // text/html
+ * ```php
+ * use KaririCode\Template\Core\Loader\ArrayLoader;
+ * use KaririCode\Template\Core\TemplateEngine;
+ *
+ * $engine = new TemplateEngine(new ArrayLoader(['order' => 'Order {{ id }}']));
+ * $first = $engine->render('order', ['id' => 101]);
+ * $second = $engine->render('order', ['id' => 102]);
+ *
+ * assert($first->mimeType === 'text/html' && (string) $first === 'Order 101');
+ * assert(!$first->fromCache && $second->fromCache);
+ * ```
  *
  * ARFA 1.3 P5: Continuous Observability — render time, peak memory, cache hits.
  *
  * Spec V4.3.3 §11 (Property Hooks, E-007, E-040): `mimeType` is a computed get hook; class shape per the E-002 erratum.
+ *
+ * References: ADR-004; SPEC-001 §2.
  *
  * @see https://www.iana.org/assignments/media-types/media-types.xhtml
  *

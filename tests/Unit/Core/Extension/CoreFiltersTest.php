@@ -31,6 +31,12 @@ final class CoreFiltersTest extends TestCase
         // Strings
         yield 'lower mb'                 => ['lower', ['AÇÃO'], 'ação'];
         yield 'upper of null'            => ['upper', [null], ''];
+        yield 'text of true'             => ['upper', [true], '1'];
+        yield 'text of false'            => ['upper', [false], ''];
+        yield 'text of a number'         => ['upper', [1.5], '1.5'];
+        yield 'text of a list'           => ['upper', [['a', ['b', null], true]], 'A, B, , 1'];
+        yield 'text of a stringable'     => ['upper', [new SafeString('<b>')], '<B>'];
+        yield 'text of another object'   => ['upper', [new \stdClass()], ''];
         yield 'title mb'                 => ['title', ['ação é'], 'Ação É'];
         yield 'trim default set'         => ['trim', ["  x \n"], 'x'];
         yield 'trim given characters'    => ['trim', ['xxaxx', 'x'], 'a'];
@@ -50,6 +56,9 @@ final class CoreFiltersTest extends TestCase
         yield 'camel mb'                 => ['camel', ['olá mundo'], 'oláMundo'];
         yield 'kebab acronym'            => ['kebab', ['XMLHttpRequest'], 'xmlhttp-request'];
         yield 'snake idempotent'         => ['snake', ['already_snake'], 'already_snake'];
+        yield 'kebab of broken UTF-8'    => ['kebab', ["caf\xE9 au lait"], ''];
+        yield 'pascal of broken UTF-8'   => ['pascal', ["caf\xE9 au lait"], ''];
+        yield 'kebab without a word'     => ['kebab', [' - '], ''];
 
         // Numbers
         yield 'number_format defaults'   => ['number_format', [1234.5], '1,235'];
@@ -73,12 +82,12 @@ final class CoreFiltersTest extends TestCase
         yield 'length of an int'         => ['length', [12345], 5];
         yield 'length of a countable'    => ['length', [new \ArrayObject([1, 2, 3])], 3];
         yield 'length of true'           => ['length', [true], 1];
-        yield 'first of a string'        => ['first', ['ação'], 'a'];
+        yield 'first of a string'        => ['first', ['água'], 'á'];
         yield 'first of a list'          => ['first', [[3, 4]], 3];
         yield 'first of a map'           => ['first', [['x' => 1, 'y' => 2]], 1];
         yield 'first of empty'           => ['first', [[]], null];
         yield 'first of null'            => ['first', [null], null];
-        yield 'last of a string'         => ['last', ['ação'], 'o'];
+        yield 'last of a string'         => ['last', ['maçã'], 'ã'];
         yield 'last of a map'            => ['last', [['x' => 1, 'y' => 2]], 2];
         yield 'last of empty'            => ['last', [[]], null];
         yield 'keys'                     => ['keys', [['a' => 1, 'b' => 2]], ['a', 'b']];
@@ -91,6 +100,7 @@ final class CoreFiltersTest extends TestCase
         yield 'rsort'                    => ['rsort', [[3, 1, 2]], [3, 2, 1]];
         yield 'unique reindexes'         => ['unique', [[1, 1, 2, 1]], [1, 2]];
         yield 'reverse keeps keys'       => ['reverse', [['a' => 1, 'b' => 2]], ['b' => 2, 'a' => 1]];
+        yield 'reverse of an iterator'   => ['reverse', [new \ArrayIterator([1, 2])], [1 => 2, 0 => 1]];
         yield 'merge'                    => ['merge', [[1], [2]], [1, 2]];
         yield 'merge with null'          => ['merge', [null, ['x' => 1]], ['x' => 1]];
         yield 'join default glue'        => ['join', [[1, 2]], '12'];
@@ -116,6 +126,7 @@ final class CoreFiltersTest extends TestCase
         yield 'json pretty'              => ['json', [['a' => 1], true], "{\n    \"a\": 1\n}"];
         yield 'json unescaped slashes'   => ['json', ['a/b'], '"a/b"'];
         yield 'json list'                => ['json', [[1, 2]], '[1,2]'];
+        yield 'json without a number'    => ['json', [['a' => NAN, 'b' => 'c/d']], '{"a":null,"b":"c/d"}'];
     }
 
     /** @param list<mixed> $args */
@@ -180,6 +191,7 @@ final class CoreFiltersTest extends TestCase
         self::assertNull($functions['cycle']([], 1));
         self::assertSame('a', $functions['cycle'](['a', 'b'], 0));
         self::assertSame('b', $functions['cycle'](['x' => 'a', 'y' => 'b'], 5));
+        self::assertSame(['c', 'a', 'c'], array_map(static fn(int $position): mixed => $functions['cycle'](['a', 'b', 'c'], $position), [-1, -3, -4]));
         self::assertSame(1, $functions['attribute'](['k' => 1], 'k'));
         self::assertSame(2, $functions['attribute'](new \ArrayObject(['k' => 2]), 'k'));
         self::assertSame('v', $functions['attribute']($object, 'p'));

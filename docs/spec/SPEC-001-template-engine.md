@@ -1,9 +1,9 @@
 # SPEC-001: KaririCode\Template V4.0 Technical Specification
 
 **Status:** Accepted  
-**Version:** 4.0 (revised 2026-11-27: kariricode/exception bases, gates through KaririCode Devkit; 2026-12-07: escaping review, codes 7070–7071; 2026-12-17: one named constructor per rule, Specification 4.8.1, ADR-012)  
+**Version:** 4.0 (revised 2026-11-27: kariricode/exception bases, gates through KaririCode Devkit; 2026-12-07: escaping review, codes 7070–7071; 2026-12-17: one named constructor per rule, Specification 4.8.1, ADR-012; 2026-12-28: compiled templates run from files, ADR-013, nesting limit, cache key over the format, a URL value after a branch that wrote nothing, directives applied or refused, ADR-014, an element with a directive that ends at its own closing tag, markup read by the rules of the HTML standard and on every way through the conditions, `""` for an empty value without quotes; 2026-12-30: Specification 4.12.0, the end of an element with a directive as a browser finds it, blocks inside a condition refused, places in the document of a `srcdoc`)  
 **Authors:** Walmir Silva <walmir.silva@kariricode.org>  
-**Conformance:** ARFA 1.3 Level 1 (structural) · KaririCode Specification V4.3.3 · OWASP ASVS 5.0 target level 2
+**Conformance:** ARFA 1.3 Level 1 (structural) · KaririCode Specification 4.12.0 · OWASP ASVS 5.0 target level 2
 
 ---
 
@@ -15,7 +15,7 @@ components and directives; a closed expression language; context-aware HTML esca
 seven output formats; a sandbox for user-authored templates; and typed integration with
 the ecosystem through `kariricode/contract` and PSR-3/14/16 (Spec V4.3.3 §31).
 
-Out of scope for V4.0: persistent compiled-template cache, incremental streaming, dynamic
+Out of scope: a compiled-template cache shared by processes, incremental streaming, dynamic
 `extends`, CSS inlining for e-mail, CPU/memory bounds for sandboxed rendering.
 
 ## 2. Architecture
@@ -27,9 +27,11 @@ Loader/          FileLoader · ArrayLoader · ChainLoader · CachedLoader (PSR-1
 Lexer/ Parser/   TemplateLexer · TemplateParser (tokens → AST)
 Expression/      ExpressionLexer · ExpressionCompiler (closed language → PHP)
 AST/             Node + 17 node types · AbstractAstVisitor · AbstractAstTransformer
-Compiler/        TemplateCompiler · 4 optimizers · 4 code generators
-Renderer/        TemplateRuntime · Sync · Stream · Sandbox · MemberAccess
-Security/        EscapeContextDetector · EscaperService · DefaultSecurityPolicy
+Compiler/        TemplateCompiler · 4 optimizers · 4 code generators · AssignedVariables · MarkupPlace
+Renderer/        TemplateRuntime · CompiledFiles · CompiledDirectory · Sync · Stream · Sandbox · MemberAccess
+                 TraversedItems
+Security/        EscapeContextDetector · HtmlReading · HtmlTokenizer · OpenElements · JavaScriptScanner · EscaperService
+                 JsonLiteral · ValueText · DefaultSecurityPolicy
 Integration/     LifecycleEvents (PSR-14) · RenderLog (PSR-3)
 Event/           TemplateCompilationStarted · TemplateCompiled · TemplateRenderStarted · TemplateRendered
 Component/ Context/ Extension/ ValueObject/ Enum/ Exception/ Attribute/ Console/ Provider/
@@ -39,16 +41,16 @@ Component/ Context/ Extension/ ValueObject/ Enum/ Exception/ Attribute/ Console/
 
 | # | Stage | Input → Output | Failure codes |
 |---|---|---|---|
-| 1 | `TemplateLexer` | source → template tokens | 7010, 7011, 7013 |
+| 1 | `TemplateLexer` | source → template tokens | 7010, 7011, 7012, 7013 |
 | 2 | `TemplateParser` | tokens → `TemplateNode` | 7012, 7013, 7014 |
-| 3 | Inheritance merge | child + parents → one tree | 7001, 7015, 7016 |
-| 4 | Import resolution | imports → namespaced `MacroNode`s | 7016, 7019 |
-| 5 | `StaticIncludeOptimizer` | literal same-format includes → inlined bodies (depth ≤ 8) | — |
+| 3 | Inheritance merge | child + parents → one tree | 7001, 7014, 7015, 7016 |
+| 4 | Import resolution | imports → namespaced `MacroNode`s | 7014, 7016, 7019 |
+| 5 | `StaticIncludeOptimizer` | literal same-format includes → inlined bodies (depth ≤ 8); a partial with a parent, an import, or a macro at its top is left to run time, and a macro in a block of another one stays in it | 7014 |
 | 6 | `ConstantFoldingOptimizer` | numeric literals → text | — |
 | 7 | `DeadCodeOptimizer` | comments, constant branches removed | — |
 | 8 | `WhitespaceOptimizer` (html, email) | inter-line indentation → `\n` (never inside `<pre>`/`<textarea>`) | — |
 | 9 | optional `Contract\Processor\Processor` | user AST pass; must return a `TemplateNode` | 7043 |
-| 10 | Code generator | AST → PHP source + metadata | 7003, 7014, 7017, 7018 |
+| 10 | Code generator | AST → PHP source + metadata | 7003, 7012, 7014, 7017, 7018, 7070, 7071 |
 
 `CompilationResult` carries `compiledCode`, `sourceHash`, `format` (`FormatType`),
 `dependencies`, `dependencyHashes`, `usedTags`, `usedFilters`, `usedFunctions`,
@@ -70,7 +72,23 @@ Tags: `extends` (first, literal), `block` (long and shorthand), `if/elseif/else`
 `for k, v in x … else`, `set` (assignment and capture), `include … [ignore missing] [with h] [only]`,
 `macro name(p, q = default)`, `import "t" as a`, `from "t" import m [as n]`, `spaceless`,
 `slot name`. Components: `<x-name attr="s" :prop="expr">…<x-slot name="n">…</x-slot></x-name>`.
-Directives on any element: `t:if`, `t:foreach` (`items as v`, `items as k => v`), `t:class`.
+`spaceless` leaves out the whitespace between `>` and `<` and at its ends, except at an end that
+stands in a tag, outside quotes.
+Directives on any element: `t:if`, `t:foreach` (`items as v`, `items as k => v`), `t:class`, in any
+letter case, each at most once and with its value in quotes. The tag is read as an HTML parser reads
+it, with every template delimiter as a unit. An attribute whose name starts with `t:` is applied or
+refused (7011, 7012), never printed; `verbatim` prints it (ADR-014). An element ends at its own
+closing tag: one in a comment, a CDATA section, a quoted value or the text of an element such as
+`<script>` does not count, and without another the element is unclosed (7013). With `t:if` or
+`t:foreach` that has to be the place where a browser ends it (7013; ADR-014 has the rule and its limits); a tag in it whose name goes on
+behind template syntax is refused where it could matter (7011). An element that is
+void in HTML, such as `<link>`, has content when its closing tag is the next tag with its name. A
+tag that ends in `/>` has none; right after an output in a value without quotes the `/` belongs to
+the value when more closing tags with the name follow than the elements around need. A directive
+inside a condition of its tag applies whatever the condition says; one in a comment, a `verbatim`
+block or a string of template syntax does nothing.
+A block of a template that extends another one stands in no condition, loop or element with `t:if` or
+`t:foreach`, unless another block is around them (7012).
 
 ### 4.2 Expression precedence (low → high)
 
@@ -90,18 +108,39 @@ Directives on any element: `t:if`, `t:foreach` (`items as v`, `items as k => v`)
 | unary | `not`/`!` (50), `-`/`+` (500) |
 | postfix | `.name`, `.method()`, `[expr]`, `\|filter(args)` |
 
-Literals: numbers, strings (`'` or `"`, with `\n \t \r \\ \" \'`), `true`, `false`, `null`/`none`,
-lists `[a, b]`, hashes `{k: v, "k": v, (expr): v, k}`. `$name` is an alias of `name`.
+`m.0.1` reads the item 1 of the item 0 of `m`, or its key `"0.1"` where it has one.
+
+Literals: numbers as in PHP, so `010` is octal and `08` a syntax error, strings (`'` or `"`, with
+`\n \t \r \\ \" \'`), `true`, `false`, `null`/`none`, lists `[a, b]`, hashes `{k: v, "k": v, (expr): v, k}`.
+`$name` is an alias of `name`.
 Tests: `defined`, `null`, `none`, `empty`, `even`, `odd`, `iterable`, `string`, `number`,
 `divisible by(n)`, `same as(x)`. Any other character is a syntax error (`TM_7014`).
 
+Nesting is limited by one constant, `NestingLimit::LEVELS` = 256, before anything recurses over
+the template. An expression has at most 256 levels: each operator, bracket and filter is one level
+above what it applies to, the operators of one chain included, and a comma inside brackets starts
+again; members count nothing, but for a pair of numbers such as `.0.1`, which is one level. Content
+stands inside at most 256 blocks, `t:*` elements and components; the tree is measured again after
+inheritance, inlining and AST processors. More of either is a syntax error (`TM_7014`). Elements
+without a directive are text and have no limit.
+
 ### 4.3 Runtime contract
+
+Compiled code runs from a PHP file, never from a string (ADR-013). `CompiledFiles` writes it to
+`EngineOptions::$compiledDirectory`, or to `kariricode-template-<user id>` under the system
+temporary directory, compares the file with the compiled code and includes it once for each
+compilation. A directory that is a link, belongs to another user, is writable by group or
+others, or cannot be created or written stops the render (7061).
 
 Compiled code runs in a closure whose only variables are `$__ctx` (context over globals),
 `$__globals`, `$__filters`, `$__fns`, `$__components`, `$__includer`, `$__access`.
 `$__access` resolves arrays, `ArrayAccess`, properties, and — outside the sandbox —
 Twig-style getters (`name()`, `getName()`, `isName()`, `hasName()`). Loops save and restore
-`$__ctx`; macros start from `$__globals`; `only` includes start from `$__globals`.
+`$__ctx`; macros start from `$__globals`; `only` includes start from `$__globals`. A loop reads an
+iterator to its end before its first item, and gives every item with its own key, also a key that is
+repeated or that no array can hold (`TraversedItems`). An array has no text (`ValueText`): it is empty in
+an output, except where that is a JSON literal, in `~` and in a list of `t:class`, and `in` finds it in no
+text.
 
 ## 5. Type Taxonomy (Spec V4.3.3 §5, §11)
 
@@ -119,7 +158,9 @@ proposal this package had drafted for the same problem was withdrawn as redundan
 
 `getCode()` returns the integer and `$errorCode` its `TmCode` case; messages start with
 `[TM_%04d]` and carry the template name and line, never the rejected value (E-047), which is
-kept in `$subject`. Every class extends the kariricode/exception base of exactly one
+kept in `$subject`. `$position` and the message name the template that holds the fault, also when it
+is a parent, a partial or a macro library (ADR-007); the message names the compiled template after it.
+Every class extends the kariricode/exception base of exactly one
 `KaririCode\Contract\Exception` family; `TemplateException` is the interface every exception
 implements, extending `ExceptionInterface` (ADR-011). The block 7000–7099 and the prefix TM come
 from CODE-BLOCKS.md of kariricode/exception.
@@ -130,10 +171,10 @@ from CODE-BLOCKS.md of kariricode/exception.
 | 7002 | `InvalidTemplateNameException::forName()` | Validation |
 | 7003 | `UnsupportedFormatException::forFormat()` | Validation |
 | 7010 | `TokenizationException::unclosedDelimiter()` | Configuration |
-| 7011 | `TokenizationException::malformedTag()` | Configuration |
-| 7012 | `SyntaxException::tagUnexpected()`, `extendsNotFirst()`, `tagUnknown()` | Configuration |
-| 7013 | `SyntaxException::unclosedBlock()` | Configuration |
-| 7014 | `SyntaxException::expressionInvalid()`, `tokenUnexpected()`, `openingParenthesisMissing()`, `closingParenthesisMissing()`, `closingBracketMissing()`, `closingBraceMissing()`, `colonMissing()` and one for each rule of the grammar, from `expressionEmpty()` to `parenthesesUnbalanced()` | Configuration |
+| 7011 | `TokenizationException::malformedTag()`, `directiveTagMalformed()`, `directiveWithoutQuotes()`, `nameInterrupted()` | Configuration |
+| 7012 | `SyntaxException::tagUnexpected()`, `extendsNotFirst()`, `tagUnknown()`, `directiveUnknown()`, `directiveRepeated()`, `directiveMisplaced()`, `blockConditional()` | Configuration |
+| 7013 | `SyntaxException::unclosedBlock()`, `branchesOpposed()`, `closingTagMisplaced()` | Configuration |
+| 7014 | `SyntaxException::expressionInvalid()`, `tokenUnexpected()`, `openingParenthesisMissing()`, `closingParenthesisMissing()`, `closingBracketMissing()`, `closingBraceMissing()`, `colonMissing()` and one for each rule of the grammar, from `expressionEmpty()` to `parenthesesUnbalanced()`; `expressionTooDeep()` and `nestingTooDeep()` for the nesting limit | Configuration |
 | 7015 | `CompilationException::inheritanceRequiresLoader()` | Configuration |
 | 7016 | `CompilationException::circularInheritance()` | Configuration |
 | 7017 | `SyntaxException::unknownFilter()` | Configuration |
@@ -157,17 +198,18 @@ from CODE-BLOCKS.md of kariricode/exception.
 | 7051 | `ComponentException::requiredPropMissing()`, `propOfAnotherType()` | Configuration |
 | 7052 | `ComponentException::alreadyRegistered()` | Configuration |
 | 7060 | `CacheException::writeFailed()` | Runtime |
-| 7070 | `CompilationException::outputInJavaScriptString()`, `outputInTemplateLiteral()`, `outputInRegularExpression()` | Configuration |
+| 7061 | `CompiledFileException::directoryUnavailable()`, `directoryLinked()`, `directoryOfAnotherUser()`, `directoryWritableByOthers()`, `fileNotWritten()` | Runtime |
+| 7070 | `CompilationException::outputInJavaScriptString()`, `outputInTemplateLiteral()`, `outputInRegularExpression()`, `outputInSrcDoc()`, `outputInReference()`, `outputInSeveralPlaces()`, `markupInTooManyPlaces()` | Configuration |
 | 7071 | `CompilationException::includeOutsideText()`, `componentOutsideText()`, `slotOutsideText()` | Configuration |
 
 The named constructors that took a text in 5.0 (`SyntaxException::unexpectedTag()` and
 `invalidExpression()`, `CompilationException::importFailed()`, `unsafeOutputPosition()` and
 `markupOutsideText()`, `RenderException::contextValidationFailed()`,
 `ComponentException::invalidProps()` and `SecurityException::policyViolation()`) keep their
-codes, deprecated until 6.0.0 (ADR-012).
+codes, deprecated until 7.0.0 (ADR-012).
 
 Ranges: 7001–7009 loading & configuration, 7010–7019 compilation, 7020–7029 rendering,
-7030–7039 security, 7040–7049 extensions, 7050–7059 components, 7060–7069 cache, 7070–7079
+7030–7039 security, 7040–7049 extensions, 7050–7059 components, 7060–7069 cache and compiled files, 7070–7079
 output escaping (compile-time refusals of positions no escaper makes safe, ADR-005). Coded
 exceptions raised while rendering propagate unchanged; foreign throwables become 7020 with
 the original as `previous`. A context that violates its schema (7021) is `Runtime`: the
@@ -184,10 +226,11 @@ context comes from application code, so the failure is a defect, not client inpu
 ## 8. Security Model
 
 1. **Closed language.** Generated PHP is built only from validated names, `var_export`ed literals and a fixed operator table (ADR-008).
-2. **Context-aware escaping** at compile time (ADR-005), including URL scheme allow-listing; outputs inside JavaScript strings, template literals and regular expressions (7070) and runtime markup outside HTML text (7071) fail compilation.
+2. **Context-aware escaping** at compile time (ADR-005), for the place that the tokenizer of the HTML standard finds on every way through the conditions, including URL scheme allow-listing; an attribute value without quotes that prints nothing before a space is written as `""`; outputs inside the JavaScript strings, template literals and regular expressions of scripts and event handlers, outputs in the document of a `srcdoc` outside its text and its quoted plain values, outputs behind an unfinished character reference in such a document, a `style` or an event handler, or where a URL may start, when it could change what a browser reads there, outputs at places that no one escaping fits (7070), and runtime markup outside HTML text (7071) fail compilation.
 3. **Sandbox.** `SecurityPolicy::enforce()` checks tags, filters, functions and method calls against compilation metadata before execution; `MemberAccess` restricts property and method access at runtime; no include resolver is wired.
 4. **Names.** `TemplateName` rejects traversal, absolute paths and illegal characters (7002).
-5. **Limits.** Include depth 64; inheritance depth 16; static inlining depth 8. CPU and memory are not bounded by the engine (see `SECURITY.md`).
+5. **Compiled files.** The engine runs only files that it wrote, in a directory that no other user can change (§4.3, 7061).
+6. **Limits.** Include depth 64; inheritance depth 16; static inlining depth 8; nesting 256 levels (§4.2). CPU and memory are not bounded by the engine (see `SECURITY.md`).
 
 ## 9. Positioning (measured against primary documentation)
 
@@ -198,7 +241,7 @@ context comes from application code, so the failure is a defect, not client inpu
 | Sandbox | allow-list policy | allow-list policy | policy | no |
 | Components with typed props | yes | via Symfony UX TwigComponent | no | yes |
 | Multiple output formats with per-format escaping | 7 | by strategy | content types | HTML |
-| Persistent compiled cache | **no (V4.1)** | yes | yes | yes |
+| Compiled cache shared by processes | **no** | yes | yes | yes |
 | Runtime inheritance / dynamic `extends` | **no** | yes | yes | yes |
 
 Sources: twig.symfony.com/doc/3.x, latte.nette.org/en, laravel.com/docs/blade.
@@ -237,7 +280,7 @@ discovery are composed by the application (`addFilter()`, `ContextSchema`, `addC
 | PER Coding Style | `composer cs-check` |
 | Complexity: cyclomatic ≤ 10, nesting ≤ 3, parameters ≤ 4 | `composer complexity` |
 | Mutation testing, MSI ≥ 80 | `composer mutation` |
-| Security: manifest, audit of both locks, secret scan | `composer security` |
+| Security: manifest, audit of both locks, secret scan, fail-closed tests | `composer security` |
 | SBOM (CycloneDX 1.5) | `composer sbom` |
 
 The tools come from `devkit.php` through KaririCode Devkit (ADR-010).
@@ -253,26 +296,26 @@ The tools come from `devkit.php` through KaririCode Devkit (ADR-010).
 | `Core/AST/Node/` | 17 | BlockNode, CommentNode, ComponentNode, DirectiveNode, FilterNode, ForNode, IfNode, ImportNode, IncludeNode, MacroNode, NullsafeFilterNode, SetNode, SlotNode, SpacelessNode, TemplateNode, TextNode, VariableNode |
 | `Core/AST/Visitor/` | 2 | AbstractAstTransformer, AbstractAstVisitor |
 | `Core/Compiler/` | 1 | TemplateCompiler |
-| `Core/Compiler/CodeGenerator/` | 5 | AbstractCodeGenerator, HtmlCodeGenerator, JsonCodeGenerator, TextCodeGenerator, XmlCodeGenerator |
-| `Core/Compiler/Optimizer/` | 4 | ConstantFoldingOptimizer, DeadCodeOptimizer, StaticIncludeOptimizer, WhitespaceOptimizer |
+| `Core/Compiler/CodeGenerator/` | 7 | AbstractCodeGenerator, AssignedVariables, HtmlCodeGenerator, JsonCodeGenerator, MarkupPlace, TextCodeGenerator, XmlCodeGenerator |
+| `Core/Compiler/Optimizer/` | 5 | ConstantFoldingOptimizer, DeadCodeOptimizer, NumericExpression, StaticIncludeOptimizer, WhitespaceOptimizer |
 | `Core/Component/` | 3 | ComponentDefinition, ComponentRegistry, TemplateBackedComponent |
 | `Core/Console/` | 1 | CompileCommand |
 | `Core/Context/` | 3 | ContextSchema, DpoContextAdapter, TemplateContext |
-| `Core/Expression/` | 2 | ExpressionCompiler, ExpressionLexer |
+| `Core/Expression/` | 3 | ExpressionCompiler, ExpressionLexer, NestingLimit |
 | `Core/Extension/` | 2 | CoreExtension, ExtensionRegistry |
-| `Core/Lexer/` | 3 | TemplateLexer, Token, TokenType |
+| `Core/Lexer/` | 12 | Delimiter, DirectiveReader, ElementTags, RawText, SourceText, Tag, TagAttribute, TagOutline, TagReader, TemplateLexer, Token, TokenType |
 | `Core/Loader/` | 4 | ArrayLoader, CachedLoader, ChainLoader, FileLoader |
 | `Core/Parser/` | 1 | TemplateParser |
-| `Core/Renderer/` | 5 | MemberAccess, SandboxRenderer, StreamRenderer, SyncRenderer, TemplateRuntime |
-| `Core/Security/` | 4 | DefaultSecurityPolicy, EscapeContextDetector, EscaperService, JavaScriptScanner |
+| `Core/Renderer/` | 8 | CompiledDirectory, CompiledFiles, MemberAccess, SandboxRenderer, StreamRenderer, SyncRenderer, TemplateRuntime, TraversedItems |
+| `Core/Security/` | 9 | DefaultSecurityPolicy, EscapeContextDetector, EscaperService, HtmlReading, HtmlTokenizer, JavaScriptScanner, JsonLiteral, OpenElements, ValueText |
 | `Enum/` | 6 | CacheStrategy, EscapeStrategy, FormatType, HtmlContext, NodeKind, RenderMode |
 | `Event/` | 4 | TemplateCompilationStarted, TemplateCompiled, TemplateRenderStarted, TemplateRendered |
-| `Exception/` | 13 | CacheException, CompilationException, ComponentException, ExtensionException, InvalidTemplateNameException, RenderException, SecurityException, SyntaxException, TemplateException, TemplateNotFoundException, TmCode, TokenizationException, UnsupportedFormatException |
+| `Exception/` | 14 | CacheException, CompilationException, CompiledFileException, ComponentException, ExtensionException, InvalidTemplateNameException, RenderException, SecurityException, SyntaxException, TemplateException, TemplateNotFoundException, TmCode, TokenizationException, UnsupportedFormatException |
 | `Integration/` | 2 | LifecycleEvents, RenderLog |
 | `Provider/` | 1 | TemplateServiceProvider |
 | `ValueObject/` | 6 | CompilationResult, RenderResult, SafeString, SourcePosition, TemplateName, TemplateSource |
 
-Total: **101 source files**. Generated from the source tree on 2026-12-07.
+Total: **123 source files**. Generated from the source tree on 2026-12-30.
 
 ## 14. Metrics
 
@@ -295,4 +338,4 @@ Total: **101 source files**. Generated from the source tree on 2026-12-07.
 | Runtime dependencies | kariricode/contract, kariricode/exception, psr/event-dispatcher, psr/log, psr/simple-cache |
 | ADRs / SPECs | 11 / 1 |
 
-Measured on PHP 8.4.28 with KaririCode Devkit 1.2.2 (2026-11-27); regenerate with `composer check`.
+Measured before 5.0.0, on PHP 8.4.28 with KaririCode Devkit 1.2.2 (2026-11-27). Section 13 lists the files of this version, and [QD-V4120-COMPLIANCE](../quality/QD-V4120-COMPLIANCE.md) has the results of its gates.

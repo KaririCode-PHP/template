@@ -13,6 +13,7 @@ use KaririCode\Contract\Exception\Runtime;
 use KaririCode\Contract\Exception\Validation;
 use KaririCode\Template\Exception\CacheException;
 use KaririCode\Template\Exception\CompilationException;
+use KaririCode\Template\Exception\CompiledFileException;
 use KaririCode\Template\Exception\ComponentException;
 use KaririCode\Template\Exception\ExtensionException;
 use KaririCode\Template\Exception\InvalidTemplateNameException;
@@ -25,6 +26,7 @@ use KaririCode\Template\Exception\TmCode;
 use KaririCode\Template\Exception\TokenizationException;
 use KaririCode\Template\Exception\UnsupportedFormatException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -70,6 +72,7 @@ final class ErrorCodesTest extends TestCase
             'componentProps'    => [ComponentException::propOfAnotherType('card', 'count', 'int', 'string'), null],
             'componentDup'      => [ComponentException::alreadyRegistered('card'), null],
             'cacheWrite'        => [CacheException::writeFailed('tpl_src_abc', $cause), 'secret detail'],
+            'compiledFile'      => [CompiledFileException::directoryLinked('/srv/app/templates'), '/srv/app/templates'],
             'unsafeOutput'      => [CompilationException::outputInJavaScriptString(1), null],
             'markupOutsideText' => [CompilationException::componentOutsideText(1), null],
         ];
@@ -93,6 +96,7 @@ final class ErrorCodesTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function rejectedValuesStayOutOfMessages(): void
     {
         foreach (self::allFactories() as $name => [$exception, $value]) {
@@ -153,5 +157,17 @@ final class ErrorCodesTest extends TestCase
         self::assertStringEndsWith('at line 3 in "emails/welcome"', $located->getMessage());
         self::assertSame('emails/welcome', $located->position?->file);
         self::assertSame(3, $located->position?->line);
+    }
+
+    #[Test]
+    public function aFailureThatHasItsTemplateKeepsItsPlaceWhenAnotherIsNamed(): void
+    {
+        $inParent = SyntaxException::unexpectedTag('x', 3)->withTemplate('layout');
+        $inPage   = $inParent->withTemplate('page');
+
+        self::assertSame($inParent, $inParent->withTemplate('layout'));
+        self::assertSame($inParent, $inPage->getPrevious());
+        self::assertSame('layout:3:0', $inPage->position?->toString());
+        self::assertStringEndsWith('at line 3 in "layout" in "page"', $inPage->getMessage());
     }
 }

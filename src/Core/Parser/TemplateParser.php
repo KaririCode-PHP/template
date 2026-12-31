@@ -23,10 +23,15 @@ use KaririCode\Template\Core\AST\Node\TemplateNode;
 use KaririCode\Template\Core\AST\Node\TextNode;
 use KaririCode\Template\Core\AST\Node\VariableNode;
 use KaririCode\Template\Core\Expression\ExpressionLexer;
+use KaririCode\Template\Core\Expression\NestingLimit;
+use KaririCode\Template\Core\Lexer\SourceText;
+use KaririCode\Template\Core\Lexer\TagAttribute;
+use KaririCode\Template\Core\Lexer\TagReader;
 use KaririCode\Template\Core\Lexer\TemplateLexer;
 use KaririCode\Template\Core\Lexer\Token;
 use KaririCode\Template\Core\Lexer\TokenType;
 use KaririCode\Template\Enum\EscapeStrategy;
+use KaririCode\Template\Exception\CompilationException;
 use KaririCode\Template\Exception\SyntaxException;
 
 /**
@@ -46,15 +51,28 @@ use KaririCode\Template\Exception\SyntaxException;
  *
  * Preconditions: the input is a complete template source.
  *
+ * Thread-safety: mutable while parsing; one instance per thread.
+ *
  * Side effects: none.
  *
  * Example:
  *
- *     $ast = (new TemplateParser())->parse('{% if user %}Hi{% endif %}');
+ * ```php
+ * use KaririCode\Template\Core\AST\Node\IfNode;
+ * use KaririCode\Template\Core\Parser\TemplateParser;
+ *
+ * $ast = (new TemplateParser())->parse('{% extends "layout" %}{% if vip %}Free shipping{% endif %}');
+ *
+ * assert($ast->parent === 'layout');
+ * assert($ast->body[0] instanceof IfNode);
+ * assert($ast->body[0]->branches[0]['condition'] === 'vip');
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — tokens in, immutable AST out.
  *
  * Spec V4.3.3 §28 #13 (Fail Fast): every failure is a coded, line-accurate exception.
+ *
+ * References: ADR-008; SPEC-001 §4.
  *
  * @see https://twig.symfony.com/doc/3.x/tags/index.html
  *
@@ -66,16 +84,50 @@ final class TemplateParser
     private array $tokens = [];
     private int $pos = 0;
 
+    /** How many blocks, elements and components are open around the current statement. */
+    private int $depth = 0;
+
+    /** The name of the template being read, which the nodes that a compiler merges into another template keep. */
+    private ?string $origin = null;
+
     public function __construct(
         private readonly TemplateLexer $lexer = new TemplateLexer(),
         private readonly ExpressionLexer $expressionLexer = new ExpressionLexer(),
     ) {}
 
-    /** @throws SyntaxException on grammar errors */
-    public function parse(string $source): TemplateNode
+    /**
+     * @param string|null $origin the name of the template, for the errors found after it was merged into another
+     *
+     * @throws SyntaxException on grammar errors and on nesting deeper than NestingLimit::LEVELS
+     */
+    public function parse(string $source, ?string $origin = null): TemplateNode
     {
-        $this->tokens = $this->lexer->tokenize($source);
+        return $this->template($this->lexer->tokenize($source), $origin);
+    }
+
+    /** @param list<Node> $nodes */
+    public static function isInert(array $nodes): bool
+    {
+        foreach ($nodes as $node) {
+            $inert = $node instanceof CommentNode || ($node instanceof TextNode && trim($node->content) === '');
+
+            if (!$inert) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // ── Statements ───────────────────────────────────────────────────────
+
+    /** @param list<Token> $tokens */
+    private function template(array $tokens, ?string $origin): TemplateNode
+    {
+        $this->origin = $origin;
+        $this->tokens = $tokens;
         $this->pos    = 0;
+        $this->depth  = 0;
         $parent       = null;
         $body         = [];
 
@@ -96,34 +148,31 @@ final class TemplateParser
             $body[] = $this->parseStatement();
         }
 
-        return new TemplateNode(body: $body, parent: $parent, line: 1);
+        return new TemplateNode(body: $body, parent: $parent, line: 1, origin: $origin);
     }
-
-    /** @param list<Node> $nodes */
-    public static function isInert(array $nodes): bool
-    {
-        foreach ($nodes as $node) {
-            $inert = $node instanceof CommentNode || ($node instanceof TextNode && trim($node->content) === '');
-
-            if (!$inert) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    // ── Statements ───────────────────────────────────────────────────────
 
     private function parseStatement(): Node
     {
         $token = $this->current();
 
+        if ($this->depth > NestingLimit::LEVELS) {
+            throw SyntaxException::nestingTooDeep(node: $token->type->name, line: $token->line);
+        }
+
+        ++$this->depth;
+        $node = $this->statement($token);
+        --$this->depth;
+
+        return $node;
+    }
+
+    private function statement(Token $token): Node
+    {
         switch ($token->type) {
             case TokenType::Text:
                 ++$this->pos;
 
-                return new TextNode($token->value, $token->line);
+                return new TextNode(content: $token->value, line: $token->line, verbatim: ($token->meta['verbatim'] ?? false) === true);
 
             case TokenType::Output:
             case TokenType::RawOutput:
@@ -169,6 +218,8 @@ final class TemplateParser
     {
         $tokens = $this->expressionLexer->tokenize($source, $line);
         $depth  = 0;
+
+        NestingLimit::check(tokens: $tokens, expression: $source, line: $line);
 
         foreach ($tokens as $index => $token) {
             $depth += self::depthDelta($token);
@@ -321,7 +372,7 @@ final class TemplateParser
             $expression = trim(substr($header, $tokens[1]->offset + 1));
             $this->requireExpression(expression: $expression, tag: 'set', line: $line);
 
-            return new SetNode(name: $name, expression: $expression, body: null, line: $line);
+            return new SetNode(name: $name, expression: $expression, body: null, line: $line, origin: $this->origin);
         }
 
         if ($tokens[1]->type !== TokenType::End) {
@@ -331,7 +382,7 @@ final class TemplateParser
         $body = $this->parseBody(until: ['endset'], opener: 'set', line: $line);
         $this->expectEnd(word: 'endset', opener: 'set', line: $line);
 
-        return new SetNode(name: $name, expression: null, body: $body, line: $line);
+        return new SetNode(name: $name, expression: null, body: $body, line: $line, origin: $this->origin);
     }
 
     private function parseBlock(string $header, int $line): BlockNode
@@ -345,43 +396,45 @@ final class TemplateParser
         if ($tokens[1]->type !== TokenType::End) {
             $shorthand = trim(substr($header, $tokens[1]->offset));
 
-            return new BlockNode(name: $tokens[0]->value, body: [$this->outputNode(source: $shorthand, escape: EscapeStrategy::Html, line: $line)], line: $line);
+            $body = [$this->outputNode(source: $shorthand, escape: EscapeStrategy::Html, line: $line)];
+
+            return new BlockNode(name: $tokens[0]->value, body: $body, line: $line, origin: $this->origin);
         }
 
         $body = $this->parseBody(until: ['endblock'], opener: 'block', line: $line);
         $this->expectEnd(word: 'endblock', opener: 'block', line: $line);
 
-        return new BlockNode(name: $tokens[0]->value, body: $body, line: $line);
+        return new BlockNode(name: $tokens[0]->value, body: $body, line: $line, origin: $this->origin);
     }
 
     private function parseInclude(string $header, int $line): IncludeNode
     {
-        $tokens   = $this->expressionLexer->tokenize($header, $line);
-        $keywords = $this->topLevelKeywords($tokens, ['ignore', 'with', 'only']);
-        $first    = $keywords === [] ? null : min(array_keys($keywords));
-        $template = trim($first === null ? $header : substr($header, 0, $tokens[$first]->offset));
-        $with     = null;
-        $only     = false;
-        $ignore   = false;
+        $tokens = $this->expressionLexer->tokenize($header, $line);
+        $end    = strlen($header);
+        $with   = null;
+        $only   = false;
+        $ignore = false;
 
-        $this->requireExpression(expression: $template, tag: 'include', line: $line);
+        // From the last option to the first, so that each one ends where the one after it starts.
+        foreach (array_reverse($this->topLevelKeywords($tokens, ['ignore', 'with', 'only']), true) as $index => $keyword) {
+            $start = $tokens[$index]->offset;
 
-        foreach ($keywords as $index => $keyword) {
-            if ($keyword === 'ignore') {
-                if (!($tokens[$index + 1] ?? null)?->is(TokenType::Name, 'missing')) {
-                    throw SyntaxException::includeIgnoreMalformed(expression: $header, line: $line);
-                }
-
-                $ignore = true;
-            } elseif ($keyword === 'with') {
-                $end  = array_search('only', $keywords, true);
-                $stop = $end === false ? strlen($header) : $tokens[$end]->offset;
-                $with = trim(substr($header, $tokens[$index]->offset + 4, $stop - $tokens[$index]->offset - 4));
-                $this->requireExpression(expression: $with, tag: 'include … with', line: $line);
-            } else {
-                $only = true;
+            if ($keyword === 'ignore' && !($tokens[$index + 1] ?? null)?->is(TokenType::Name, 'missing')) {
+                throw SyntaxException::includeIgnoreMalformed(expression: $header, line: $line);
             }
+
+            if ($keyword === 'with' && $with === null) {
+                $with = trim(substr($header, $start + strlen('with'), $end - $start - strlen('with')));
+                $this->requireExpression(expression: $with, tag: 'include … with', line: $line);
+            }
+
+            $only   = $only || $keyword === 'only';
+            $ignore = $ignore || $keyword === 'ignore';
+            $end    = $start;
         }
+
+        $template = trim(substr($header, 0, $end));
+        $this->requireExpression(expression: $template, tag: 'include', line: $line);
 
         return new IncludeNode(template: $template, with: $with, only: $only, ignoreMissing: $ignore, inlined: null, line: $line);
     }
@@ -408,7 +461,7 @@ final class TemplateParser
         $body = $this->parseBody(until: ['endmacro'], opener: 'macro', line: $line);
         $this->expectEnd(word: 'endmacro', opener: 'macro', line: $line);
 
-        return new MacroNode(name: $tokens[0]->value, parameters: $parameters, body: $body, line: $line);
+        return new MacroNode(name: $tokens[0]->value, parameters: $parameters, body: $body, line: $line, origin: $this->origin);
     }
 
     private function parseImport(string $header, int $line): ImportNode
@@ -423,7 +476,7 @@ final class TemplateParser
 
         $template = $this->stringLiteral(source: substr($header, 0, $tokens[$as]->offset), line: $line, tag: 'import');
 
-        return new ImportNode(template: $template, alias: $tokens[$as + 1]->value, names: [], line: $line);
+        return new ImportNode(template: $template, alias: $tokens[$as + 1]->value, names: [], line: $line, origin: $this->origin);
     }
 
     private function parseFrom(string $header, int $line): ImportNode
@@ -447,7 +500,7 @@ final class TemplateParser
             $names[$m[1]] = $m[2] ?? $m[1];
         }
 
-        return new ImportNode(template: $template, alias: '', names: $names, line: $line);
+        return new ImportNode(template: $template, alias: '', names: $names, line: $line, origin: $this->origin);
     }
 
     private function parseSpaceless(string $header, int $line): SpacelessNode
@@ -550,9 +603,11 @@ final class TemplateParser
     /** @return array<string, string> */
     private function componentProps(Token $open): array
     {
-        $props = [];
+        $props      = [];
+        $attributes = $open->meta['attributes'] ?? [];
 
-        foreach ($open->meta['attributes'] ?? [] as $name => $value) {
+        foreach (array_map('strval', array_keys($attributes)) as $name) {
+            $value = $attributes[$name];
 
             if (str_starts_with($name, ':') || $value === null) {
                 $props[str_starts_with($name, ':') ? $name : ':' . $name] = $value ?? 'true';
@@ -576,21 +631,21 @@ final class TemplateParser
         $line = $open->line;
         ++$this->pos;
 
-        $directives = $this->directiveExpressions($open, $line);
-        [$markup, $class] = isset($directives['class'])
-            ? $this->extractClassAttribute($open->meta['markup'] ?? '')
-            : [$open->meta['markup'] ?? '', []];
+        $directives       = $this->directiveExpressions($open, $line);
+        $markup           = new SourceText($open->meta['markup'] ?? '', $open->meta['lines'] ?? [0 => $line]);
+        [$markup, $class] = isset($directives['class']) ? $this->extractClassAttribute($markup) : [$markup, []];
         $selfClosing = ($open->meta['selfClosing'] ?? false) === true;
         $body        = $selfClosing || ($open->meta['void'] ?? false) === true ? [] : $this->directiveBody($open, $line);
 
         return new DirectiveNode(
-            tag: $open->value,
+            tag: $open->meta['name'] ?? $open->value,
             directives: $directives,
             attributes: $this->parseFragment($markup),
             body: $body,
             classAttribute: $class,
             selfClosing: $selfClosing,
             line: $line,
+            void: $open->meta['void'] ?? null,
         );
     }
 
@@ -620,27 +675,50 @@ final class TemplateParser
     }
 
     /**
-     * Removes the first static class="…" attribute from the markup and parses
-     * its value, which t:class merges with.
+     * Takes the class attribute that t:class merges with out of the markup and
+     * parses its value.
      *
-     * @return array{0: string, 1: list<Node>} markup without it, parsed value
+     * @return array{0: SourceText, 1: list<Node>} markup without it, parsed value
      */
-    private function extractClassAttribute(string $markup): array
+    private function extractClassAttribute(SourceText $markup): array
     {
-        $class  = [];
-        $markup = (string) preg_replace_callback(
-            '/\s+class\s*=\s*(?:"([^"]*)"|\'([^\']*)\')/i',
-            function (array $m) use (&$class): string {
-                $class = $this->parseFragment($m[1] ?? $m[2] ?? '');
+        foreach ((new TagReader($markup->text))->attributes() as $attribute) {
+            if (strcasecmp($attribute->name, 'class') === 0 && $this->isClassOfElement($attribute, $markup->text)) {
+                $value = $attribute->value ?? '';
+                $line  = $markup->lineAt($attribute->end) - substr_count($value, "\n");
 
-                return '';
-            },
-            $markup,
-            1,
-            flags: PREG_UNMATCHED_AS_NULL,
-        );
+                return [$markup->without($attribute->start, $attribute->end), $this->parseFragment(new SourceText($value, [0 => $line]))];
+            }
+        }
 
-        return [$markup, $class];
+        return [$markup, []];
+    }
+
+    /**
+     * Whether an element has a class attribute whatever the conditions of its tag say. As in 5.2.0, one with quotes and
+     * spaces around it counts for the element in any place.
+     */
+    private function isClassOfElement(TagAttribute $attribute, string $markup): bool
+    {
+        // Right after a statement, as in {% if a %}class="b", it belongs to that statement.
+        if ($attribute->start + strspn($markup, TagReader::SPACE . '/', $attribute->start) !== $attribute->at) {
+            return false;
+        }
+
+        return ($attribute->quoted && strspn($markup, TagReader::SPACE, $attribute->end) > 0)
+            || ($this->isWhole(substr($markup, 0, $attribute->start)) && $this->isWhole($attribute->value ?? ''));
+    }
+
+    /** Whether each block that starts in a part of a tag also ends in it, and the other way round. */
+    private function isWhole(string $markup): bool
+    {
+        try {
+            $this->parseFragment(new SourceText($markup));
+        } catch (CompilationException) {
+            return false; // An error of another kind is found again in the whole tag.
+        }
+
+        return true;
     }
 
     /** @return list<Node> the statements up to the element's closing tag, which is consumed */
@@ -662,13 +740,15 @@ final class TemplateParser
     }
 
     /** @return list<Node> */
-    private function parseFragment(string $markup): array
+    private function parseFragment(SourceText $markup): array
     {
-        if ($markup === '') {
+        if ($markup->text === '') {
             return [];
         }
 
-        return (new self($this->lexer, $this->expressionLexer))->parse($markup)->body;
+        $tokens = $this->lexer->tokenize($markup->text, $markup->lines);
+
+        return (new self($this->lexer, $this->expressionLexer))->template($tokens, $this->origin)->body;
     }
 
     /**
@@ -821,19 +901,22 @@ final class TemplateParser
      * @param list<Token>  $tokens
      * @param list<string> $keywords
      *
-     * @return array<int, string> token index → keyword, top level only
+     * @return array<int, string> token index → keyword, top level only; a member or a filter with such a name is none
      */
     private function topLevelKeywords(array $tokens, array $keywords): array
     {
-        $found = [];
-        $depth = 0;
+        $found    = [];
+        $depth    = 0;
+        $isMember = false;
 
         foreach ($tokens as $index => $token) {
             $depth += self::depthDelta($token);
 
-            if ($depth === 0 && $token->type === TokenType::Name && in_array($token->value, $keywords, true)) {
+            if ($depth === 0 && !$isMember && $token->type === TokenType::Name && in_array($token->value, $keywords, true)) {
                 $found[$index] = $token->value;
             }
+
+            $isMember = $token->is(TokenType::Punctuation, '.') || $token->is(TokenType::Punctuation, '|');
         }
 
         return $found;

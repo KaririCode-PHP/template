@@ -17,15 +17,34 @@ use KaririCode\Template\ValueObject\RenderResult;
  *
  * Preconditions: none.
  *
+ * Thread-safety: keeps compiled templates in memory; one instance per thread.
+ *
  * Side effects: executes compiled template code.
  *
  * Example:
  *
- *     $result = (new SyncRenderer($extensions, $components))->render($compiled, $context);
+ * ```php
+ * use KaririCode\Template\Core\Compiler\TemplateCompiler;
+ * use KaririCode\Template\Core\Component\ComponentRegistry;
+ * use KaririCode\Template\Core\Context\TemplateContext;
+ * use KaririCode\Template\Core\Extension\ExtensionRegistry;
+ * use KaririCode\Template\Core\Renderer\SyncRenderer;
+ * use KaririCode\Template\ValueObject\TemplateSource;
+ *
+ * $renderer = new SyncRenderer(new ExtensionRegistry(), new ComponentRegistry());
+ * $compiled = (new TemplateCompiler())->compile(TemplateSource::fromString('hello', 'Hi {{ name }}'));
+ *
+ * $result = $renderer->render($compiled, TemplateContext::of(['name' => 'Ana']));
+ *
+ * assert($result->output === 'Hi Ana');
+ * assert($result->mimeType === 'text/html');
+ * ```
  *
  * ARFA 1.3 P5: Continuous Observability — every render is measured (time, peak memory).
  *
  * Spec V4.3.3 §28 #6 (Don't Repeat Yourself): delegates execution to TemplateRuntime.
+ *
+ * References: ADR-013; SPEC-001 §3.
  *
  * @see \KaririCode\Template\Core\Renderer\TemplateRuntime
  *
@@ -33,7 +52,7 @@ use KaririCode\Template\ValueObject\RenderResult;
  */
 final class SyncRenderer implements Renderer
 {
-    private readonly TemplateRuntime $runtime;
+    private TemplateRuntime $runtime;
 
     /** @param (\Closure(string, array<string, mixed>, bool): string)|null $includeResolver */
     public function __construct(
@@ -43,6 +62,15 @@ final class SyncRenderer implements Renderer
         ?\Closure $includeResolver = null,
     ) {
         $this->runtime = new TemplateRuntime(extensions: $extensions, components: $components, access: $access, includeResolver: $includeResolver);
+    }
+
+    /** Copy that keeps compiled PHP in $directory; null is a private directory under the system temporary directory. */
+    public function withCompiledDirectory(?string $directory): self
+    {
+        $copy          = clone $this;
+        $copy->runtime = $this->runtime->withCompiledDirectory($directory);
+
+        return $copy;
     }
 
     #[\Override]

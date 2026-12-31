@@ -16,6 +16,8 @@ use KaririCode\Template\Core\AST\Node\SetNode;
 use KaririCode\Template\Core\AST\Node\SlotNode;
 use KaririCode\Template\Core\AST\Node\SpacelessNode;
 use KaririCode\Template\Core\AST\Node\TemplateNode;
+use KaririCode\Template\Core\Expression\NestingLimit;
+use KaririCode\Template\Exception\SyntaxException;
 
 /**
  * Depth-first AST rewriter: rebuilds every container with visited children,
@@ -26,23 +28,39 @@ use KaririCode\Template\Core\AST\Node\TemplateNode;
  * the inheritance merger and the import resolver all build on this class.
  *
  * Preconditions: subclasses override visit*() only for the nodes they rewrite; returning
- * null deletes the node.
+ * null deletes the node. A tree that nests deeper than NestingLimit::LEVELS is refused (TM_7014).
+ *
+ * Thread-safety: keeps a depth counter; do not share one between concurrent
+ * visits.
  *
  * Side effects: none: containers are rebuilt and the input tree is never mutated.
  *
  * Example:
  *
- *     $upper = new class extends AbstractAstTransformer {
- *         public function visitText(TextNode $node): ?Node
- *         {
- *             return new TextNode(strtoupper($node->content), $node->line);
- *         }
- *     };
- *     $ast = $upper->visit($ast);
+ * ```php
+ * use KaririCode\Template\Core\AST\Node\TextNode;
+ * use KaririCode\Template\Core\AST\Node;
+ * use KaririCode\Template\Core\AST\Visitor\AbstractAstTransformer;
+ * use KaririCode\Template\Core\Parser\TemplateParser;
+ *
+ * $shout = new class extends AbstractAstTransformer {
+ *     public function visitText(TextNode $node): ?Node
+ *     {
+ *         return new TextNode(strtoupper($node->content), $node->line);
+ *     }
+ * };
+ * $ast = (new TemplateParser())->parse('{% if paid %}thank you{% endif %}');
+ * $result = $shout->visit($ast);
+ *
+ * assert($result->body[0]->branches[0]['body'][0]->content === 'THANK YOU');
+ * assert($ast->body[0]->branches[0]['body'][0]->content === 'thank you');   // input untouched
+ * ```
  *
  * ARFA 1.3 P1: Immutable State Transformation — transformations return new trees; the input is never mutated.
  *
  * Spec V4.3.3 §28 #12 (Composition over Inheritance, max 2 levels): one level below AbstractAstVisitor.
+ *
+ * References: ADR-007.
  *
  * @see \KaririCode\Template\Core\AST\Visitor\AbstractAstVisitor
  *
@@ -50,10 +68,24 @@ use KaririCode\Template\Core\AST\Node\TemplateNode;
  */
 abstract class AbstractAstTransformer extends AbstractAstVisitor
 {
+    /** How many nodes are being visited around the current one. */
+    private int $nesting = 0;
+
+    /** @throws SyntaxException on nesting deeper than NestingLimit::LEVELS below the root */
     #[\Override]
     public function visit(Node $node): ?Node
     {
-        return parent::visit($this->rebuild($node));
+        if ($this->nesting > NestingLimit::LEVELS + 1) {
+            throw SyntaxException::nestingTooDeep(node: $node->kind->name, line: 0);
+        }
+
+        ++$this->nesting;
+
+        try {
+            return parent::visit($this->rebuild($node));
+        } finally {
+            --$this->nesting;
+        }
     }
 
     /**
@@ -79,7 +111,12 @@ abstract class AbstractAstTransformer extends AbstractAstVisitor
     private function rebuild(Node $node): Node
     {
         return match (true) {
-            $node instanceof TemplateNode  => new TemplateNode(body: $this->visitList($node->body), parent: $node->parent, line: $node->line),
+            $node instanceof TemplateNode  => new TemplateNode(
+                body: $this->visitList($node->body),
+                parent: $node->parent,
+                line: $node->line,
+                origin: $node->origin,
+            ),
             $node instanceof IfNode        => new IfNode(
                 branches: array_map(
                     fn(array $branch): array => [
@@ -101,9 +138,9 @@ abstract class AbstractAstTransformer extends AbstractAstVisitor
             ),
             $node instanceof SetNode       => $node->body === null
                 ? $node
-                : new SetNode(name: $node->name, expression: null, body: $this->visitList($node->body), line: $node->line),
+                : new SetNode(name: $node->name, expression: null, body: $this->visitList($node->body), line: $node->line, origin: $node->origin),
             $node instanceof SpacelessNode => new SpacelessNode($this->visitList($node->body), $node->line),
-            $node instanceof BlockNode     => new BlockNode(name: $node->name, body: $this->visitList($node->body), line: $node->line),
+            $node instanceof BlockNode     => new BlockNode(name: $node->name, body: $this->visitList($node->body), line: $node->line, origin: $node->origin),
             $node instanceof IncludeNode   => $node->inlined === null
                 ? $node
                 : new IncludeNode(
@@ -120,6 +157,7 @@ abstract class AbstractAstTransformer extends AbstractAstVisitor
                 body: $this->visitList($node->body),
                 line: $node->line,
                 namespace: $node->namespace,
+                origin: $node->origin,
             ),
             $node instanceof ComponentNode => new ComponentNode(
                 componentName: $node->componentName,
@@ -138,6 +176,7 @@ abstract class AbstractAstTransformer extends AbstractAstVisitor
                 classAttribute: $this->visitList($node->classAttribute),
                 selfClosing: $node->selfClosing,
                 line: $node->line,
+                void: $node->void,
             ),
             default                        => $node,
         };

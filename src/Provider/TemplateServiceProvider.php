@@ -32,18 +32,45 @@ use Psr\SimpleCache\CacheInterface;
  *
  * Preconditions: register() only binds; nothing is resolved before boot().
  *
+ * Thread-safety: immutable; register once, at boot.
+ *
  * Side effects: register() writes bindings into the container; boot() does nothing.
  *
  * Example:
  *
- *     $provider = new TemplateServiceProvider([__DIR__ . '/templates'], new EngineOptions(cache: CacheStrategy::Smart));
- *     $provider->register($container);
- *     $provider->boot();
- *     $engine = $container->get(TemplateEngine::class);
+ * ```php
+ * use KaririCode\Contract\DI\BindableContainer;
+ * use KaririCode\Template\Core\Console\CompileCommand;
+ * use KaririCode\Template\Core\TemplateEngine;
+ * use KaririCode\Template\Provider\TemplateServiceProvider;
+ *
+ * $container = new class implements BindableContainer {
+ *     private array $bound = [];
+ *     public function get(string $id): mixed { return $this->bound[$id](); }
+ *     public function has(string $id): bool { return isset($this->bound[$id]); }
+ *     public function bind(
+ *         string $abstract,
+ *         callable|string|null $concrete,
+ *         bool $singleton = false,
+ *     ): void
+ *     {
+ *         $this->bound[$abstract] = $concrete;
+ *     }
+ *     public function instance(string $abstract, mixed $value): void {}
+ * };
+ * $provider = new TemplateServiceProvider([__DIR__ . '/templates']);
+ * $provider->register($container);
+ * $provider->boot();
+ *
+ * assert($container->get(TemplateEngine::class) instanceof TemplateEngine);
+ * assert($container->has(CompileCommand::class));
+ * ```
  *
  * ARFA 1.3 P4: Protocol Agnosticism — configuration mapped to adapters at the edge.
  *
  * Spec V4.3.3 §31 (Ecosystem): implements kariricode/contract DI\ServiceProvider.
+ *
+ * References: ADR-009; SPEC-001 §2.
  *
  * @see \KaririCode\Contract\DI\ServiceProvider
  *
