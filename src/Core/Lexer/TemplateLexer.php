@@ -88,6 +88,10 @@ final class TemplateLexer
     /** The next tag of a component, wherever it stands: past the end of the source when there is none. */
     private int $component = -1;
 
+    /** The next delimiter, retained until the cursor passes its offset. */
+    private int $delimiter = -1;
+    private string $delimiterOpener = '';
+
     /** The TagOutline of the source, drawn for the first element with a directive. */
     private ?string $outline = null;
 
@@ -124,6 +128,8 @@ final class TemplateLexer
         $this->openDirectives = [];
         $this->directives     = new DirectiveReader($source);
         $this->component      = -1;
+        $this->delimiter      = -1;
+        $this->delimiterOpener = '';
         $this->outline        = null;
         $this->markup         = null;
         $this->withContent    = [];
@@ -183,11 +189,7 @@ final class TemplateLexer
     /** @return array{0: ?string, 1: int, 2: string} */
     private function nextSpecial(): array
     {
-        $best = [null, PHP_INT_MAX, ''];
-
-        if (preg_match('/' . Delimiter::OPENER . '/', $this->source, $m, PREG_OFFSET_CAPTURE, $this->cursor) === 1) {
-            $best = ['delimiter', $m[0][1], $m[0][0]];
-        }
+        $best = $this->nextDelimiter();
 
         if ($this->component < $this->cursor) {
             $found           = preg_match('/<\/?x-[a-zA-Z0-9]/', $this->source, $m, PREG_OFFSET_CAPTURE, $this->cursor) === 1;
@@ -211,6 +213,20 @@ final class TemplateLexer
         }
 
         return $best[0] === null ? [null, 0, ''] : $best;
+    }
+
+    /** @return array{0: ?string, 1: int, 2: string} */
+    private function nextDelimiter(): array
+    {
+        if ($this->delimiter < $this->cursor) {
+            $found = preg_match('/' . Delimiter::OPENER . '/', $this->source, $m, PREG_OFFSET_CAPTURE, $this->cursor) === 1;
+            $this->delimiter = $found ? $m[0][1] : PHP_INT_MAX;
+            $this->delimiterOpener = $found ? $m[0][0] : '';
+        }
+
+        return $this->delimiter === PHP_INT_MAX
+            ? [null, PHP_INT_MAX, '']
+            : ['delimiter', $this->delimiter, $this->delimiterOpener];
     }
 
     /**

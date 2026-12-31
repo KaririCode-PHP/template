@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\Template\Contract;
 
 use KaririCode\Template\Core\Context\TemplateContext;
+use KaririCode\Template\Exception\TemplateException;
 use KaririCode\Template\ValueObject\CompilationResult;
 use KaririCode\Template\ValueObject\RenderResult;
 
@@ -51,11 +52,14 @@ use KaririCode\Template\ValueObject\RenderResult;
  */
 interface Renderer
 {
+    /** @throws TemplateException when rendering fails, including CompiledFileException (TM_7061) */
     public function render(CompilationResult $compiled, TemplateContext $context): RenderResult;
 
     /**
      * @param positive-int $chunkSize
      * @return \Generator<int, string, void, void>
+     *
+     * @throws TemplateException during iteration, including CompiledFileException (TM_7061)
      */
     public function stream(CompilationResult $compiled, TemplateContext $context, int $chunkSize): \Generator;
 }

@@ -6,6 +6,8 @@ namespace KaririCode\Template\Tests\Integration;
 
 use KaririCode\Template\Contract\Loader;
 use KaririCode\Template\Core\Console\CompileCommand;
+use KaririCode\Template\Core\EngineOptions;
+use KaririCode\Template\Core\Security\DefaultSecurityPolicy;
 use KaririCode\Template\Core\TemplateEngine;
 use KaririCode\Template\Enum\FormatType;
 use KaririCode\Template\Core\Loader\ArrayLoader;
@@ -37,13 +39,55 @@ final class ConsoleCommandsTest extends TestCase
         rmdir($this->dir);
     }
 
-    private function command(?Loader $loader = null): CompileCommand
+    private function command(?Loader $loader = null, ?EngineOptions $options = null): CompileCommand
     {
-        $engine = new TemplateEngine($loader ?? new FileLoader([$this->dir], '.json', FormatType::Json));
+        $engine = new TemplateEngine($loader ?? new FileLoader([$this->dir], '.json', FormatType::Json), $options ?? new EngineOptions());
 
         return new CompileCommand($engine->compiler, $engine->loader, function (string $line, bool $isError): void {
             $this->lines[] = ($isError ? 'ERR ' : '') . $line;
-        });
+        }, $engine->options);
+    }
+
+    #[Test]
+    public function sandboxCheckUsesTheConfiguredPolicyWithoutRendering(): void
+    {
+        $loader = new ArrayLoader(['plain' => 'ok', 'conditional' => '{% if visible %}yes{% endif %}']);
+        $options = new EngineOptions(securityPolicy: new DefaultSecurityPolicy(allowedTags: []));
+        self::assertSame(0, $this->command($loader, $options)->run());
+
+        $this->lines = [];
+        self::assertSame(1, $this->command($loader, $options)->run(['--sandbox' => true]));
+        self::assertContains('Compiled: 1  Errors: 1', $this->lines);
+        self::assertCount(1, array_filter($this->lines, static fn (string $line): bool => str_starts_with($line, 'ERR   ✗ conditional: [TM_7033]')));
+    }
+
+    #[Test]
+    public function compiledDirectoryCheckUsesTheConfiguredDirectory(): void
+    {
+        $loader = new ArrayLoader(['plain' => 'ok']);
+        $options = new EngineOptions(compiledDirectory: $this->dir . '/layout.json');
+        self::assertSame(0, $this->command($loader, $options)->run());
+
+        $this->lines = [];
+        self::assertSame(1, $this->command($loader, $options)->run(['--check-compiled-directory' => true]));
+        self::assertContains('Compiled: 1  Errors: 1', $this->lines);
+        self::assertCount(1, array_filter($this->lines, static fn (string $line): bool => str_starts_with($line, 'ERR   ✗ compiled directory: [TM_7061]')));
+    }
+
+    #[Test]
+    public function compiledDirectoryCheckCreatesThePrivateDirectoryWhenMissing(): void
+    {
+        $path = $this->dir . '/compiled';
+        $options = new EngineOptions(compiledDirectory: $path);
+
+        try {
+            self::assertSame(0, $this->command(new ArrayLoader(['plain' => 'ok']), $options)->run(['--check-compiled-directory' => true]));
+            self::assertDirectoryExists($path);
+        } finally {
+            if (is_dir($path)) {
+                rmdir($path);
+            }
+        }
     }
 
     #[Test]

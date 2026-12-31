@@ -15,8 +15,9 @@ use KaririCode\Template\ValueObject\SafeString;
  * Nested objects become NESTED arrays, so dot-notation in templates resolves
  * naturally: a property graph user → address → city is reachable as
  * {{ user.address.city }}. An object that contains itself, as a child that knows
- * its parent does, is null where it comes back. A list object such as ArrayObject
- * has no public properties, so it becomes an empty array: pass an array instead.
+ * its parent does, is null where it comes back. A countable traversable such as
+ * ArrayObject exports its items, retaining keys and applying the same export
+ * rules (including TemplateVar) to its object items. Plain arrays stay unchanged.
  *
  * #[TemplateVar(alias: 'x')] overrides the context key for a property.
  *
@@ -25,7 +26,7 @@ use KaririCode\Template\ValueObject\SafeString;
  *
  * Thread-safety: stateless.
  *
- * Side effects: reads properties through Reflection and never writes them.
+ * Side effects: reads properties through Reflection and iterates countable traversables; never writes them.
  *
  * Example:
  *
@@ -136,9 +137,41 @@ final class DpoContextAdapter
         return match (true) {
             $raw && (is_string($value) || $value instanceof \Stringable) => new SafeString((string) $value),
             is_object($value) && !$value instanceof \DateTimeInterface && !$value instanceof \Stringable
-                => isset($around[spl_object_id($value)]) ? null : self::extractVariables($value, $around),
+                => self::exportObject($value, $around),
             default => $value,
         };
+    }
+
+    /**
+     * @param array<int, true> $around
+     *
+     * @return array<array-key, mixed>|null
+     */
+    private static function exportObject(object $value, array $around): ?array
+    {
+        if (isset($around[spl_object_id($value)])) {
+            return null;
+        }
+
+        return $value instanceof \Traversable && $value instanceof \Countable
+            ? self::exportItems($value, $around)
+            : self::extractVariables($value, $around);
+    }
+
+    /**
+     * @param \Traversable<mixed, mixed>&\Countable $value
+     * @param array<int, true> $around
+     *
+     * @return array<array-key, mixed>
+     */
+    private static function exportItems(\Traversable&\Countable $value, array $around): array
+    {
+        $around[spl_object_id($value)] = true;
+
+        return array_map(
+            static fn(mixed $item): mixed => self::exportValue(value: $item, raw: false, around: $around),
+            iterator_to_array($value),
+        );
     }
 
     /**

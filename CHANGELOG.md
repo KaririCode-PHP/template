@@ -5,6 +5,16 @@ All notable changes to this package are documented here. Format based on
 
 ## [Unreleased]
 
+### Added
+
+- Countable traversable properties in DPO contexts export their keyed items, applying TemplateVar and cycle handling to object items.
+- Optional compile-time sandbox and compiled-directory checks in `CompileCommand`.
+
+### Changed
+
+- Documented render and stream exceptions in the public contracts.
+- Cached the next delimiter and bounded component-prefix detection in the lexer, avoiding repeated suffix scans.
+
 ## [6.0.0] — 2026-12-31
 
 This update needs a check of your templates. The PHP API of 5.2.0 is complete: no class, method or property is

@@ -97,7 +97,7 @@ final class TemplateServiceProvider implements ServiceProvider
             // check; TemplateEngine is bound just above, so this one holds (E-077).
             assert($engine instanceof TemplateEngine);
 
-            return new CompileCommand($engine->compiler, $engine->loader);
+            return new CompileCommand(compiler: $engine->compiler, loader: $engine->loader, engineOptions: $engine->options);
         }, singleton: true);
     }
 

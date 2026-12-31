@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\Template\Contract;
 
 use KaririCode\Template\Enum\FormatType;
+use KaririCode\Template\Exception\TemplateException;
 use KaririCode\Template\ValueObject\RenderResult;
 use KaririCode\Template\ValueObject\TemplateName;
 
@@ -53,6 +54,8 @@ interface Engine
      * Render synchronously and return the full output string.
      *
      * @param array<string, mixed> $context Template variables
+     *
+     * @throws TemplateException when loading, compiling or rendering fails, including CompiledFileException (TM_7061)
      */
     public function render(string|TemplateName $name, array $context = [], ?FormatType $format = null): RenderResult;
 
@@ -67,6 +70,8 @@ interface Engine
      * @param positive-int         $chunkSize
      *
      * @return \Generator<int, string, void, void>
+     *
+     * @throws TemplateException during iteration, including CompiledFileException (TM_7061)
      */
     public function stream(string|TemplateName $name, array $context = [], int $chunkSize = 8192): \Generator;
 

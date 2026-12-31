@@ -56,6 +56,40 @@ final class DpoContextAdapterTest extends TestCase
     }
 
     #[Test]
+    public function countableTraversablesPreserveKeysAndExportAnnotatedItems(): void
+    {
+        $item = new class {
+            #[TemplateVar(alias: 'label')]
+            public string $name = 'Ana';
+            public string $internal = 'not exported';
+        };
+        $list = new \ArrayObject([2 => $item, 'second' => new \ArrayIterator([5 => 'Rui'])]);
+        $view = new class ($list, $item) {
+            public function __construct(public \ArrayObject $list, public object $item) {}
+
+            public array $plain = [];
+        };
+        $view->plain = [$item];
+
+        $context = DpoContextAdapter::merge($view, TemplateContext::empty());
+
+        self::assertSame([2 => ['label' => 'Ana'], 'second' => [5 => 'Rui']], $context->variables['list']);
+        self::assertSame([$item], $context->variables['plain']);
+    }
+
+    #[Test]
+    public function aListThatContainsItselfIsExportedAsNullAtTheCycle(): void
+    {
+        $list = new \ArrayObject();
+        $list[] = $list;
+        $view = new class ($list) {
+            public function __construct(public \ArrayObject $list) {}
+        };
+
+        self::assertSame(['list' => [null]], DpoContextAdapter::merge($view, TemplateContext::empty())->variables);
+    }
+
+    #[Test]
     public function datesAndTextObjectsStayObjects(): void
     {
         $date  = new \DateTimeImmutable('2026-01-02');

@@ -102,6 +102,25 @@ final class TemplateLexerTest extends TestCase
     }
 
     #[Test]
+    public function delimiterLookaheadSurvivesComponentsAndResetsBetweenSources(): void
+    {
+        $lexer = new TemplateLexer();
+        $tokens = $lexer->tokenize('<x-alert title="{{ ignored }}"/>{% verbatim %}{{ raw }}{% endverbatim %}{{ actual }}');
+
+        self::assertSame(
+            [TokenType::ComponentOpen, TokenType::Text, TokenType::Output, TokenType::Eof],
+            array_map(static fn(Token $token): TokenType => $token->type, $tokens),
+        );
+        self::assertSame('{{ raw }}', $tokens[1]->value);
+        self::assertSame('actual', $tokens[2]->value);
+
+        $lexer->tokenize('<p t:if="active">only text</p>');
+        $tokens = $lexer->tokenize('{{ next }}');
+        self::assertSame(TokenType::Output, $tokens[0]->type);
+        self::assertSame('next', $tokens[0]->value);
+    }
+
+    #[Test]
     public function lineNumbersAreTracked(): void
     {
         $tokens = (new TemplateLexer())->tokenize("a\nb\n{{ x }}");
