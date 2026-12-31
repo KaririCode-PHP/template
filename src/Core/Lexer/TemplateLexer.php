@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Template\Core\Lexer;
 
+use KaririCode\Template\Exception\CompilationException;
 use KaririCode\Template\Exception\SyntaxException;
 use KaririCode\Template\Exception\TokenizationException;
 
@@ -159,6 +160,23 @@ final class TemplateLexer
         $this->tokens[] = new Token(type: TokenType::Eof, value: '', line: $this->line, offset: $this->length);
 
         return $this->mergeAdjacentText($this->tokens);
+    }
+
+    /**
+     * Return the tokens emitted before the first lexical failure for advisory diagnostics.
+     * The ordinary tokenizer remains authoritative and still throws on malformed input.
+     * No continuation is attempted beyond an ambiguous delimiter or structural boundary.
+     *
+     * @return list<Token>
+     * @internal Used by the opt-in compile diagnostics; never a compiler input.
+     */
+    public function diagnosticPrefix(string $source): array
+    {
+        try {
+            return $this->tokenize($source);
+        } catch (CompilationException) {
+            return $this->tokens;
+        }
     }
 
     /**

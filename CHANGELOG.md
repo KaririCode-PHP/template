@@ -13,7 +13,7 @@ Target release: 6.1.0.
 - Optional compile-time sandbox and compiled-directory checks in `CompileCommand`.
 - Opt-in markup diagnostics report misplaced directives and unmatched opening tags in statically literal HTML/email partials, macros and captured set blocks; straight-line fragments with opaque interpolations produce qualified warnings.
 - Opt-in `--diagnostics` reports ignored legacy tag headers and repeated literal hash keys, including multiple warnings in one source, without changing the accepted grammar or the exit status.
-- Independent output syntax diagnostics report multiple malformed output expressions in a single run; ordinary compilation remains fail-fast.
+- Independent output syntax diagnostics report multiple malformed output expressions in a single run; ordinary compilation remains fail-fast. Earlier diagnostics survive a later lexical failure, without guessing missing boundaries.
 
 ### Changed
 
