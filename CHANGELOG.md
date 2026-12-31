@@ -5,7 +5,7 @@ All notable changes to this package are documented here. Format based on
 
 ## [Unreleased]
 
-## [6.0.0] — 2026-12-30
+## [6.0.0] — 2026-12-31
 
 This update needs a check of your templates. The PHP API of 5.2.0 is complete: no class, method or property is
 gone. In your own code, look at two things under *Changed*: a loader that you wrote, and uses of
