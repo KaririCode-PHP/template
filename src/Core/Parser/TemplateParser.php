@@ -199,7 +199,12 @@ final class TemplateParser
         }
     }
 
-    private function parseOutput(Token $token): Node
+    /**
+     * Parse an isolated output token without relying on the surrounding block.
+     *
+     * @internal Used by the opt-in CLI diagnostic pass; callers provide an output or raw-output token.
+     */
+    public function parseOutput(Token $token): Node
     {
         if ($token->value === '') {
             throw SyntaxException::outputTagEmpty(expression: '', line: $token->line);
