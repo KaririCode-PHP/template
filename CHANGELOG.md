@@ -11,6 +11,7 @@ Target release: 6.1.0.
 
 - Countable traversable properties in DPO contexts export their keyed items, applying TemplateVar and cycle handling to object items.
 - Optional compile-time sandbox and compiled-directory checks in `CompileCommand`.
+- Opt-in markup diagnostics report misplaced directives and unmatched opening tags in statically literal HTML/email partials, macros and captured set blocks.
 - Opt-in `--diagnostics` reports ignored legacy tag headers and repeated literal hash keys, including multiple warnings in one source, without changing the accepted grammar or the exit status.
 
 ### Changed

@@ -553,7 +553,7 @@ exit((new CompileCommand(compiler: $engine->compiler, loader: $engine->loader, e
 ]));
 ```
 
-`--diagnostics` reports ignored legacy tag headers and repeated literal hash keys with template names and line numbers. It does not refuse templates accepted by 6.0 or change the exit status. Multiple warnings can be reported in one run; fatal compilation errors still stop compilation of the affected source.
+`--diagnostics` reports ignored legacy tag headers and repeated literal hash keys with template names and line numbers. It does not refuse templates accepted by 6.0 or change the exit status. For HTML and email, it also warns about literal partials, macros and captured set blocks containing misplaced directives or unmatched opening tags. It does not infer the output of dynamic fragments. Multiple warnings can be reported in one run; fatal compilation errors still stop compilation of the affected source.
 
 `--format=json` compiles every template as that format. Opt in to `--sandbox` to enforce the configured
 policy against compilation metadata and `--check-compiled-directory` to check the directory the renderer

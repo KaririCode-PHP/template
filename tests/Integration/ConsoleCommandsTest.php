@@ -93,6 +93,38 @@ final class ConsoleCommandsTest extends TestCase
     }
 
     #[Test]
+    public function markupDiagnosticsWarnAboutIndependentLiteralFragments(): void
+    {
+        $loader = new ArrayLoader([
+            'partial' => '<div>',
+            'attribute' => 't:class="active"',
+            'macro' => '{% macro m() %}<section>{% endmacro %}',
+            'capture' => '{% set part %}<span>{% endset %}',
+            'valid' => '<div title="t:if=none"><br><!-- <div> --><script>const x = "<b>";</script></div>',
+        ]);
+        self::assertSame(0, $this->command($loader)->run(['--diagnostics' => true]));
+        $warnings = array_values(array_filter($this->lines, static fn(string $line): bool => str_starts_with($line, '  ! ')));
+        self::assertCount(4, $warnings);
+        self::assertContains('  ! partial: line 1: Fragment opens an element without closing it', $warnings);
+        self::assertContains('  ! attribute: line 1: Fragment contains a directive outside a tag', $warnings);
+        self::assertContains('  ! macro: line 1: Fragment opens an element without closing it', $warnings);
+        self::assertContains('  ! capture: line 1: Fragment opens an element without closing it', $warnings);
+    }
+
+    #[Test]
+    public function markupDiagnosticsDoNotClassifyNonHtmlOrDynamicFragments(): void
+    {
+        $loader = new ArrayLoader(['plain' => '<div> t:if="active"'], FormatType::Text);
+        self::assertSame(0, $this->command($loader)->run(['--diagnostics' => true]));
+        self::assertSame([], array_values(array_filter($this->lines, static fn(string $line): bool => str_starts_with($line, '  ! '))));
+
+        $this->lines = [];
+        $loader = new ArrayLoader(['dynamic' => '{% if active %}<div>{% endif %}{% if active %}</div>{% endif %}']);
+        self::assertSame(0, $this->command($loader)->run(['--diagnostics' => true]));
+        self::assertSame([], array_values(array_filter($this->lines, static fn(string $line): bool => str_starts_with($line, '  ! '))));
+    }
+
+    #[Test]
     public function sandboxCheckUsesTheConfiguredPolicyWithoutRendering(): void
     {
         $loader = new ArrayLoader(['plain' => 'ok', 'conditional' => '{% if visible %}yes{% endif %}']);

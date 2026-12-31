@@ -9,8 +9,10 @@ use KaririCode\Template\Contract\Loader;
 use KaririCode\Template\Contract\TemplateCatalog;
 use KaririCode\Template\Core\EngineOptions;
 use KaririCode\Template\Core\Loader\CachedLoader;
+use KaririCode\Template\Core\Parser\TemplateParser;
 use KaririCode\Template\Core\Renderer\CompiledDirectory;
 use KaririCode\Template\Enum\FormatType;
+use KaririCode\Template\Exception\TemplateException;
 use KaririCode\Template\ValueObject\TemplateName;
 use KaririCode\Template\ValueObject\TemplateSource;
 
@@ -178,6 +180,20 @@ final class CompileCommand
     {
         foreach ((new SyntaxDiagnostics())->inspect($source->content) as [$line, $message]) {
             $this->writeln("  ! {$source->name->value}: line {$line}: {$message}");
+        }
+
+        if (!in_array($source->format, [FormatType::Html, FormatType::Email], true)) {
+            return;
+        }
+
+        try {
+            $visitor = new MarkupDiagnostics();
+            $visitor->visit((new TemplateParser())->parse($source->content));
+            foreach ($visitor->warnings() as [$line, $message]) {
+                $this->writeln("  ! {$source->name->value}: line {$line}: {$message}");
+            }
+        } catch (TemplateException) {
+            // The compiler reports the original coded error.
         }
     }
 
