@@ -121,7 +121,10 @@ final class EscapeContextDetectorTest extends TestCase
         yield 'after a handler'             => ['<a onclick="go(\'x\')" title="', HtmlContext::Attribute];
         yield 'whitespace before url'       => ["<a href=\" \t", HtmlContext::Url];
         yield 'references before url'       => ['<a href="&#x20;&#9;&Tab;', HtmlContext::Url];
-        yield 'text before url'             => ['<a href=" x', HtmlContext::Attribute];
+        yield 'text before url'             => ['<a href=" x_', HtmlContext::Attribute];
+        yield 'scheme characters before url' => ['<a href=" x-1+2.', HtmlContext::Url];
+        yield 'colon before url'            => ['<a href="x:', HtmlContext::Attribute];
+        yield 'ampersand before url'        => ['<a href="x&amp;', HtmlContext::Attribute];
         yield 'attribute after a script'    => ['<script>x</script><p title="', HtmlContext::Attribute];
         yield 'vertical tab in a value'     => ["<a title=x\vonclick=\"", HtmlContext::AttrUnquoted];
         yield 'vertical tab in a name'      => ["<a\vhref=\"", HtmlContext::Text];
@@ -164,7 +167,7 @@ final class EscapeContextDetectorTest extends TestCase
     private static function contextOf(Attr $attribute): HtmlContext
     {
         $isQuoted = str_contains($attribute->value, 'HERE NOW');
-        $isStart  = trim(strstr($attribute->value, 'HERE', true) ?: '', "\x00..\x20") === '';
+        $isStart  = preg_match('/[^\x00-\x20a-zA-Z0-9+.\-]/', strstr($attribute->value, 'HERE', true) ?: '') === 0;
 
         return match (true) {
             str_starts_with($attribute->name, 'on')       => $isQuoted ? HtmlContext::EventHandler : HtmlContext::EventHandlerUnquoted,

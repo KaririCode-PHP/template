@@ -81,12 +81,15 @@ Rules:
 - **URL checks apply at the start of the value**, where a scheme can be injected; later
   segments (`/users/{{ id }}`) are plain attribute text (Latte's rule). Literal text the
   URL parser strips (spaces and C0 controls, written plainly or as references) does not
-  end the start, and neither does an output, which may print nothing: in
+  end the start. Nor do letters, digits, `+`, `-` and `.`, because a value behind them can
+  complete a scheme, as in `{{ a }}-{{ b }}` and `data{{ n }}`; a browser reads `page-a:b`
+  as a URL of the scheme `page-a`. Nor does an output, which may print nothing: in
   `href="{{ a }}{{ b }}"` both values are checked. What stands before the first `:` of a
-  value counts as a scheme when it has only the characters of one, also when it is empty or
-  starts with a digit, `+`, `-` or `.`: the output before it may have written `javascript`,
-  or the `ms` of `ms-word:`. So the part with the colon is refused wherever a scheme is split,
-  unless that part is itself a scheme of the list: `s` and `ftp:` give `sftp:`.
+  value counts as a scheme when it has only the characters of one (spaces do not count), also
+  when it is empty or starts with a digit, `+`, `-` or `.`: the output before it may have
+  written `javascript`, or the `ms` of `ms-word:`. So when outputs side by side split a scheme,
+  the one with the colon is left out, unless it starts with a scheme of the list: `s` and
+  `ftp:` give `sftp:`.
 - **Text of a branch counts only when it is written.** Each branch of a condition, the
   body of a loop and its `else`, the default content of a `{% slot %}` and an element with
   `t:if` or `t:foreach` are read from the place where the construct stands, not one after
@@ -142,8 +145,8 @@ Rules:
   template of its own, which the page loads with `src`, gives such a document the right ones.
 - **An SVG animation writes attributes.** `<animate>` and `<set>` can write the `href` of the link
   around them, so their `to`, `from` and `by` are checked like a URL, and so is each part of
-  `values`, which is a list with `;` between its parts. Numbers, colors, lengths and times pass
-  the check: none of them has a colon behind a name.
+  `values`, which is a list with `;` between its parts. Numbers, colors, lengths and times
+  such as `2s` pass the check: none of them has a colon.
 - **A `&` of the template can take the value with it.** A browser decodes an attribute before it
   reads the URL, the document or the code in it. So `&` and a value such as `Tab;javascript:…` are a
   tab, which a URL loses at its start, and then the scheme; in a `srcdoc` or a `style`, `&` and
@@ -154,8 +157,9 @@ Rules:
   Behind more of a reference, as in `&#x{{ code }}`, compilation fails with `TM_7070`. Where a URL
   may start only a number and six names count: `&colon;`, `&period;`, `&plus;` and `&fjlig;` give
   characters of a scheme, and a browser leaves out those of `&Tab;` and `&NewLine;`. So
-  `{{ base }}&page{{ number }}` compiles. In an event handler only a number counts, because a value
-  is JSON there. At all other places the character is a part of the value.
+  `{{ base }}&page{{ number }}` compiles, but `{{ base }}&p{{ number }}` and `&f{{ number }}` do
+  not: `&p` can become `&plus;`, and `&f` can become `&fjlig;`. In an event handler only a number
+  counts, because a value is JSON there. At all other places the character is a part of the value.
 - **Values in JavaScript are JSON literals, so they belong in code position.** A
   `JavaScriptScanner` follows `<script>` bodies (unless their `type` names a data block)
   and decoded `on*` values; an escaped output inside a string, template literal or

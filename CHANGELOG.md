@@ -68,7 +68,7 @@ gone. In your own code, look at two things under *Changed*: a loader that you wr
   in a quoted value of a plain attribute, an output works as before.
 - **What an SVG animation writes is checked like a URL**: `to`, `from`, `by` and each part of `values` in
   `<animate>` and `<set>`. These elements can write the `href` of the link around them, and 5.2.0 printed
-  `javascript:` there. Numbers, colors, lengths and times stay as they are.
+  `javascript:` there. Numbers, colors, lengths and times such as `2s` stay as they are.
 - **A value completes no character reference that could change the scheme of a URL, or write a quote or a tag where
   a browser reads an attribute again.** In `href="{{ base }}&{{ query }}"` with an empty `base`, a value such as
   `Tab;javascript:…` passed the check of the scheme: a browser reads `&Tab;` as a tab, and leaves a tab out there.
@@ -76,7 +76,8 @@ gone. In your own code, look at two things under *Changed*: a loader that you wr
   if a template has `&` right before an output in a URL that starts with an output, or in a `srcdoc`.** The page
   has `&amp;` for such a `&` now, also in front of a condition or a loop and at the end of their parts; a browser
   reads the same URL and the same text. An output behind more of such a reference, as in `&#x{{ code }};`, fails to
-  compile there and in an event handler (7070): write `&amp;` for the `&`.
+  compile there and in an event handler (7070), and so does `href="{{ base }}&p{{ n }}"`, because `&p` can become
+  `&plus;`: write `&amp;` for the `&`.
 - **The place of an output is found as a browser finds it.** Where 5.2.0 misread the markup, it escaped
   the outputs after it for another place or left a URL unchecked. **Update soon if a condition writes the
   name of an element whose tag prints a URL or a value in an event handler.** The other cases are a
@@ -146,11 +147,18 @@ gone. In your own code, look at two things under *Changed*: a loader that you wr
   (`TM_7070`) also when an earlier branch closed the string, and so does one in a
   script whose `type` depends on a condition.
 - A value that starts with `:` is left out at the start of a URL attribute, and so is one
-  with only digits, letters, `+`, `-` and `.` before its first `:`, such as `-word:x`. The
-  second of two outputs side by side could complete a scheme that the check of the first did
-  not see. **A port printed after its host is left out too**: with
-  `href="{{ host }}{{ port }}"` and a port of `:8080`, join both in PHP and print one
-  value. A relative URL such as `10:30` needs `./` in front.
+  that starts with a digit, `+`, `-` or `.` and has only these, letters and spaces before its
+  first `:`, such as `-word:x`. The second of two outputs side by side could complete a scheme
+  that the check of the first did not see. **Look for URLs that two outputs write**: in
+  `href="{{ host }}{{ port }}"` a port of `:8080` is left out, and in
+  `href="{{ base }}{{ id }}"` an id of `1:23`. Print one value, as in `{{ base ~ id }}`. A
+  relative URL such as `10:30` needs `./` in front.
+- **Letters, digits, `+`, `-` and `.` of the template do not end the start of a URL.** In
+  `href="{{ a }}-{{ b }}"` and `src="data{{ n }}"` the value behind them could complete a
+  scheme, and 5.2.0 did not check it. **Update soon if a URL in your templates starts in one
+  of these two ways.** A value with a colon is left out there now, such as `a:b` in
+  `href="page-{{ id }}"`, which a browser reads as a URL of the scheme `page-a`, or `1:2` in
+  `href="{{ base }}page{{ n }}"`. Print one value there, as in `{{ base ~ "page" ~ n }}`.
 - A hash with an array as computed key, such as `{([1]): 2}`, fails the render with
   `RenderException` (7020). It ended the PHP process with an error that no `catch`
   receives.

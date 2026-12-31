@@ -106,6 +106,28 @@ final class EscapingTest extends EngineTestCase
     }
 
     /** @return iterable<string, array{0: string, 1: array<string, mixed>, 2: string}> template, context, expected */
+    public static function schemesThatTheTemplateWritesInPart(): iterable
+    {
+        yield 'dash between'    => ['<a href="{{ a }}-{{ b }}">', ['a' => 'ms', 'b' => 'word:x'], '<a href="ms-">'];
+        yield 'letter between'  => ['<a href="{{ a }}s{{ b }}">', ['a' => 'java', 'b' => 'cript:alert(1)'], '<a href="javas">'];
+        yield 'text before'     => ['<iframe src="data{{ b }}">', ['b' => ':text/html,<script>alert(1)</script>'], '<iframe src="data">'];
+        yield 'without quotes'  => ['<a href=java{{ b }}>', ['b' => 'script:alert(1)'], '<a href=java>'];
+        yield 'text of a part'  => ['<a href="{% if a %}java{% endif %}{{ b }}">', ['a' => true, 'b' => 'script:alert(1)'], '<a href="java">'];
+        yield 'no colon'        => ['<a href="page{{ b }}.html">', ['b' => 2], '<a href="page2.html">'];
+        yield 'behind a slash'  => ['<a href="a/{{ b }}">', ['b' => 'c:d'], '<a href="a/c:d">'];
+        yield 'behind a query'  => ['<a href="a?{{ b }}">', ['b' => 'c:d'], '<a href="a?c:d">'];
+    }
+
+    /** @param array<string, mixed> $data */
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('schemesThatTheTemplateWritesInPart')]
+    public function aValueCompletesNoSchemeThatTheTemplateStarts(string $template, array $data, string $expected): void
+    {
+        self::assertSame($expected, $this->render($template, $data));
+    }
+
+    /** @return iterable<string, array{0: string, 1: array<string, mixed>, 2: string}> template, context, expected */
     public static function urlsAfterUnwrittenText(): iterable
     {
         yield 'else'                   => ['<a href="{% if u %}/profile{% else %}{{ v }}{% endif %}">', [], '<a href="">'];

@@ -656,14 +656,15 @@ final class HtmlTokenizer
     }
 
     /**
-     * Literal text of an attribute value. Only text the URL parser keeps ends the value start:
-     * it strips leading C0 controls and spaces, written plainly or as references.
+     * Literal text of an attribute value. The first character that is in no scheme ends the start of a URL. The URL
+     * parser strips leading C0 controls and spaces, written plainly or as references, and behind letters such as
+     * `data` or `java` a value could complete a scheme.
      */
     private function consumeValue(string $text, int $start, int $end): void
     {
         $value = self::decoded(substr($text, $start, $end - $start));
 
-        if (trim($value, "\x00..\x20") !== '' && !$this->isInUrlList()) {
+        if (preg_match('/[^\x00-\x20a-zA-Z0-9+.\-]/', $value) === 1 && !$this->isInUrlList()) {
             $this->valueStart = false;
         }
 
