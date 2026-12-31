@@ -58,7 +58,7 @@ final class ConsoleCommandsTest extends TestCase
         $this->lines = [];
         self::assertSame(1, $this->command($loader, $options)->run(['--sandbox' => true]));
         self::assertContains('Compiled: 1  Errors: 1', $this->lines);
-        self::assertCount(1, array_filter($this->lines, static fn (string $line): bool => str_starts_with($line, 'ERR   ✗ conditional: [TM_7033]')));
+        self::assertCount(1, array_filter($this->lines, static fn(string $line): bool => str_starts_with($line, 'ERR   ✗ conditional: [TM_7033]')));
     }
 
     #[Test]
@@ -71,7 +71,7 @@ final class ConsoleCommandsTest extends TestCase
         $this->lines = [];
         self::assertSame(1, $this->command($loader, $options)->run(['--check-compiled-directory' => true]));
         self::assertContains('Compiled: 1  Errors: 1', $this->lines);
-        self::assertCount(1, array_filter($this->lines, static fn (string $line): bool => str_starts_with($line, 'ERR   ✗ compiled directory: [TM_7061]')));
+        self::assertCount(1, array_filter($this->lines, static fn(string $line): bool => str_starts_with($line, 'ERR   ✗ compiled directory: [TM_7061]')));
     }
 
     #[Test]
