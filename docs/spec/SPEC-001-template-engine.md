@@ -63,8 +63,9 @@ to legacy header and markup warnings. It uses the existing output parser and the
 expression compiler without resolving extensions or context-dependent inheritance
 and macro calls. It is an advisory pass; it never executes generated code, changes
 the accepted grammar, or substitutes for the ordinary fail-fast compilation. If
-the template lexer cannot produce its token stream, this pass cannot recover
-subsequent errors. The command's error count remains the number of failed
+the template lexer cannot produce its complete token stream, the advisory pass
+inspects the tokens emitted before the first lexical failure. The ordinary
+compiler reports that failure; no tokens are inferred beyond it. The command's error count remains the number of failed
 templates (plus any failed directory check). Markup diagnostics distinguish definite
 literal boundaries from potential boundaries in straight-line fragments that contain
 opaque output expressions. Control flow and runtime include content remain unknown.

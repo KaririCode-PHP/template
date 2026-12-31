@@ -40,7 +40,7 @@ final class SyntaxDiagnostics
     public function inspect(string $source): iterable
     {
         $blocks = [];
-        foreach ((new TemplateLexer())->tokenize($source) as $token) {
+        foreach ((new TemplateLexer())->diagnosticPrefix($source) as $token) {
             try {
                 if ($token->type === TokenType::Tag) {
                     yield from $this->inspectTag($token, $blocks);

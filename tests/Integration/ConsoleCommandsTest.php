@@ -106,6 +106,19 @@ final class ConsoleCommandsTest extends TestCase
     }
 
     #[Test]
+    public function diagnosticsPreserveEarlierErrorsWhenTheLexerCannotFinish(): void
+    {
+        $loader = new ArrayLoader(['broken' => "{{ 1 + }}\n{{ }}\n{{ unfinished", 'plain' => 'ok']);
+        self::assertSame(1, $this->command($loader)->run(['--diagnostics' => true]));
+        $warnings = array_values(array_filter($this->lines, static fn(string $line): bool => str_starts_with($line, '  ! broken:')));
+        self::assertCount(2, $warnings);
+        self::assertStringContainsString('line 1: [TM_', $warnings[0]);
+        self::assertStringContainsString('line 2: [TM_', $warnings[1]);
+        self::assertCount(1, array_filter($this->lines, static fn(string $line): bool => str_starts_with($line, 'ERR   ✗ broken: [TM_7010]')));
+        self::assertContains('Compiled: 1  Errors: 1', $this->lines);
+    }
+
+    #[Test]
     public function independentOutputDiagnosticsDeferInheritanceAndMacroResolution(): void
     {
         $loader = new ArrayLoader([
