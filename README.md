@@ -548,9 +548,12 @@ use KaririCode\Template\Core\Console\CompileCommand;
 exit((new CompileCommand(compiler: $engine->compiler, loader: $engine->loader, engineOptions: $engine->options))->run([
     '--verbose' => true,
     '--sandbox' => true,
+    '--diagnostics' => true,
     '--check-compiled-directory' => true,
 ]));
 ```
+
+`--diagnostics` reports ignored legacy tag headers and repeated literal hash keys with template names and line numbers. It does not refuse templates accepted by 6.0 or change the exit status. Multiple warnings can be reported in one run; fatal compilation errors still stop compilation of the affected source.
 
 `--format=json` compiles every template as that format. Opt in to `--sandbox` to enforce the configured
 policy against compilation metadata and `--check-compiled-directory` to check the directory the renderer

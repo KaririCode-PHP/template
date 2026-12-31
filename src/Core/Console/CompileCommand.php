@@ -26,7 +26,7 @@ use KaririCode\Template\ValueObject\TemplateSource;
  * Options: --format=<fmt> overrides each template's own format; --verbose
  * lists every compiled template. --sandbox enforces the configured security policy;
  * --check-compiled-directory checks (and creates when missing) the directory used
- * for compiled files. Exit code 0 when all checks pass, 1 otherwise.
+ * for compiled files. --diagnostics reports ignored legacy tag-header syntax. Exit code 0 when all checks pass, 1 otherwise.
  *
  * Preconditions: the loader must implement TemplateCatalog so that templates can be
  * enumerated.
@@ -120,8 +120,6 @@ final class CompileCommand
      */
     private function compileAll(array $options, ?FormatType $format): array
     {
-        $verbose = (bool) ($options['--verbose'] ?? false);
-        $sandbox = (bool) ($options['--sandbox'] ?? false);
         $errors = 0;
         $compiled = 0;
 
@@ -130,7 +128,7 @@ final class CompileCommand
         }
 
         foreach ($this->discoverTemplates() as $name) {
-            if ($this->compileOne(name: $name, format: $format, verbose: $verbose, sandbox: $sandbox)) {
+            if ($this->compileOne(name: $name, format: $format, options: $options)) {
                 ++$compiled;
             } else {
                 ++$errors;
@@ -140,8 +138,11 @@ final class CompileCommand
         return [$compiled, $errors];
     }
 
-    /** Compiles one template, reporting a failure instead of throwing it; true when it compiled. */
-    private function compileOne(string $name, ?FormatType $format, bool $verbose, bool $sandbox): bool
+    /**
+     * Compiles one template, reporting a failure instead of throwing it; true when it compiled.
+     * @param array<string, mixed> $options
+     */
+    private function compileOne(string $name, ?FormatType $format, array $options): bool
     {
         try {
             $source = $this->loader->load(TemplateName::of($name));
@@ -150,13 +151,17 @@ final class CompileCommand
                 $source = new TemplateSource(name: $source->name, content: $source->content, format: $format, path: $source->path);
             }
 
+            if ((bool) ($options['--diagnostics'] ?? false)) {
+                $this->reportDiagnostics($source);
+            }
+
             $compiled = $this->compiler->compile($source);
 
-            if ($sandbox) {
+            if ((bool) ($options['--sandbox'] ?? false)) {
                 $this->engineOptions->securityPolicy->enforce($compiled);
             }
 
-            if ($verbose) {
+            if ((bool) ($options['--verbose'] ?? false)) {
                 $this->writeln("  ✓ {$name}");
             }
         } catch (\Throwable $exception) {
@@ -166,6 +171,14 @@ final class CompileCommand
         }
 
         return true;
+    }
+
+    /** Reports independent compatibility warnings without changing the exit status. */
+    private function reportDiagnostics(TemplateSource $source): void
+    {
+        foreach ((new SyntaxDiagnostics())->inspect($source->content) as [$line, $message]) {
+            $this->writeln("  ! {$source->name->value}: line {$line}: {$message}");
+        }
     }
 
     /** Check the same directory the renderer uses, without executing a template. */
