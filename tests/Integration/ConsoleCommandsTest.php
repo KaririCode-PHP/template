@@ -6,6 +6,8 @@ namespace KaririCode\Template\Tests\Integration;
 
 use KaririCode\Template\Contract\Loader;
 use KaririCode\Template\Core\Console\CompileCommand;
+use KaririCode\Template\Core\EngineOptions;
+use KaririCode\Template\Core\Security\DefaultSecurityPolicy;
 use KaririCode\Template\Core\TemplateEngine;
 use KaririCode\Template\Enum\FormatType;
 use KaririCode\Template\Core\Loader\ArrayLoader;
@@ -37,13 +39,131 @@ final class ConsoleCommandsTest extends TestCase
         rmdir($this->dir);
     }
 
-    private function command(?Loader $loader = null): CompileCommand
+    private function command(?Loader $loader = null, ?EngineOptions $options = null): CompileCommand
     {
-        $engine = new TemplateEngine($loader ?? new FileLoader([$this->dir], '.json', FormatType::Json));
+        $engine = new TemplateEngine($loader ?? new FileLoader([$this->dir], '.json', FormatType::Json), $options ?? new EngineOptions());
 
         return new CompileCommand($engine->compiler, $engine->loader, function (string $line, bool $isError): void {
             $this->lines[] = ($isError ? 'ERR ' : '') . $line;
-        });
+        }, $engine->options);
+    }
+
+    #[Test]
+    public function compatibilityDiagnosticsReportAllIgnoredHeadersWithoutChangingExitStatus(): void
+    {
+        $loader = new ArrayLoader([
+            'plain' => 'ok',
+            'legacy' => "{% if visible %}yes{% else if other %}no{% endif extra %}\n"
+                . '{% for k v in items %}{{ v }}{% endfor %}'
+                . '{% include "plain" with {} with {} only extra %}'
+                . '{% macro x(a, a) extra %}{{ a }}{% endmacro %}'
+                . '{% block example %}text{% endblock unrelated %}',
+        ]);
+
+        self::assertSame(0, $this->command($loader)->run(['--diagnostics' => true]));
+        $warnings = array_values(array_filter($this->lines, static fn(string $line): bool => str_starts_with($line, '  ! ')));
+        self::assertCount(8, $warnings);
+        self::assertContains('  ! legacy: line 1: Ignored text after else', $warnings);
+        self::assertContains('  ! legacy: line 2: Missing comma between for variables', $warnings);
+        self::assertContains('Compiled: 2  Errors: 0', $this->lines);
+    }
+
+    #[Test]
+    public function compatibilityDiagnosticsIgnoreCommentsAndValidNestedHeaders(): void
+    {
+        $loader = new ArrayLoader([
+            'plain' => 'ok',
+            'valid' => '{# {% else extra %} #}{% verbatim %}{% endif extra %}{% endverbatim %}'
+                . '{% for k, v in items %}{{ v }}{% endfor %}'
+                . '{% include "plain" with {only: true} only %}'
+                . '{% macro x(a, b = [1, 2]) %}{{ a }}{% endmacro %}'
+                . '{% block example %}text{% endblock example %}',
+        ]);
+        self::assertSame(0, $this->command($loader)->run(['--diagnostics' => true]));
+        self::assertSame([], array_values(array_filter($this->lines, static fn(string $line): bool => str_starts_with($line, '  ! '))));
+    }
+
+    #[Test]
+    public function compatibilityDiagnosticsDistinguishLiteralHashScopes(): void
+    {
+        $loader = new ArrayLoader(['hashes' => '{{ {a: 1, a: 2, child: {a: 3}} }} {{ [x: 1, x: 2] }} {{ {a: 1, nested: {a: 2}} }}']);
+        self::assertSame(0, $this->command($loader)->run(['--diagnostics' => true]));
+        $warnings = array_values(array_filter($this->lines, static fn(string $line): bool => str_starts_with($line, '  ! ')));
+        self::assertSame(array_fill(0, 2, '  ! hashes: line 1: Repeated literal hash key'), $warnings);
+    }
+
+    #[Test]
+    public function markupDiagnosticsWarnAboutIndependentLiteralFragments(): void
+    {
+        $loader = new ArrayLoader([
+            'partial' => '<div>',
+            'attribute' => 't:class="active"',
+            'macro' => '{% macro m() %}<section>{% endmacro %}',
+            'capture' => '{% set part %}<span>{% endset %}',
+            'valid' => '<div title="t:if=none"><br><!-- <div> --><script>const x = "<b>";</script></div>',
+        ]);
+        self::assertSame(0, $this->command($loader)->run(['--diagnostics' => true]));
+        $warnings = array_values(array_filter($this->lines, static fn(string $line): bool => str_starts_with($line, '  ! ')));
+        self::assertCount(4, $warnings);
+        self::assertContains('  ! partial: line 1: Fragment opens an element without closing it', $warnings);
+        self::assertContains('  ! attribute: line 1: Fragment contains a directive outside a tag', $warnings);
+        self::assertContains('  ! macro: line 1: Fragment opens an element without closing it', $warnings);
+        self::assertContains('  ! capture: line 1: Fragment opens an element without closing it', $warnings);
+    }
+
+    #[Test]
+    public function markupDiagnosticsDoNotClassifyNonHtmlOrDynamicFragments(): void
+    {
+        $loader = new ArrayLoader(['plain' => '<div> t:if="active"'], FormatType::Text);
+        self::assertSame(0, $this->command($loader)->run(['--diagnostics' => true]));
+        self::assertSame([], array_values(array_filter($this->lines, static fn(string $line): bool => str_starts_with($line, '  ! '))));
+
+        $this->lines = [];
+        $loader = new ArrayLoader(['dynamic' => '{% if active %}<div>{% endif %}{% if active %}</div>{% endif %}']);
+        self::assertSame(0, $this->command($loader)->run(['--diagnostics' => true]));
+        self::assertSame([], array_values(array_filter($this->lines, static fn(string $line): bool => str_starts_with($line, '  ! '))));
+    }
+
+    #[Test]
+    public function sandboxCheckUsesTheConfiguredPolicyWithoutRendering(): void
+    {
+        $loader = new ArrayLoader(['plain' => 'ok', 'conditional' => '{% if visible %}yes{% endif %}']);
+        $options = new EngineOptions(securityPolicy: new DefaultSecurityPolicy(allowedTags: []));
+        self::assertSame(0, $this->command($loader, $options)->run());
+
+        $this->lines = [];
+        self::assertSame(1, $this->command($loader, $options)->run(['--sandbox' => true]));
+        self::assertContains('Compiled: 1  Errors: 1', $this->lines);
+        self::assertCount(1, array_filter($this->lines, static fn(string $line): bool => str_starts_with($line, 'ERR   ✗ conditional: [TM_7033]')));
+    }
+
+    #[Test]
+    public function compiledDirectoryCheckUsesTheConfiguredDirectory(): void
+    {
+        $loader = new ArrayLoader(['plain' => 'ok']);
+        $options = new EngineOptions(compiledDirectory: $this->dir . '/layout.json');
+        self::assertSame(0, $this->command($loader, $options)->run());
+
+        $this->lines = [];
+        self::assertSame(1, $this->command($loader, $options)->run(['--check-compiled-directory' => true]));
+        self::assertContains('Compiled: 1  Errors: 1', $this->lines);
+        self::assertCount(1, array_filter($this->lines, static fn(string $line): bool => str_starts_with($line, 'ERR   ✗ compiled directory: [TM_7061]')));
+    }
+
+    #[Test]
+    public function compiledDirectoryCheckCreatesThePrivateDirectoryWhenMissing(): void
+    {
+        $path = $this->dir . '/compiled';
+        $options = new EngineOptions(compiledDirectory: $path);
+
+        try {
+            self::assertSame(0, $this->command(new ArrayLoader(['plain' => 'ok']), $options)->run(['--check-compiled-directory' => true]));
+            self::assertDirectoryExists($path);
+        } finally {
+            if (is_dir($path)) {
+                rmdir($path);
+            }
+        }
     }
 
     #[Test]

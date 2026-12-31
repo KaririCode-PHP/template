@@ -451,8 +451,9 @@ assert($engine->render('profile', $context->variables)->output === 'Ana, <em>dev
 
 When no property is marked, every public one is exported. Objects inside become arrays, and
 an object that contains itself, as a child that knows its parent does, is `null` where it
-comes back. A list object such as `ArrayObject` has no public properties, so it becomes an
-empty array: give the view object an array, or put the list into the context itself.
+comes back. A countable traversable such as `ArrayObject` exports its items with their keys;
+object items follow the same `#[TemplateVar]` rules, including cycle detection. Plain arrays
+remain unchanged. Iteration may run user code, so pass only finite, trusted collections.
 
 A schema also takes `required: ['user']`. A context that breaks its schema fails with
 `TM_7021`, and the ones derived from it with `with()`, `merge()` or `without()` are checked
@@ -544,10 +545,20 @@ In a loader of your own, `cacheKey()` must return `TemplateSource::$cacheKey` of
 // illustrative: bin/check-templates.php of your application, with its $engine
 use KaririCode\Template\Core\Console\CompileCommand;
 
-exit((new CompileCommand($engine->compiler, $engine->loader))->run(['--verbose' => true]));
+exit((new CompileCommand(compiler: $engine->compiler, loader: $engine->loader, engineOptions: $engine->options))->run([
+    '--verbose' => true,
+    '--sandbox' => true,
+    '--diagnostics' => true,
+    '--check-compiled-directory' => true,
+]));
 ```
 
-`--format=json` compiles every template as that format. The command renders nothing, so it neither applies the sandbox policy nor checks the compiled directory, and it warms no cache of the web workers.
+`--diagnostics` reports ignored legacy tag headers and repeated literal hash keys with template names and line numbers. It does not refuse templates accepted by 6.0 or change the exit status. For HTML and email, it also warns about literal partials, macros and captured set blocks containing misplaced directives or unmatched opening tags. It does not infer the output of dynamic fragments. Multiple warnings can be reported in one run; fatal compilation errors still stop compilation of the affected source.
+
+`--format=json` compiles every template as that format. Opt in to `--sandbox` to enforce the configured
+policy against compilation metadata and `--check-compiled-directory` to check the directory the renderer
+uses (creating it if missing). The command executes no template code, warms no web-worker cache, and
+reports the first compilation or policy error per template.
 
 ## Limits
 

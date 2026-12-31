@@ -46,9 +46,6 @@ final class DirectiveReader
 
     private const string TAG = '<\/?(?:[a-zA-Z]|' . Delimiter::OPENER . ')';
 
-    /** A tag that TemplateLexer reads itself, attributes included. */
-    private const string COMPONENT = '<\/?x-[a-zA-Z0-9]';
-
     private const string ELEMENT = '/\A[a-zA-Z][\w:.\x80-\xff-]*\z/';
 
     private readonly TagReader $tags;
@@ -143,7 +140,7 @@ final class DirectiveReader
         while (($offset = $this->nextMark($from)) !== null) {
             $this->searched = $offset;
             $isDelimiter    = $this->source[$offset] === '{';
-            $isComponent    = $this->find('/\G' . self::COMPONENT . '/', $offset) !== null;
+            $isComponent    = $this->isComponentAt($offset);
             $tag            = $isDelimiter || $isComponent || $this->endsBeforeDirective($offset) ? null : $this->tags->tagAt($offset);
 
             if ($tag !== null && $tag->endedBy !== '{' && $this->carries($tag)) {
@@ -167,6 +164,16 @@ final class DirectiveReader
         $this->searched = strlen($this->source);
 
         return null;
+    }
+
+    /** A component prefix is at most five bytes; never search the rest of the source for it. */
+    private function isComponentAt(int $offset): bool
+    {
+        $start = $offset + (($this->source[$offset + 1] ?? '') === '/' ? 2 : 1);
+
+        return $this->source[$offset] === '<'
+            && substr_compare($this->source, 'x-', $start, 2) === 0
+            && strspn($this->source, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', $start + 2, 1) === 1;
     }
 
     /** The next tag or delimiter at or after $from, null when no directive stands after $from. */
