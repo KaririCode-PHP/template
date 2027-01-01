@@ -169,7 +169,14 @@ final class EscaperServiceTest extends TestCase
     /** @return iterable<string, array{0: mixed, 1: HtmlContext, 2: string}> */
     public static function values(): iterable
     {
-        yield 'safe string in text'       => [new SafeString('<b>'), HtmlContext::Text, '<b>'];
+        yield 'decimal' => ['33.3', HtmlContext::Style, '33.3'];
+        yield 'negative' => ['-0.5', HtmlContext::Style, '-0.5'];
+        yield 'color' => ['#a0F', HtmlContext::Style, '#a0F'];
+        yield 'partial color' => ['#abcd;', HtmlContext::Style, '\000023abcd\00003B'];
+        yield 'invalid byte in CSS' => ["a\xff<b", HtmlContext::Style, 'a\00003F\00003Cb'];
+        yield 'invalid byte in attribute' => ["a\xff<b", HtmlContext::AttrUnquoted, 'a&#x3f;&#x3c;b'];
+        yield 'invalid byte in URL' => ["a\xff<b", HtmlContext::UrlUnquoted, 'a&#x3f;&#x3c;b'];
+        yield 'safe string in text'        => [new SafeString('<b>'), HtmlContext::Text, '<b>'];
         yield 'safe string in srcdoc'     => [new SafeString('<b>'), HtmlContext::SrcDoc, '&#x3c;b&#x3e;'];
         yield 'safe string in handler'    => [new SafeString('<b>'), HtmlContext::EventHandler, '&quot;\u003Cb\u003E&quot;'];
         yield 'javascript url'            => ['javascript:alert(1)', HtmlContext::Url, ''];

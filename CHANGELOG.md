@@ -7,6 +7,10 @@ All notable changes to this package are documented here. Format based on
 
 Target release: 6.1.0.
 
+### Fixed
+
+- CSS escaping preserves decimal numbers and hex colors. Invalid UTF-8 no longer discards surrounding CSS or unquoted attribute text.
+
 ### Added
 
 - Countable traversable properties in DPO contexts export their keyed items, applying TemplateVar and cycle handling to object items.

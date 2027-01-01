@@ -354,7 +354,7 @@ With `url = "javascript:alert(1)"` and `t = "\"><script>x</script>"`:
 | URL at value start | scheme allow-list (`http(s)`, `mailto`, `tel`, `ftp`, `sms`, relative) + escaping |
 | `<script>` | JSON literal with `JSON_HEX_*` |
 | `on*=` | JSON literal, then attribute escaping |
-| `<style>`, `style=` | CSS `\XXXXXX` escapes |
+| `<style>`, `style=` | CSS `\XXXXXX` escapes, preserving complete decimal numbers and hex colors |
 | `srcdoc=` | text escaping, then attribute escaping, in the text of its document and in quoted values of plain attributes; elsewhere in that document an output does not compile (`TM_7070`) |
 
 Values in JavaScript are complete literals, so they go in code position:
