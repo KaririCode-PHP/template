@@ -56,7 +56,7 @@ def measured(parts):
             for row in rows if isinstance(rows, list) else []:
                 path = Path(row["mutator"]["originalFilePath"]).as_posix()
                 shares[path[path.rindex("/src/") + 1:]] += 20 if outcome == "timeouted" else 1
-        seconds.update({path: round(duration * share / shares.total(), 1) for path, share in shares.items()})
+        seconds.update({path: round(duration * share / sum(shares.values()), 1) for path, share in shares.items()})
     return dict(sorted(seconds.items()))
 
 
