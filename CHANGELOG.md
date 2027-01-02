@@ -5,7 +5,7 @@ All notable changes to this package are documented here. Format based on
 
 ## [Unreleased]
 
-Target release: 6.1.0.
+## [6.1.0] — 2027-01-02
 
 ### Fixed
 
