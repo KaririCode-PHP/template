@@ -727,7 +727,7 @@ composer perf-cachegrind  # the render lane's instructions, where Valgrind is in
 | [ADR-012](docs/adr/ADR-012-specification-4.8.1-failures-and-a-render-lane.md) | Specification 4.8.1: one rule per named constructor, typed failure data, a render lane |
 | [ADR-013](docs/adr/ADR-013-compiled-templates-run-from-files.md) | Compiled templates run from verified files, never through `eval()` |
 | [ADR-014](docs/adr/ADR-014-templates-that-6.0.0-refuses.md) | Templates that 5.2.0 rendered and 6.0.0 refuses |
-| [QD-V4120-COMPLIANCE](docs/quality/QD-V4120-COMPLIANCE.md) | Quality record of 6.0.0, measured |
+| [QD-V4120-COMPLIANCE](docs/quality/QD-V4120-COMPLIANCE.md) | Quality record of 6.1.0, measured |
 | [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md) | the gates of Specification 4.8.1, measured |
 | [QD-V460-COMPLIANCE](docs/quality/QD-V460-COMPLIANCE.md) | the gates of Specification 4.6.0, measured |
 | [QD-V433-COMPLIANCE](docs/quality/QD-V433-COMPLIANCE.md) | the gates of Specification 4.3.3, for 4.0.0 |
