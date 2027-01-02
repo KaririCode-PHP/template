@@ -24,9 +24,13 @@ class MutationShardsTest(unittest.TestCase):
                          shards.weights({"a": 100, "b": 200, "new": 50}, {"a": 2.0, "b": 4.0, "gone": 9.0}))
         self.assertEqual({"a": 100001}, shards.weights({"a": 100}, {}))
 
-    def test_the_seconds_of_a_file_are_those_of_its_mutants(self):
-        profile = {"records": [{"file": "b", "seconds": 1.25}, {"file": "a", "seconds": 1.0}, {"file": "b", "seconds": 2.0}]}
-        self.assertEqual({"a": 1.0, "b": 3.2}, shards.measured(profile))
+    def test_the_files_of_a_part_share_its_seconds_by_their_mutants(self):
+        def rows(*names):
+            return [{"mutator": {"originalFilePath": f"/src/work/src/{name}"}} for name in names]
+        first = {"stats": {"escapedCount": 1}, "escaped": rows("B.php"), "killed": rows("A.php", "B.php", "B.php")}
+        second = {"stats": {}, "timeouted": rows("C.php"), "killed": rows(*["D.php"] * 20)}
+        self.assertEqual({"src/A.php": 2.5, "src/B.php": 7.5, "src/C.php": 30.0, "src/D.php": 30.0},
+                         shards.measured([(10.0, first), (60.0, second)]))
 
     def test_the_score_leaves_out_what_no_test_judged(self):
         self.assertEqual({"minMsi": 80.0, "minCoveredMsi": 100 * 80 / 90}, shards.score(counts(102, 10, 10, 1, 1)))

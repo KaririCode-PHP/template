@@ -38,18 +38,26 @@ def read(path):
 
 
 def weights(sizes, seconds):
-    """Milliseconds for each file: as measured, or by size for a file that was not measured yet."""
+    """Milliseconds for each file: as estimated from the last renewal, or by size for a file that is new."""
     rates = sorted(seconds[path] / size for path, size in sizes.items() if path in seconds)
     rate = rates[len(rates) // 2] if rates else 1
     return {path: 1 + round(1000 * seconds.get(path, size * rate)) for path, size in sizes.items()}
 
 
-def measured(profile):
-    """The seconds that the mutants of each file took, from the profile of a campaign."""
-    seconds = collections.Counter()
-    for record in profile["records"]:
-        seconds[record["file"]] += record["seconds"]
-    return {path: round(value, 1) for path, value in sorted(seconds.items())}
+def measured(parts):
+    """Estimated seconds of each file: the seconds of its part, shared out by its mutants.
+
+    A mutant that timed out counts as twenty, as in the history model of the orchestrator.
+    """
+    seconds = {}
+    for duration, report in parts:
+        shares = collections.Counter()
+        for outcome, rows in report.items():
+            for row in rows if isinstance(rows, list) else []:
+                path = Path(row["mutator"]["originalFilePath"]).as_posix()
+                shares[path[path.rindex("/src/") + 1:]] += 20 if outcome == "timeouted" else 1
+        seconds.update({path: round(duration * share / shares.total(), 1) for path, share in shares.items()})
+    return dict(sorted(seconds.items()))
 
 
 def thresholds(text):
@@ -103,16 +111,18 @@ def run(plan_path, index, output):
         env["GITHUB_RUN_ID"], env["GITHUB_RUN_ATTEMPT"] = read(plan_path)["identity"]["run"].split(":")
         return subprocess.run(
             [*ORCHESTRATOR, "run", plan_path, output, "--mode", "shard", "--index", index,
-             "--threads", str(THREADS), "--trace"], cwd=ROOT, env=env).returncode
+             "--threads", str(THREADS)], cwd=ROOT, env=env).returncode
 
 
 def verdict(plan_path, root):
     root = Path(root)
-    subprocess.run([*ORCHESTRATOR, "aggregate-shards", plan_path, str(root), str(root / "comparison.json"),
-                    "--trace", "--history-output", str(root / "profile.json")], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([*ORCHESTRATOR, "aggregate-shards", plan_path, str(root), str(root / "comparison.json")],
+                   check=True, stdout=subprocess.DEVNULL)
     result = read(root / "comparison.json")
-    (root / SECONDS.name).write_text(json.dumps(measured(read(root / "profile.json")), indent=2) + "\n", encoding="utf-8")
-    parts = [(part["exit_code"], read(root / f"shard-{part['index']}" / "mutations.json")["stats"]) for part in result["shards"]]
+    reports = [read(root / f"shard-{part['index']}" / "mutations.json") for part in result["shards"]]
+    seconds = measured((part["seconds"], report) for part, report in zip(result["shards"], reports))
+    (root / SECONDS.name).write_text(json.dumps(seconds, indent=2) + "\n", encoding="utf-8")
+    parts = [(part["exit_code"], report["stats"]) for part, report in zip(result["shards"], reports)]
     print(json.dumps({"counts": result["counts"], "score": score(result["counts"]), "parts": result["shards"]}, indent=2))
     reason = refusal(parts, result["counts"], thresholds((ROOT / "infection.json5").read_text(encoding="utf-8")))
     require(reason is None, reason)
