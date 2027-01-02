@@ -50,7 +50,8 @@ def measured(parts):
     A mutant that timed out counts as twenty, as in the history model of the orchestrator.
     """
     seconds = {}
-    for duration, report in parts:
+    for duration, paths, report in parts:
+        seconds.update(dict.fromkeys(paths, 0.0))
         shares = collections.Counter()
         for outcome, rows in report.items():
             for row in rows if isinstance(rows, list) else []:
@@ -120,7 +121,8 @@ def verdict(plan_path, root):
                    check=True, stdout=subprocess.DEVNULL)
     result = read(root / "comparison.json")
     reports = [read(root / f"shard-{part['index']}" / "mutations.json") for part in result["shards"]]
-    seconds = measured((part["seconds"], report) for part, report in zip(result["shards"], reports))
+    groups = read(plan_path)["groups"]
+    seconds = measured((part["seconds"], groups[part["index"]]["paths"], report) for part, report in zip(result["shards"], reports))
     (root / SECONDS.name).write_text(json.dumps(seconds, indent=2) + "\n", encoding="utf-8")
     parts = [(part["exit_code"], report["stats"]) for part, report in zip(result["shards"], reports)]
     print(json.dumps({"counts": result["counts"], "score": score(result["counts"]), "parts": result["shards"]}, indent=2))

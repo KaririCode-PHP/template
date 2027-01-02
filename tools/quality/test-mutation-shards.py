@@ -29,8 +29,8 @@ class MutationShardsTest(unittest.TestCase):
             return [{"mutator": {"originalFilePath": f"/src/work/src/{name}"}} for name in names]
         first = {"stats": {"escapedCount": 1}, "escaped": rows("B.php"), "killed": rows("A.php", "B.php", "B.php")}
         second = {"stats": {}, "timeouted": rows("C.php"), "killed": rows(*["D.php"] * 20)}
-        self.assertEqual({"src/A.php": 2.5, "src/B.php": 7.5, "src/C.php": 30.0, "src/D.php": 30.0},
-                         shards.measured([(10.0, first), (60.0, second)]))
+        self.assertEqual({"src/A.php": 2.5, "src/B.php": 7.5, "src/C.php": 30.0, "src/D.php": 30.0, "src/Empty.php": 0.0},
+                         shards.measured([(10.0, ["src/A.php", "src/B.php", "src/Empty.php"], first), (60.0, ["src/C.php", "src/D.php"], second)]))
 
     def test_the_score_leaves_out_what_no_test_judged(self):
         self.assertEqual({"minMsi": 80.0, "minCoveredMsi": 100 * 80 / 90}, shards.score(counts(102, 10, 10, 1, 1)))
