@@ -89,12 +89,15 @@
         "sbom": "kcode sbom sbom.cdx.json",
         "cs-check": "kcode cs:fix --check",
         "cs-fix": "kcode cs:fix",
-        "check": [
+        "check-code": [
             "@cs-check",
             "@phpstan",
             "@psalm",
             "@complexity",
-            "@test",
+            "@test"
+        ],
+        "check": [
+            "@check-code",
             "@mutation"
         ]
     },
