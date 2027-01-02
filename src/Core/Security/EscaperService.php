@@ -68,13 +68,16 @@ use KaririCode\Template\ValueObject\SafeString;
  */
 final class EscaperService
 {
+    // Preserve punctuation only for complete decimal numbers and hex colors.
+    private const string CSS = '/\A(?:-?(?:[0-9]++(?:\.[0-9]++)?|\.[0-9]++)|#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8}))\z(*SKIP)(*F)|[^a-zA-Z0-9]/u';
+
     private const string SAFE_URL = '(static function (mixed $url, bool $unquoted = false): string {'
         . ' $url = is_array($url) ? \'\' : (string) $url;'
         . ' $probe = strtolower((string) preg_replace(\'/[\x00-\x20]+/\', \'\', $url));'
         . ' if (preg_match(\'/^[a-z0-9+.\-]*:/\', $probe) === 1'
         . ' && preg_match(\'/^(?:https?|mailto|tel|ftp|sms):/\', $probe) !== 1) { return \'\'; }'
         . ' return $unquoted ? (string) preg_replace_callback(\'/[^a-zA-Z0-9,.\-_]/u\','
-        . ' static fn(array $m): string => \'&#x\' . dechex(mb_ord($m[0], \'UTF-8\')) . \';\', $url)'
+        . ' static fn(array $m): string => \'&#x\' . dechex(mb_ord($m[0], \'UTF-8\')) . \';\', mb_scrub($url, \'UTF-8\'))'
         . ' : htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, \'UTF-8\'); })';
 
     private const string JSON_FLAGS = 'JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT'
@@ -153,8 +156,8 @@ final class EscaperService
             HtmlContext::Script                         => self::jsonExpression($valueExpr),
             HtmlContext::EventHandler                   => self::attributeExpression(self::jsonExpression($valueExpr)),
             HtmlContext::EventHandlerUnquoted           => self::unquotedExpression(self::jsonExpression($valueExpr)),
-            HtmlContext::Style                          => "preg_replace_callback('/[^a-zA-Z0-9]/u', static fn(array \$m): string"
-                . " => sprintf('\\\\%06X', mb_ord(\$m[0], 'UTF-8')), " . ValueText::expression($valueExpr) . ')',
+            HtmlContext::Style                          => "preg_replace_callback('" . self::CSS . "', static fn(array \$m): string"
+                . " => sprintf('\\\\%06X', mb_ord(\$m[0], 'UTF-8')), " . "mb_scrub(" . ValueText::expression($valueExpr) . ", 'UTF-8'))",
             HtmlContext::Url         => self::SAFE_URL . "({$valueExpr})",
             HtmlContext::UrlUnquoted => self::SAFE_URL . "({$valueExpr}, true)",
             HtmlContext::SrcDoc      => self::unquotedExpression(self::textExpression($valueExpr)),
@@ -175,7 +178,7 @@ final class EscaperService
     private static function unquotedExpression(string $stringExpr): string
     {
         return "preg_replace_callback('/[^a-zA-Z0-9,.\\-_]/u', static fn(array \$m): string"
-            . " => '&#x' . dechex(mb_ord(\$m[0], 'UTF-8')) . ';', {$stringExpr})";
+            . " => '&#x' . dechex(mb_ord(\$m[0], 'UTF-8')) . ';', mb_scrub({$stringExpr}, 'UTF-8'))";
     }
 
     private static function jsonExpression(string $valueExpr): string
@@ -211,16 +214,16 @@ final class EscaperService
         return (string) preg_replace_callback(
             '/[^a-zA-Z0-9,.\-_]/u',
             static fn(array $m): string => '&#x' . dechex((int) mb_ord($m[0], 'UTF-8')) . ';',
-            $value,
+            mb_scrub($value, 'UTF-8'),
         );
     }
 
     private static function escapeCss(string $value): string
     {
         return (string) preg_replace_callback(
-            '/[^a-zA-Z0-9]/u',
+            self::CSS,
             static fn(array $m): string => sprintf('\\%06X', (int) mb_ord($m[0], 'UTF-8')),
-            $value,
+            mb_scrub($value, 'UTF-8'),
         );
     }
 }
