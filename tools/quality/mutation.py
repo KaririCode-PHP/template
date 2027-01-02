@@ -71,7 +71,7 @@ def main():
         check_environment(root, env)
         return subprocess.run(
             ["kcode", "--no-docker", "run", "infection", "--threads=max",
-             "--no-progress", "--show-mutations=0"],
+             "--only-covering-test-cases", "--no-progress", "--show-mutations=0"],
             cwd=root, env=env,
         ).returncode
 

@@ -1,4 +1,4 @@
-# ADR-015: Reuse immutable PHP bytecode during mutation testing
+# ADR-015: Reuse immutable PHP bytecode during mutation testing, and divide the campaign
 
 **Status:** Proposed  
 **Date:** 2026-12-30  
@@ -45,7 +45,7 @@ are unaffected. No baseline or acceptance threshold is changed.
 ## Alternatives Considered
 
 - Cache all PHP files: rejected because mutated and generated code must be evaluated afresh.
-- Distribute the campaign immediately: deferred until the pinned tooling supports equivalent aggregation.
+- Distribute the campaign immediately: deferred until the pinned tooling supports equivalent aggregation. Done in the amendment below.
 
 ## Consequences
 
@@ -70,8 +70,53 @@ toolchain locks, source tree and CPU allocation. Confirm equal mutation
 population and classifications, report wall-clock time and inspect timeouts.
 The preflight is not a full campaign equivalence certificate.
 
-Distributed sharding is a separate optimization: the currently pinned DevKit
-1.15.0 does not expose the newer native campaign orchestrator from PR #142.
-Do not substitute a narrower test selection or an aggregate with a different
-MSI threshold. Adopt sharding after a compatible admitted toolchain and a
-complete equivalence check.
+The first version of this record deferred the distribution and a narrower
+test selection until both could be compared with the complete campaign. The
+amendment below has that comparison.
+
+## Amendment, 2027-01-02: covering test cases and a divided campaign
+
+With the OPcache alone, the campaign still took 52 minutes on one machine.
+Two things change:
+
+1. **Each mutant runs the test cases that cover it** (`--only-covering-test-cases`),
+   not the whole files that hold them, as in Parser, DevKit and most packages.
+2. **CI divides the source files over eight machines.** `kcode evidence
+   mutation-orchestrator` of DevKit 1.15.0 makes the plan, runs Infection with
+   the configuration of the project on each part, and proves that the parts
+   are one complete campaign of the same revision and toolchain.
+   `tools/quality/mutation-shards.py` then adds them up and applies the
+   thresholds of `infection.json5` to the sum. A missing part, an unexpected
+   exit status or a mutant skipped for time refuses the campaign.
+
+`composer mutation` still runs everything on one machine, and `composer check`
+still includes it. CI runs `composer check-code`, which is the rest.
+
+Measured in CI on the source of 6.1.0:
+
+| | One machine, whole files | One machine, covering cases | Eight machines, covering cases |
+|---|---|---|---|
+| Campaign | 52 min 24 s | 27 min 14 s | 6 min 35 s (slowest part) |
+| Mutants | 7,328 | 7,328 | 7,328 |
+| Killed by tests | 6,318 | 6,306 | 6,308 |
+| Not detected | 675 | 686 | 685 |
+| Errors and syntax errors | 312 | 311 | 310 |
+| Timed out | 23 | 25 | 25 |
+| Skipped | 0 | 0 | 0 |
+| Covered-code MSI | 90% | 90% | 90.65% |
+
+The covering test cases detect 12 mutants fewer: another test of the same file
+killed them by chance. So the score gets stricter, never looser, and no
+threshold changes.
+
+Two divided campaigns of the same source agree on all but four mutants: three
+changed their outcome, and one existed in the second only. The mutator
+`LogicalOr` of Infection 0.35.5 remembers the first variable name it saw in
+the process, and decides by it whether to mutate `$a instanceof B || $a
+instanceof C`. So the number of these mutants depends on the files that were
+read before, with or without the division: five of them differed between CI
+and a local run.
+
+`tools/quality/mutation-seconds.json` has the estimated seconds of each file, which
+only balance the parts. Each run uploads a new one in the artifact
+`mutation-result`; commit it when the parts end far apart.

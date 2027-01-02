@@ -62,8 +62,8 @@ jobs:
       - name: The PHP examples of the README and docs/ (§17.3)
         run: kcode --no-docker docs:examples:run
 
-      - name: Style, PHPStan max, Psalm 1, complexity, the three suites, mutation
-        run: composer check
+      - name: Style, PHPStan max, Psalm 1, complexity, the three suites
+        run: composer check-code
 
       - name: Security (validate, audit of both locks, secret scan)
         run: composer security
@@ -75,6 +75,157 @@ jobs:
         with:
           name: sbom
           path: sbom.cdx.json
+
+  # The mutation campaign, divided over eight machines (ADR-015). "Mutation"
+  # passes only when every part is there and their sum reaches the thresholds.
+  mutation-plan:
+    name: Mutation plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+        with:
+          php-version: '8.4'
+          coverage: pcov
+          extensions: mbstring, ctype
+          tools: none
+
+      - name: Validate composer.json and the committed lock file
+        run: composer validate --strict
+
+      - name: Install the locked runtime
+        run: composer install --no-interaction --no-progress --prefer-dist --no-scripts --no-plugins
+
+      - name: Install kcode ${{ env.KCODE_VERSION }}, checksum verified
+        run: |
+          curl --retry 3 --retry-all-errors --retry-max-time 60 --connect-timeout 10 --max-time 30 -fsSLo kcode.phar "https://github.com/KaririCode-PHP/devkit/releases/download/v${KCODE_VERSION}/kcode.phar"
+          echo "${KCODE_SHA256}  kcode.phar" | sha256sum -c -
+          sudo install -m 0755 kcode.phar /usr/local/bin/kcode
+
+      - name: Install the toolchain pinned in devkit.php
+        run: kcode init
+
+      - name: Test the rules that divide and judge the campaign
+        run: python3 tools/quality/test-mutation-shards.py
+
+      - name: Test that no mutant and no generated file is cached
+        run: python3 tools/quality/test-mutation-opcache.py
+
+      - name: Divide the source files
+        run: python3 tools/quality/mutation-shards.py plan "$RUNNER_TEMP/plan.json"
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: mutation-plan
+          path: ${{ runner.temp }}/plan.json
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+  mutation-part:
+    name: Mutation part ${{ matrix.index }}
+    needs: mutation-plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        index: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+        with:
+          php-version: '8.4'
+          coverage: pcov
+          extensions: mbstring, ctype
+          tools: none
+
+      - name: Validate composer.json and the committed lock file
+        run: composer validate --strict
+
+      - name: Install the locked runtime
+        run: composer install --no-interaction --no-progress --prefer-dist --no-scripts --no-plugins
+
+      - name: Install kcode ${{ env.KCODE_VERSION }}, checksum verified
+        run: |
+          curl --retry 3 --retry-all-errors --retry-max-time 60 --connect-timeout 10 --max-time 30 -fsSLo kcode.phar "https://github.com/KaririCode-PHP/devkit/releases/download/v${KCODE_VERSION}/kcode.phar"
+          echo "${KCODE_SHA256}  kcode.phar" | sha256sum -c -
+          sudo install -m 0755 kcode.phar /usr/local/bin/kcode
+
+      - name: Install the toolchain pinned in devkit.php
+        run: kcode init
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: mutation-plan
+          path: ${{ runner.temp }}
+
+      - name: Mutate one part of the source
+        env:
+          INDEX: ${{ matrix.index }}
+        run: python3 tools/quality/mutation-shards.py run "$RUNNER_TEMP/plan.json" "$INDEX" "$RUNNER_TEMP/part"
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: shard-${{ matrix.index }}
+          path: ${{ runner.temp }}/part/
+          if-no-files-found: warn
+          retention-days: 7
+          overwrite: true
+
+  mutation:
+    name: Mutation
+    needs: [mutation-plan, mutation-part]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+        with:
+          php-version: '8.4'
+          coverage: none
+          tools: none
+
+      - name: Install kcode ${{ env.KCODE_VERSION }}, checksum verified
+        run: |
+          curl --retry 3 --retry-all-errors --retry-max-time 60 --connect-timeout 10 --max-time 30 -fsSLo kcode.phar "https://github.com/KaririCode-PHP/devkit/releases/download/v${KCODE_VERSION}/kcode.phar"
+          echo "${KCODE_SHA256}  kcode.phar" | sha256sum -c -
+          sudo install -m 0755 kcode.phar /usr/local/bin/kcode
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: mutation-plan
+          path: ${{ runner.temp }}
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: shard-*
+          path: ${{ runner.temp }}/parts
+
+      - name: Require every part, and the thresholds for the sum
+        run: python3 tools/quality/mutation-shards.py verdict "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/parts"
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: mutation-result
+          path: |
+            ${{ runner.temp }}/parts/comparison.json
+            ${{ runner.temp }}/parts/mutation-seconds.json
+          if-no-files-found: warn
+          retention-days: 30
+          overwrite: true
 
   lowest:
     name: Tests (PHP 8.5, lowest dependencies)

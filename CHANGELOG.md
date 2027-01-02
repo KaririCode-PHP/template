@@ -5,6 +5,11 @@ All notable changes to this package are documented here. Format based on
 
 ## [Unreleased]
 
+### Tests
+
+- The mutation campaign runs, for each mutant, only the test cases that cover it, and CI divides it over eight machines.
+  It took 52 minutes and now takes 7, with the same thresholds (ADR-015). `composer check-code` is `composer check` without it.
+
 ## [6.1.0] — 2027-01-02
 
 ### Fixed

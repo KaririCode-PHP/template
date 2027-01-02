@@ -8,7 +8,10 @@
     "timeout": 30,
     "logs": {
         "text": "build/infection/infection.log",
-        "summary": "build/infection/summary.log"
+        "summary": "build/infection/summary.log",
+        // The parts of a divided campaign are added up from these (ADR-015).
+        "json": "build/infection/mutations.json",
+        "summaryJson": "build/infection/summary.json"
     },
     "tmpDir": "build/infection/tmp",
     "phpUnit": {
